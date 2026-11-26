@@ -315,12 +315,22 @@ func _io_plane(e, name: String, is_out: bool) -> int:
 			return 0
 		var v = e.bundle.output_level(name) if is_out else e.bundle.input_level(name)
 		return 1 if int(v) != 0 else 0
+	# 平面下标 = 基底 + (bit >> 6)，第 (bit & 63) 位：与 SWIoBatch.read_level 同口径
 	var fl: PackedInt32Array = e.io_batch.out_flats(name) if is_out \
 			else e.io_batch.in_flats(name)
 	var bit: int = int(e.io_slot.bit)
-	if fl.size() < 2:
+	if bit < 0:
 		return 0
-	return int(e.io_batch.read_bits(fl, bit)) & 1
+	var wi: int = bit >> 6
+	var sh: int = bit & 63
+	var i: int = 0
+	while i < fl.size():
+		var buf: PackedInt64Array = e.io_batch.batches[fl[i]].buf
+		var o: int = fl[i + 1] + wi
+		if o >= 0 and o < buf.size() and int((buf[o] >> sh) & 1) != 0:
+			return 1
+		i += 2
+	return 0
 
 
 # 读某台 LED 的显示色（0..7）：led_out_0..2 三位
