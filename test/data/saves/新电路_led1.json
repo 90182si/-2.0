@@ -1,0 +1,116 @@
+{
+	"builds": [
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 7,
+			"in_loop": false,
+			"pos": {
+				"x": 512,
+				"y": 768
+			},
+			"rot": 2,
+			"signal_state": 2,
+			"state": {
+				"io_name": "led_out_0"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 8,
+			"in_loop": false,
+			"pos": {
+				"x": 640,
+				"y": 768
+			},
+			"rot": 2,
+			"signal_state": 2,
+			"state": {
+				"io_name": "led_out_1"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 9,
+			"in_loop": false,
+			"pos": {
+				"x": 768,
+				"y": 768
+			},
+			"rot": 2,
+			"signal_state": 2,
+			"state": {
+				"io_name": "led_out_2"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 2,
+			"def": "开关",
+			"id": 10,
+			"in_loop": false,
+			"pos": {
+				"x": 512,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"pressed": false
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 2,
+			"def": "开关",
+			"id": 11,
+			"in_loop": false,
+			"pos": {
+				"x": 640,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"pressed": true
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 2,
+			"def": "开关",
+			"id": 12,
+			"in_loop": false,
+			"pos": {
+				"x": 768,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"pressed": true
+			},
+			"tunnel_pair_id": -1
+		}
+	],
+	"save_name": "新电路_led1",
+	"timestamp": 1794934549.98,
+	"version": 1,
+	"viewport": {
+		"pos_x": 278.793670654297,
+		"pos_y": 196.832061767578,
+		"view_scale_level": 5,
+		"zoom_x": 1.61050999164581,
+		"zoom_y": 1.61050999164581
+	}
+}

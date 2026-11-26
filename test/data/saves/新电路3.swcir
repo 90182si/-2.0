@@ -1,0 +1,116 @@
+{
+	"circuits": [
+		{
+			"index": 0,
+			"inputs": [],
+			"netlist": {
+				"dev_clk_net": [
+					-1
+				],
+				"dev_d_net": [
+					-1
+				],
+				"dev_in_mask": [
+					2
+				],
+				"dev_kind": [
+					3
+				],
+				"dev_label": [
+					0
+				],
+				"dev_out_mask": [
+					0
+				],
+				"dev_pins": [
+					-1,
+					-1,
+					-1,
+					-1
+				],
+				"dev_role": [
+					2
+				],
+				"name_table": [
+					"output_west_0"
+				],
+				"net_driver_flat": [],
+				"net_driver_offs": [
+					0
+				],
+				"net_ids": [],
+				"net_load_flat": [],
+				"net_load_offs": [
+					0
+				]
+			},
+			"outputs": [
+				{
+					"dev": 0,
+					"name": "output_west_0",
+					"net_id": -1,
+					"nets": []
+				}
+			],
+			"regs": [],
+			"sources": []
+		},
+		{
+			"index": 1,
+			"inputs": [],
+			"netlist": {
+				"dev_clk_net": [
+					-1
+				],
+				"dev_d_net": [
+					-1
+				],
+				"dev_in_mask": [
+					8
+				],
+				"dev_kind": [
+					3
+				],
+				"dev_label": [
+					0
+				],
+				"dev_out_mask": [
+					0
+				],
+				"dev_pins": [
+					-1,
+					-1,
+					-1,
+					-1
+				],
+				"dev_role": [
+					2
+				],
+				"name_table": [
+					"led_out_0"
+				],
+				"net_driver_flat": [],
+				"net_driver_offs": [
+					0
+				],
+				"net_ids": [],
+				"net_load_flat": [],
+				"net_load_offs": [
+					0
+				]
+			},
+			"outputs": [
+				{
+					"dev": 0,
+					"name": "led_out_0",
+					"net_id": -1,
+					"nets": []
+				}
+			],
+			"regs": [],
+			"sources": []
+		}
+	],
+	"source_save": "新电路3",
+	"version": 1
+}

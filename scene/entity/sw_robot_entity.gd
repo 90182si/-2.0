@@ -14,6 +14,11 @@ class_name SWRobotEntity extends RefCounted
 
 var grid_pos: Vector2i = Vector2i.ZERO
 var dir: int = 0
+# 实体稳定编号（由实体层在放置时分配，恒 > 0）。
+# 为什么不用 _entities 下标：数组增删会让下标漂移，而 C++ 的占格镜像要在
+# 「跨语言调用之间」记住某格上是哪一台（推箱结果要把箱子 uid 反查回实体）。
+# 0 保留给「这格没有实体」，所以分配从 1 开始。
+var uid: int = 0
 # 实体种类："robot"（跟节拍跑电路）/ "box"（箱子，只占格可被推，没有电路）
 # 两种共用这一套类：位置/占格/渲染代理/动画都是同一套代码，
 # 区别只在 bundle 恒为 null（箱子自然被节拍跳过）与 kind 判定
@@ -21,9 +26,26 @@ var kind: String = "robot":
 	set(v):
 		kind = v
 		is_box = (v == "box")
+		is_led = (v == "led")
+		is_io = (v == "led" or v == "mcu")
 # 是不是箱子。为什么单独存一份 bool：动作派发/批量检测每拍要判上万次，
 # 字符串 == 每次都要走一遍比较（同长不同内容还得逐字节比），换成 bool 就是一次读
 var is_box: bool = false
+# 数据链物品（LED / MCU）：不推进位置、不进机器人动作表，每拍只跑自己的电路。
+# 跟 is_box 一样存 bool：高相位每台每拍都要判「这台该走哪条路」
+var is_io: bool = false
+var is_led: bool = false
+# LED 当前显示色下标（0..7，见 SWRobotActions.LED_COLORS）。只在该拍真的变色时才写
+var led_color: int = 0
+# 本拍电路算出的 data_out 电平（0/1）。右边邻居下一拍读它当 led_in
+#（存字段而不是每次回调 bundle：一个链上每台每拍都要问，读字段就是一次内存读）
+var data_out: int = 0
+# 绑定状态变化通知（由实体层注入）：让系统只维护一份「有电路的实体」热列表，
+# 高相位不必每拍遍历全部实体（场景里可能上千台箱子/建筑根本不跑节拍）。
+# 参数 = (实体, 之前有没有 bundle, 现在有没有 bundle)
+var bundle_changed: Callable = Callable()
+# 一帧多拍时「本批已登记过动画」的代号：比每台一次 Dictionary 哈希便宜
+var batch_seen_gen: int = 0
 # 最近一次检测结果：8 项，下标 = **绝对方向**（0 北、2 东、4 南、6 西），值是 8 位检测码
 # （bit4..0 物品码、bit7..5 方向码；常量与编解码见 sw_robot_actions.gd）
 # ⚠ 只有逐台路径（台数 < BATCH_MIN）会每拍刷它。上万台的批量路径每拍只算电路选中的
@@ -62,6 +84,10 @@ var timing: Array = []
 var timing_seq: int = 0
 # 拍数（= timing_seq / 2，单独记一份免得界面自己除）
 var timing_beats: int = 0
+# 本台实际跑过多少个上升沿（与 trace_active 无关）。
+# 唯一用途：批量组跨过 BATCH_MIN 时，只把「一拍都没跑过」的台迁进位平面——
+# 跑过的台已有寄存器状态，迁进共享模板就等于把它的状态清零
+var beat_ticks: int = 0
 # .swcir 加载产物（单电路是 SWCircuitBundle，多电路是 SWCircuitSet；接口同名），没绑定电路时为 null
 var bundle = null
 # 批量求值上下文（上万台时几十台各自 tick 撑不住，改走位平面）。
@@ -71,6 +97,58 @@ var batch_grp = null
 var batch_bit: int = -1
 # 绑定的电路文件名（面板显示 / 存档用，不含扩展名）
 var circuit_file: String = ""
+# ===== 本物品自己那份电路状态（开关/按钮电平 + 寄存器 Q）=====
+# 为什么要有：同一条电路被多台物品绑着时，源电平和寄存器原本是**全体共享**的
+# （批量台全写组平面、逐台台共用 bundle 模板），于是电路界面拨一个开关，绑同一
+# 条电路的所有物品一起变。现在改成「状态跟着物品走」：
+#   - 进电路界面（分屏点选这台）时把它灌进右屏电路；
+#   - 右屏拨开关 / 寄存器翻转后写回这里；
+#   - 出界面后按它重播到这台自己的仿真上（批量台只写自己那一位）。
+# 一次采集的结果都装在这里，没进过界面的台是 null（= 从没被单独改过）
+var live_state: Dictionary = {}
+
+
+# 取本物品的电路状态（没有就建一份空壳）。空壳表示「还没采过，用电路默认值」
+func ensure_live_state() -> Dictionary:
+	if live_state.is_empty():
+		live_state = {
+			"src": [],      # Array[PackedInt32Array]：每子电路一份，按源序号；-1 = 不由开关决定
+			"regs": [],     # Array[PackedInt32Array]：每子电路一份 stride2 [q, last_clk]
+		}
+	return live_state
+
+
+# 存档 / 显示用：结构固定成两条数组，空壳是空数组（读档时判空即「没有」）
+func live_state_to_dict() -> Dictionary:
+	if live_state.is_empty():
+		return {}
+	var src_out: Array = []
+	var reg_out: Array = []
+	for v in live_state.get("src", []):
+		src_out.append(Array(v))
+	for v in live_state.get("regs", []):
+		reg_out.append(Array(v))
+	return {"src": src_out, "regs": reg_out}
+
+
+func set_live_state_from_dict(d: Dictionary) -> void:
+	if d.is_empty():
+		live_state = {}
+		return
+	var src_in: Array = []
+	var reg_in: Array = []
+	# JSON 数字回来是 float，一律转 int 再装进 PackedInt32Array
+	for v in d.get("src", []):
+		var a := PackedInt32Array()
+		for x in v:
+			a.append(int(x))
+		src_in.append(a)
+	for v in d.get("regs", []):
+		var a := PackedInt32Array()
+		for x in v:
+			a.append(int(x))
+		reg_in.append(a)
+	live_state = {"src": src_in, "regs": reg_in}
 # 渲染代理：一个只画不参与电路的建筑定义克隆（由实体系统创建并维护）
 var draw_item: SWBuildItemDefine = null
 # 动画层的行号（-1 = 还没被接管）。为什么把行号存在实体上而不是视觉层用
@@ -82,6 +160,30 @@ var anim_row: int = -1
 # 为什么不用「查占格表里是不是还是它」：低相位一拍一万台都要验一次，
 # 字典查 + Vector2i 哈希约 500ns/次；一个 bool 字段读只要 5ns
 var alive: bool = true
+# 本相位输入已被改写（数据链推格/方向口写进来）、还没在相位末补算。
+# 用实体字段去重而不是在数组里 find()：_io_ents 有几十台，一拍要标几十次
+var io_dirty: bool = false
+# 方向口「上次推给邻居的值」缓存（按方向分四组，每项 [值, 邻居 instance_id]）。
+# 稳态下一个相位里绝大多数端口没变，靠它跳过接收方的整套读写。
+# 换电路（_rebuild_dir_io）时清空：端口清单变了，旧缓存会漏推
+var dir_sent: Array = []
+# 方向链的「邻居」缓存：每项 [邻居实体, 邻居 instance_id, 我的输出名, 邻居的输入名, sent 数组, sent 下标]。
+# 稳态下占格表不动（IO 台不移动），每拍就不必再查邻格、再按名字对位；
+# 占格表代次（layer._dir_gen）或自己的格子变了才重建。
+var dir_links: Array = []
+var dir_links_gen: int = -1
+var dir_links_pos: Vector2i = Vector2i(-2147483647, -2147483647)
+# 共享 int 连线轮询（dir_wire_enabled，灰度）：把每条链（本机某方向 -> 同一邻居）的 N 个口
+# 在放置期解析成一组，打包进一个 int 轮询。每项 [邻居, 邻居id, N, 输出名数组, 输入名数组,
+# sent数组, last(上次打包值), wire_oid(上次邻居id)]。cur/last 两个 int 比对，整链未变就跳过。
+# 与 dir_links 同源同建（_build_dir_links），默认路径不读它。
+var dir_wires: Array = []
+# 数据链物品进了位平面批量时的两个引用：位平面组（整组一次求值）与自己在里面的那一位。
+# 两者都为空 = 走逐台 bundle（台数不足 BATCH_MIN_IO、电路不支持、或分屏接管中被换掉了）。
+# 判定「现在是不是批量」的写法是 e.io_slot != null and e.bundle == e.io_slot：
+# 分屏接管会把 bundle 换成右侧活电路适配器，那时就不再从位平面读了
+var io_batch = null
+var io_slot = null
 # 是否已从烘焙层撤下（动画层接管后恒 true，不再交还）。
 # 同样从 Dictionary 换成 bool：一拍一万台都要先问一次「撤了吗」
 var render_detached: bool = false
@@ -119,11 +221,71 @@ func rot90(times: int = 1) -> void:
 
 # 绑定/解绑电路（加载在实体系统或面板里做，这里只接管结果）
 func set_bundle(b, file_name: String = "") -> void:
+	var had: bool = bundle != null
 	bundle = b
 	circuit_file = file_name if b != null else ""
 	_sync_trace_names()
 	#名字可能没变但电路换了：读法（输出/输入/没有）得重算
 	_rebuild_trace_flags()
+	_rebuild_dir_io()
+	if bundle_changed.is_valid():
+		bundle_changed.call(self, had, b != null)
+
+
+# ===== 方向接口：output_<dir>_<n> / input_<dir>_<n>（实体之间按方向连线）=====
+# 下标 = 名字里的方向（0 北 / 1 东 / 2 南 / 3 西），每项是按序号 i 排好的名字数组。
+# 名字方向与「收发给谁」的对应：
+#   本机的 output_south_n 发给**南边一格**的邻居，邻居收在 input_north_n 上
+# 所以 dir_outs[d] 就该送往 d 方向的邻格，dir_ins[d] 就是本机 d 方向的输入。
+var dir_outs: Array = [[], [], [], []]
+var dir_ins: Array = [[], [], [], []]
+# 本台有没有方向口：没有的话每拍的方向连接阶段整台跳过（绝大多数机器人没有）
+var has_dir_io: bool = false
+# 批量台的组级解析缓存：名字 -> {flat, offs}。
+# 方向口（每拍传信号）与时序额外轨共用 —— 同一个名字解析结果一样，没必要算两遍
+var dir_io_cache: Dictionary = {}
+
+
+# 电路换了之后重建方向口表。名字只解析一次，之后每拍只做数组访问
+func _rebuild_dir_io() -> void:
+	for d in 4:
+		dir_outs[d] = []
+		dir_ins[d] = []
+	has_dir_io = false
+	dir_io_cache.clear()
+	dir_sent.clear()
+	# 端口清单变了：邻居对位缓存整份作废
+	dir_links.clear()
+	dir_wires.clear()
+	dir_links_gen = -1
+	dir_links_pos = Vector2i(-2147483647, -2147483647)
+	if bundle == null:
+		return
+	if bundle.has_method("output_names"):
+		for n in bundle.output_names():
+			var p: Dictionary = SWIODir.parse(str(n))
+			if p.is_empty() or not bool(p["is_output"]):
+				continue
+			(dir_outs[int(p["dir"])] as Array).append(str(n))
+	if bundle.has_method("input_names"):
+		for n in bundle.input_names():
+			var p: Dictionary = SWIODir.parse(str(n))
+			if p.is_empty() or bool(p["is_output"]):
+				continue
+			(dir_ins[int(p["dir"])] as Array).append(str(n))
+	# 方向口按序号排：output_south_2 排在 output_south_10 后面（字符串排序会反）
+	for d in 4:
+		_sort_dir_names(dir_outs[d])
+		_sort_dir_names(dir_ins[d])
+		has_dir_io = has_dir_io or not (dir_outs[d] as Array).is_empty() \
+				or not (dir_ins[d] as Array).is_empty()
+
+
+func _sort_dir_names(list: Array) -> void:
+	if list.size() > 1:
+		list.sort_custom(func(a, b):
+			return int(SWIODir.parse(str(a)).get("index", 0)) < \
+					int(SWIODir.parse(str(b)).get("index", 0)))
 
 # 设置要监测的信号清单（时序面板的「添加 / 删除」调它）。
 # 传空 = 回到自动模式（把电路里 move/rotation 之外的输出名全画出来）
@@ -139,20 +301,33 @@ func set_trace_signals(names) -> void:
 		clear_timing()
 	_rebuild_trace_flags()
 
-# 自动模式下的清单：绑定电路里除 move/rotation 之外的输出名
+# 自动模式下的清单：绑定电路里**实际有的**接口名，先输出后输入。
+# 为什么输入也要画：时序图是拿来对拍电路行为的，只看输出、再去猜「它为什么变」
+# 很费劲；detect_res_* / led_in / input_* 这些输入位本身就是玩家要盯的东西。
+# 固定四轨（clk/move/rotation/act）已经在基础轨里了，不再重复画
 func _auto_trace_names() -> Array[String]:
 	var names: Array[String] = []
-	if bundle == null or not bundle.has_method("output_names"):
+	if bundle == null:
 		return names
-	for n in bundle.output_names():
-		var s: String = str(n)
-		#move/rotation 已经是固定基础轨，不再重复画
-		if s == "move" or s == "rotation":
-			continue
-		if names.size() >= TRACE_CAP:
-			break
-		names.append(s)
+	_add_trace_names(names, bundle, true)   # 输出
+	_add_trace_names(names, bundle, false)  # 输入
 	return names
+
+
+func _add_trace_names(out: Array[String], b, is_output: bool) -> void:
+	var method: String = "output_names" if is_output else "input_names"
+	if not b.has_method(method):
+		return
+	for n in b.call(method):
+		if out.size() >= TRACE_CAP:
+			return
+		var s: String = str(n)
+		if s.is_empty() or out.has(s):
+			continue
+		# 固定基础轨已经有这四个，不再当额外轨画一遍
+		if s == "clk" or s == "move" or s == "rotation" or s == "act":
+			continue
+		out.append(s)
 
 # 换电路后同步清单：手动模式保留玩家选的（电路里没这名字就是恒低电平，玩家自己删）
 func _sync_trace_names() -> void:
@@ -260,12 +435,30 @@ func _out_mask() -> int:
 		var f: int = _trace_flags[k]
 		var lv: int = 0
 		if f == 1:
-			lv = bundle.output_level(trace_names[k])
+			lv = _trace_level(true, trace_names[k])
 		elif f == 2:
-			lv = bundle.input_level(trace_names[k])
+			lv = _trace_level(false, trace_names[k])
 		if lv != 0:
 			m |= 1 << k
 	return m
+
+
+# 读一个额外轨的电平。
+# 批量台（>= BATCH_MIN）的 bundle 是**共享模板**、从不 tick，直接读它永远是 0；
+# 它们的电平在组平面的那一个 bit 上，只能按 [batch, slot] 解析后读位。
+# 解析结果按 (读法, 名字) 缓存：每拍只做一次组内数组访问
+func _trace_level(is_output: bool, name: String) -> int:
+	if batch_grp != null:
+		var key: String = ("o:" if is_output else "i:") + name
+		var r = dir_io_cache.get(key, null)
+		if r == null:
+			r = batch_grp.resolve_outputs([name]) if is_output \
+					else batch_grp.resolve_inputs([name])
+			dir_io_cache[key] = r
+		return int(batch_grp.read_bits(r["flat"], r["offs"], int(batch_bit))) & 1
+	if is_output:
+		return 1 if int(bundle.output_level(name)) != 0 else 0
+	return 1 if int(bundle.input_level(name)) != 0 else 0
 
 func clear_timing() -> void:
 	timing.clear()

@@ -189,11 +189,11 @@ static func GetWireColor(wireName:String) -> Array[Color]:
 	var retArr:Array[Color] = []
 	match wireName:
 		"电线A":
-			retArr = [Color(0.29, 0.036, 0.07, 1.0),Color(0.726, 0.165, 0.235, 1.0)]
+			retArr = [Color(0.29, 0.036, 0.07, 1.0),Color(0.876, 0.276, 0.784, 1.0)]
 		"电线B":
-			retArr = [Color(0.032, 0.253, 0.137, 1.0),Color(0.134, 0.683, 0.405, 1.0)]
+			retArr = [Color(0.032, 0.253, 0.137, 1.0),Color(0.194, 0.958, 0.574, 1.0)]
 		_:
-			retArr = [Color(0.032, 0.253, 0.137, 1.0),Color(0.134, 0.683, 0.405, 1.0)]
+			retArr = [Color(0.032, 0.253, 0.137, 1.0),Color(0.194, 0.958, 0.574, 1.0)]
 	return retArr
 
 # 循环依赖（反馈环）元件与电线的警示色

@@ -12,7 +12,7 @@ extends GutTest
 #   6. 时序图额外轨道：绑定电路的其它输出名（push / detect_sig_*）进 trace_names + 位图
 #   7. 箱子不可选中（点它不该弹电路绑定面板）
 #   8. 手持分派：箱子模板放箱子、机器人模板放机器人
-#   9. 场景状态往返：to_dict / load_from_dict 能还原箱子（版本号升到 2，旧档仍可读）
+#   9. 场景状态往返：to_dict / load_from_dict 能还原箱子（版本号升到 3，旧档仍可读）
 #
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd
 #       -gdir=res://test/circuit -gprefix test_robot_box_events -gexit
@@ -256,8 +256,8 @@ func test_detect_res_follows_sig_binary_direction() -> void:
 	_raise(b, ACTIONS.sig_name(1))
 	_sys.step_beat()
 	assert_eq(_res_code(b), _code(2, ACTIONS.ITEM_BOX), "sig_1 权重 2，应检测方向码 2")
-	assert_eq(int(e.last_detect[2]), _code(2, ACTIONS.ITEM_BOX),
-			"last_detect 下标就是方向码")
+	assert_eq(int(_sys.detect_around(e)[2]), _code(2, ACTIONS.ITEM_BOX),
+			"detect_around 下标就是方向码")
 
 	# sig_0 + sig_1 = 4 + 2 = 6 = 正左（就是“110”那个例子；朝北时正好是正西）
 	_raise(b, ACTIONS.sig_name(0))
@@ -304,7 +304,7 @@ func test_detect_res_follows_robot_facing() -> void:
 	_raise(b, ACTIONS.sig_name(1))
 	_sys.step_beat()
 	assert_eq(_res_code(b), _code(6, ACTIONS.ITEM_BOX), "“110”+ 朝西 应当看正南的箱子")
-	assert_eq(int(e.last_detect[6]), _code(6, ACTIONS.ITEM_BOX), "last_detect 下标就是方向码")
+	assert_eq(int(_sys.detect_around(e)[6]), _code(6, ACTIONS.ITEM_BOX), "detect_around 下标就是方向码")
 
 	# 方向码 4（正后）= 正东：那边空着，只剩方向位（只需 sig_0 高，权重 4）
 	_lower(b, ACTIONS.sig_name(1))
@@ -540,7 +540,7 @@ func test_scene_state_roundtrip_keeps_boxes() -> void:
 	assert_not_null(box)
 
 	var data: Dictionary = _sys.to_dict()
-	assert_eq(int(data.get("version", 0)), 2, "场景状态版本号应当升到 2")
+	assert_eq(int(data.get("version", 0)), 3, "场景状态版本号应当升到 3（多了 LED/主控两张表）")
 	assert_eq((data.get("robots", []) as Array).size(), 1, "状态里应当有一台机器人")
 	assert_eq((data.get("boxes", []) as Array).size(), 1, "状态里应当有一个箱子")
 

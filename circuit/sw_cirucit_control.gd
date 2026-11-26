@@ -34,6 +34,9 @@ const GATE_OPTIMIZER := preload("res://circuit/sw_gate_optimizer.gd")
 # 数据驱动 CPU 求值（T1.10 方案 A）：SWCircuitData -> {"prog": SWGateProgram, "engine": SWSignalEvalCPU}
 var cpu_backends_enabled: bool = true
 var _cpu_backends: Dictionary = {}
+#诊断：实际推进了多少个完整 clk 周期（累加，不自动清）。
+#注意与「请求拍数」区分：clk_slot 解析不到时会退回逐拍，这里能看出差距。
+var dbg_advance_cycles: int = 0
 
 # ========== 信号纹理 netId 分配（T2.2） ==========
 # 全局累积计数器：只在全量清除/加载时重置，增量更新绝不回退（防其他 net 编号漂移）
@@ -560,6 +563,7 @@ func syncAllSignalLevels() -> void:
 	for net in _netById:
 		if net != null:
 			tex.set_level(net.netId, net.curSignal == SwDefine.CircuitSignal.HIGH)
+			net.paintedSignal = net.curSignal
 	tex.flush()
 
 func updateBuildCircuit(builds:Array[SWBuildItemDefine])->Array[SWBuildItemDefine]:
@@ -580,6 +584,11 @@ func updateBuildCircuit(builds:Array[SWBuildItemDefine])->Array[SWBuildItemDefin
 	_assignNetIds(affectBuilds)
 	#对wire多余的net进行重置
 	resetEmptyWireNet(affectBuilds)
+	# netId 分配/空 net 清理完成后统一失效渲染部件：分帧重建让帧期间区块可能
+	# 先烘实例块（那时 pinNetMap 为空或 netId 还是 -1），烘完 _geomValid=true 就
+	# 不再重烘 ⇒ 电线 net_id 永久停在 -1，颜色静止（帧槽/自采样槽每拍重写照常闪）。
+	for b in affectBuilds:
+		b.markRenderPartsDirty()
 	#net 记录所属电路控制：求值时用它拉取源输入
 	bindNetOwner(affectBuilds)
 	#方向构建依赖电路
@@ -643,6 +652,9 @@ func updateBuildCircuitStaged(builds:Array[SWBuildItemDefine], tree:SceneTree, o
 		bindNetOwner(affectBuilds, from, to), affectTotal, 5, tree, on_stage, budget_usec, step)
 	# 分配 netId（信号纹理索引）：全量重建最后一批完成后统一分配
 	_assignNetIds(affectBuilds)
+	# 与 updateBuildCircuit 同口径：netId 落定后失效渲染部件，覆盖「让帧期间先烘」的窗口
+	for b in affectBuilds:
+		b.markRenderPartsDirty()
 	# 7) 元件表达式
 	await _staged_range(func(from:int, to:int) -> void:
 		getCircuit(affectBuilds, from, to), affectTotal, 6, tree, on_stage, budget_usec, step)
@@ -688,11 +700,16 @@ func buildSignalChanged(build:SWBuildItemDefine) -> Array[SWBuildItemDefine]:
 #cull=true：只有视野内的电线与非门刷显示，视野外且不含寄存器的电路不参与求值（每拍时钟驱动的那一轮）。
 #压力测试用）；其他调用（玩家点击/按钮、读档、测试）默认 false，全量刷作为显示基线。
 #含寄存器的电路无论可见与否都照算——寄存器状态不能停（见视野裁剪说明）。
+#cycles > 1：这一轮连推多个完整 clk 周期（高频时钟档的批量推进，见 _expr_advance）。
+#只有「唯一时钟元件驱动的表达式 DAG 电路」能一次跑多拍，其余按 1 拍处理。
 func buildSignalsChanged(seeds:Array[SWBuildItemDefine], cull: bool = false,
-		want_builds: bool = true) -> Array[SWBuildItemDefine]:
+		want_builds: bool = true, cycles: int = 1) -> Array[SWBuildItemDefine]:
 	# T1.10 GPU 后端：整电路扁平布尔算子并行求值（用户方案）。失败自动回退 CPU 增量路径。
-	if (cpu_backends_enabled or gpu_backend_enabled) and _eval_backends(seeds, cull):
-		return _finishNotify(want_builds)
+	if cpu_backends_enabled or gpu_backend_enabled:
+		var before := _snapshot_reg_states(seeds)
+		if _eval_backends(seeds, cull, cycles):
+			_settle_register_cascade(seeds, cull, before)
+			return _finishNotify(want_builds)
 	var epoch:int = SwCommon.NextEvalEpoch()
 	_curEpoch = epoch
 	_dirtyChunks.clear()
@@ -731,6 +748,68 @@ func _finishNotify(want_builds: bool = true) -> Array[SWBuildItemDefine]:
 				notifyArr.append(b)
 	_notify.clear()
 	return notifyArr
+
+# 一拍内级联收敛：寄存器拿别的寄存器的 Q 当时钟（级联计数器/分频链）时，
+# 本拍刚算出来的 Q 要到下一轮求值才会被下级寄存器看到——同一个时钟沿的进位因此被
+# 拖到下一次点击/下一拍才出现，看起来就是「没动它的寄存器自己变了」。
+# 这里在同一个求值回合里继续推，直到没有寄存器再变化（上限 SETTLE_LIMIT 轮）。
+# D 仍按每轮开始前的快照采样（见组件注释「同步电路必须同时采样」），所以级联只发生在
+# 时钟上，不会让数据在移位寄存器里穿多级。
+const SETTLE_LIMIT: int = 8
+
+func _circuit_reg_state(circuit) -> PackedInt32Array:
+	if _gpu_backends.has(circuit):
+		var gb: Dictionary = _gpu_backends[circuit]
+		var ge = gb.get("engine")
+		if ge != null and ge.has_method("read_reg_state"):
+			return ge.read_reg_state()
+		return PackedInt32Array()
+	if _cpu_backends.has(circuit):
+		var cb: Dictionary = _cpu_backends[circuit]
+		var expr = cb.get("expr")
+		if expr != null:
+			return expr.lock_state
+		var ce = cb.get("engine")
+		if ce != null and ce.has_method("read_reg_state"):
+			return ce.read_reg_state()
+	return PackedInt32Array()
+
+func _snapshot_reg_states(seeds: Array[SWBuildItemDefine]) -> Array:
+	var circuits: Array = []
+	for seed in seeds:
+		if seed == null or seed.circuit == null:
+			continue
+		if not circuits.has(seed.circuit):
+			circuits.append(seed.circuit)
+	var states: Array = []
+	for circuit in circuits:
+		states.append(_circuit_reg_state(circuit).duplicate())
+	return [circuits, states]
+
+func _settle_register_cascade(seeds: Array[SWBuildItemDefine], cull: bool, snap: Array) -> void:
+	if snap.is_empty():
+		return
+	var circuits: Array = snap[0]
+	if circuits.is_empty():
+		return
+	var prev: Array = snap[1]
+	for _round in SETTLE_LIMIT:
+		var changed := false
+		for k in range(circuits.size()):
+			var now: PackedInt32Array = _circuit_reg_state(circuits[k])
+			var old: PackedInt32Array = prev[k]
+			if now.size() != old.size():
+				changed = true
+			else:
+				for i in range(now.size()):
+					if now[i] != old[i]:
+						changed = true
+						break
+			prev[k] = now.duplicate()
+		if not changed:
+			return
+		if not _eval_backends(seeds, cull, 1, false):
+			return
 
 # 编译走纯数据网表路径（step 1）：true 时 _compiled_prog 先导出 SWNetlist 再编译。
 # 已默认打开：test_netlist_compile.gd 在 5 条存档（含 64x寄存器 / 时钟 / 灯组）上
@@ -1006,7 +1085,8 @@ func _flushFrameStates() -> void:
 		tex.set_level(slot, _frame_pending[slot])
 	_frame_pending.clear()
 
-func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false) -> bool:
+func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false,
+		cycles: int = 1, clear_dirty: bool = true) -> bool:
 	dbg_phases.resize(6)
 	dbg_phases.fill(0)
 	dbg_flip_nets = 0
@@ -1048,7 +1128,10 @@ func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false) -> bool
 			return seed_circuits > 0
 	var gpu_circuits: Array = []
 	for circuit in circuits:
-		if gpu_backend_enabled and _compiled_prog(circuit).gate_count >= GPU_MIN_GATES:
+		# 批量推进（cycles > 1）只走 CPU 表达式路径：GPU 引擎按「一拍一次 dispatch」写死的，
+		# 拿它连跑多拍会少算周期。高频档宁愿慢一点，也不能把时钟周期数算错。
+		if cycles <= 1 and gpu_backend_enabled \
+				and _compiled_prog(circuit).gate_count >= GPU_MIN_GATES:
 			gpu_circuits.append(circuit)
 	var rd: RenderingDevice = null
 	if not gpu_circuits.is_empty():
@@ -1067,9 +1150,14 @@ func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false) -> bool
 					break
 	var epoch:int = SwCommon.NextEvalEpoch()
 	_curEpoch = epoch
-	_dirtyChunks.clear()
-	_dirtyNets.clear()
-	_notify.clear()
+	# 级联收敛（_settle_register_cascade）会带 clear_dirty=false 复跑本函数补拍：
+	# 前几轮翻过的 net 标脏必须保留到拍末。若每轮都清，最后一轮往往没有新翻转
+	# （n_prev 已更新），_dirtyNets 空手交给 refresh_signal_chunks → 信号纹理不写 →
+	# 电线颜色冻在读档电平；帧槽每轮照写，所以只有电线不变、元件照常闪。
+	if clear_dirty:
+		_dirtyChunks.clear()
+		_dirtyNets.clear()
+		_notify.clear()
 	_collectingNotify = true
 	var handled := 0
 	if not gpu_circuits.is_empty():
@@ -1117,9 +1205,9 @@ func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false) -> bool
 			var ev: PackedInt32Array = cb["expr_vals"]
 			for i in mini(vals.size(), prog.input_slots.size()):
 				ev[prog.input_slots[i]] = vals[i]
-			# 注意：原生路径下 tick 返回的是新数组（结果在 C++ 内部缓冲里算出来的）。
+			# 注意：原生路径下 tick/run_ticks 返回的是新数组（结果在 C++ 内部缓冲里算出来的）。
 			# 必须用返回值；同时把它存回后端，供下拍继续使用。
-			var out_ev := expr.tick(ev)
+			var out_ev := _expr_advance(expr, ev, cycles, int(cb.get("clk_slot", -1)))
 			cb["expr_vals"] = out_ev
 			ev = out_ev
 			rb = ev
@@ -1195,6 +1283,7 @@ func _ensure_gpu_backend(circuit) -> Dictionary:
 			var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
 			prev_slots[prog.reg_slots[i]] = 1 if reg != null and reg.qState == SwDefine.CircuitSignal.HIGH else 0
 		engine.init_prev(prev_slots)
+	_pinNetsSynced(prog)
 	var backend := {"prog": prog, "engine": engine, "simple": use_simplified_eval}
 	_gpu_backends[circuit] = backend
 	return backend
@@ -1214,6 +1303,47 @@ func clear_cpu_backends() -> void:
 	_cpu_backends.clear()
 	# 纯逻辑运行时也可能选错引擎（DAG/ gate 表），一并丢掉重建
 	_pure_runtimes.clear()
+
+# 「电线/非门跟随电平」开关的统一入口（性能面板 toggled 调它）。
+# 关闭：连线颜色与非门贴图停在最后一次写入值，求值走简化版（压测档）。
+# 打开：除了恢复两个旗标，还必须把冻结期间攒下的显示差补画出来 ——
+#   关掉期间后端照算，但 net_prev_bit / gate_prev_level 不更新、display_synced 保持 true，
+#   重新打开后增量比较拿「关前旧值」当基准：电平恰好回到旧值的 net/门被判「没变」，
+#   纹理永远停在关前那一帧（这就是用户报的「开关失效」）。
+#   这里把每条已编译 prog 的 display_synced 置回 false（下一拍走首轮全量刷），
+#   并把两张 prev 缓存填 -1 哨兵（与视野裁剪回视野的补写机制同构，见 _refresh_view_index），
+#   保证 force 拍里每根 net / 每个门都判「变了」而重写。led_group_prev 不受开关影响，不动。
+#   化简/未简化两份 prog 共享这两张缓存的引用（SWGateOptimizer._copy_shared），填一次两份都生效。
+func set_backfill_enabled(on: bool) -> void:
+	backfill_net_signal = on
+	backfill_gate_display = on
+	set_use_simplified_eval(not on)
+	if on:
+		reset_display_caches()
+		clear_cpu_backends()
+
+# 把显示侧增量缓存整体作废：下一拍按「首轮」全量补画。
+# 只动 backfill 开关管辖的两类（net 电平 / 组合门贴图）；LED 与寄存器永远正确刷新，不碰。
+func reset_display_caches() -> void:
+	# 兜底：启动时还没建后端、或电路刚重建的 net 可能 sigEpoch 已落后。
+	# 冻结期 netBit/signalNow 不再 resolveNetSignal，所以这里先按当前电平把
+	# sigEpoch / net_prev_bit 对齐一次，否则冻结期读到的永远是陈旧值。
+	# 注意顺序：先 pin（用真实电平写基线），再在下面按常开口径把基线清 -1 全量补画——
+	# 所以只在「关」的那一侧 pin，开的那一侧保持原来的全量重置语义。
+	if not backfill_net_signal:
+		for circuit in _compiled_progs:
+			var p: SWGateProgram = _compiled_progs[circuit]
+			if p != null:
+				_pinNetsSynced(p)
+	for circuit in _compiled_progs:
+		var prog: SWGateProgram = _compiled_progs[circuit]
+		if prog == null:
+			continue
+		prog.display_synced = false
+		if prog.net_prev_bit.size() > 0:
+			prog.net_prev_bit.fill(-1)
+		if prog.gate_prev_level.size() > 0:
+			prog.gate_prev_level.fill(-1)
 
 
 # ==========================================================================
@@ -1354,6 +1484,44 @@ func _applyBackendResult(_circuit, prog: SWGateProgram, slots: PackedInt32Array,
 	var _at1 := Time.get_ticks_usec()
 	# 步骤 2：寄存器状态同步。
 	_syncRegisterStates(prog, reg_state, force)
+	# 步骤 2.5：复位（南向 reset 高电平异步清零）。后端（C++/GPU）不认识 reset 脚，
+	# 这里在回填后把 reset 高的寄存器 Q 清 0：改 reg_state（expr 路径即内部锁存数组）、
+	# 改 Q slot 让本拍 net 回填/LED 上抛看见 0，再回灌 gate/pure 后端防下拍重新锁存回 1。
+	var reset_cleared := false
+	for i in prog.reg_slots.size():
+		var rcomp := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
+		if rcomp == null:
+			continue
+		if rcomp.netValue(rcomp._worldDir(rcomp.RESET_REF)) == SwDefine.CircuitSignal.HIGH \
+				and reg_state[i * 2] != 0:
+			reg_state[i * 2] = 0
+			slots[prog.reg_slots[i]] = 0
+			reset_cleared = true
+	if reset_cleared:
+		if backfill_net_signal:
+			_applyNetSignals(prog, slots, net_vis, cull_net)
+		_syncRegisterStates(prog, reg_state, true)
+		if gpu_led:
+			tex.led_upload_slots(prog.gpu_slot_base, slots, prog.slot_count)
+		var rq := PackedInt32Array()
+		var rlc := PackedInt32Array()
+		for i in prog.reg_slots.size():
+			rq.append(int(reg_state[i * 2]))
+			rlc.append(int(reg_state[i * 2 + 1]))
+		var cb2: Dictionary = _cpu_backends.get(_circuit, {})
+		if not cb2.is_empty():
+			if cb2["expr"] != null:
+				# Packed 数组 COW：改局部 reg_state 不会写回 expr 内部锁存数组，
+				# 必须显式 set_lock_state，否则 reset 撤销后后端仍拿旧 Q=1 回写。
+				cb2["expr"].set_lock_state(rq, rlc)
+				for i in prog.reg_slots.size():
+					cb2["expr_vals"][prog.reg_slots[i]] = int(reg_state[i * 2])
+			else:
+				cb2["engine"].init_reg_state(rq, rlc)
+		elif _gpu_backends.has(_circuit):
+			_gpu_backends[_circuit]["engine"].init_reg_state(rq, rlc)
+		elif _pure_runtimes.has(_circuit):
+			_pure_runtimes[_circuit].init_reg_state(rq, rlc)
 	# 显示刷新全程开启帧槽合并：组件在 setFrameState 期间只登记，拍末统一刷一次。
 	_frame_pending.clear()
 	_frame_flush_active = true
@@ -1390,6 +1558,8 @@ func _applyNetSignals(prog: SWGateProgram, slots: PackedInt32Array,
 		for k in net_vis.size():
 			var vi: int = net_vis[k]
 			var vnet: SWNet = n_list[vi]
+			if vnet == null:
+				continue  # 悬空输入私有 net 无实体对象（net_objects 占位 null），无显示可回填
 			var vbit: int = slots[n_slots[vi]]
 			if n_prev[vi] != vbit:
 				n_prev[vi] = vbit
@@ -1408,6 +1578,8 @@ func _applyNetSignals(prog: SWGateProgram, slots: PackedInt32Array,
 		hi = (_slice_turn + 1) * net_n / MOVING_SLICES
 	for i in range(lo, hi):
 		var net: SWNet = n_list[i]
+		if net == null:
+			continue  # 悬空输入私有 net 占位 null，无显示可回填
 		var bit: int = slots[n_slots[i]]
 		# 翻转判断用 int 缓存（net.curSignal 是类型化枚举属性，读写各一次类型转换）。
 		# 同拍 net 只需设 sigEpoch（漏设会让 netBit 判「本轮未解析」而掉回旧组件链）
@@ -1702,6 +1874,34 @@ func _sync_led_gpu_table(tex: SWSignalTexture) -> void:
 	tex.led_set_table(recs, dsts)
 	_led_table_dirty = false
 
+# 某条电路当前的寄存器 Q 摘要（分屏接管模式下时序图 footer 用）。
+# 格式与 SWCircuitBundle.reg_q_text() 一致：从最后一个寄存器往前拼，没寄存器返回 "-"。
+# 只读，不动后端状态：expr 路径直接读 lock_state，其它路径走 read_reg_state()
+func reg_q_text_of(circuit) -> String:
+	var st := PackedInt32Array()
+	var gb: Dictionary = _gpu_backends.get(circuit, {})
+	if not gb.is_empty():
+		var ge = gb.get("engine", null)
+		if ge != null and ge.has_method("read_reg_state"):
+			st = ge.read_reg_state()
+	var cb: Dictionary = _cpu_backends.get(circuit, {})
+	if not cb.is_empty():
+		var expr: SWExprProgram = cb.get("expr", null)
+		if expr != null:
+			st = expr.lock_state
+		else:
+			var engine: SWSignalEvalCPU = cb.get("engine", null)
+			if engine != null:
+				st = engine.read_reg_state()
+	if st.is_empty():
+		return "-"
+	var parts := PackedStringArray()
+	var i: int = st.size() / 2 - 1
+	while i >= 0:
+		parts.append(str(st[i * 2]))
+		i -= 1
+	return "".join(parts)
+
 # 懒构建：电路 → SWGateProgram + CPU 数据驱动引擎（缓存；结构变化时 clear_gpu_backend 已一并清掉）
 func _ensure_cpu_backend(circuit) -> Dictionary:
 	if _cpu_backends.has(circuit):
@@ -1744,10 +1944,98 @@ func _ensure_cpu_backend(circuit) -> Dictionary:
 		# 首拍基线与旧引擎对齐：当前 net 电平写进 vals
 		for net in prog.net_to_slot:
 			expr_vals[prog.net_to_slot[net]] = prev_slots[prog.net_to_slot[net]]
+	#「跟随电平」关掉的启动路径：直接把当前 net 电平写成「本轮已解析」。
+	# 否则 backfill 关着时 _applyNetSignals 被跳过、sigEpoch 从不更新，
+	# netBit/signalNow 的冻结早退会让组件读到 sigEpoch 落后的 curSignal——
+	# 开机第一拍就有 net 已翻转（时钟相位推进过），显示会停在错误值上再也补不回来。
+	_pinNetsSynced(prog)
 	var backend := {"prog": prog, "engine": engine, "expr": expr, "expr_vals": expr_vals,
-			"simple": use_simplified_eval}
+			"clk_slot": _resolve_clk_slot(prog), "simple": use_simplified_eval}
 	_cpu_backends[circuit] = backend
 	return backend
+
+# 把当前 net 电平标成「本轮已解析」（不改电平、不标脏、不排负载）。
+# 只在「该回填却不回填」的档位（backfill_net_signal=false）的启动路径调用：
+# 让冻结早退读到的是正确值而不是 sigEpoch 落后的陈旧值。
+func _pinNetsSynced(prog: SWGateProgram) -> void:
+	if backfill_net_signal:
+		return
+	var n_list: Array = prog.net_list
+	for i in n_list.size():
+		var net: SWNet = n_list[i]
+		if net == null:
+			continue
+		net.sigEpoch = _curEpoch
+		# 基线也一起对齐：重新打开跟随时 n_prev 的增量比较才不会把「本来就在这个值」当成没变
+		prog.net_prev_bit[i] = 1 if net.curSignal == SwDefine.CircuitSignal.HIGH else 0
+
+# 推进 cycles 个完整 clk 周期，返回新的值数组。
+#
+# clk_slot >= 0 时由本函数自己驱动时钟。相位与逐拍路径一致：第一次 tick 用 ev 里当前
+# 的时钟电平（sys.tick 已把时钟元件翻过一次，_buildInputVals 写进 ev），之后 0/1 交替。
+# 原生表达式路径把整段循环留在 C++ 内部（SWExprEval.run_ticks），3000 拍只有 1 次跨语言调用；
+# 原生不可用时在这里逐拍循环，语义与 C++ 逐位一致。
+func _expr_advance(expr: SWExprProgram, ev: PackedInt32Array, cycles: int,
+		clk_slot: int) -> PackedInt32Array:
+	if cycles <= 1 or clk_slot < 0:
+		# 没有可驱动的时钟（这条电路有多个时钟元件，或有寄存器由别的口打拍）：
+		# 只推进一次。宁可慢，也不要把另一个时钟的寄存器算停在半路。
+		dbg_advance_cycles += 1
+		return expr.tick(ev)
+	if expr.using_native:
+		var out := expr.run_ticks(ev, cycles, clk_slot)
+		if out.size() > 0:
+			dbg_advance_cycles += cycles
+			return out
+	var v0: int = 1 if ev[clk_slot] != 0 else 0
+	for _k in cycles:
+		ev[clk_slot] = v0
+		ev = expr.tick(ev)
+		ev[clk_slot] = 1 - v0
+		ev = expr.tick(ev)
+	dbg_advance_cycles += cycles
+	return ev
+
+
+# 本电路里「由时钟元件驱动、批量推进时可以自己翻」的那个 slot（-1 = 不能批量推进）。
+#
+# 只认唯一一个时钟元件：多个时钟的电路，一次 dispatch 只翻一次别的时钟，批量推进会把
+# 它们的寄存器拖慢 n 倍——宁可慢也不能把另一个时钟的节拍算错。
+#
+# 时钟的输出槽是「组件槽」，寄存器读的是 clk 那根 net 的「net 槽」，两者必然不同，
+# 不能拿来直接相等比较；真正要看的是那根 net 的写 gate 是不是「单源 AND / ALIAS」
+# （= 这根线只有时钟一个驱动者，直接覆写时钟槽与写线等价）。
+# 要求「至少有一个寄存器由本时钟直驱」：其它寄存器由电路自己的组合逻辑打拍
+# （ripple 进位、串非门等），批量推进时它们跟着完整求值，节拍与逐拍一致，
+# 不该也不需替它们翻电平；一次都没直驱任何寄存器时（时钟只接灯泡）批量是纯白跑。
+func _resolve_clk_slot(prog: SWGateProgram) -> int:
+	var slot: int = -1
+	for i in prog.input_comps.size():
+		#外部输入接口（io_name=="clk"）与内置时钟元件同属「建筑层每拍翻电平」的方波源：
+		#_drive_io_inputs 按 clk_gap_usec 翻 level，批量推进时同样要替它交替写槽，
+		#否则 cycles>1 只 tick 一次，输入口供 clk 的电路调高频率无效（定死在闸门频率）。
+		var comp = prog.input_comps[i]
+		if comp is SWBuildCompoentCircuitClockSiggen or comp is SWBuildCompoentCircuitExtInput:
+			if slot >= 0:
+				return -1
+			slot = prog.input_slots[i]
+	if slot < 0:
+		return -1
+	# net slot → 写它的 gate 下标（一个 net 只有一条 gate）
+	var gate_of: Dictionary = {}
+	for gi in prog.gate_count:
+		gate_of[prog.gates[gi * SWGateProgram.STRIDE + 1]] = gi
+	for ns in prog.reg_clk_slots:
+		var gi: int = int(gate_of.get(ns, -1))
+		if gi < 0:
+			continue
+		var b: int = gi * SWGateProgram.STRIDE
+		if prog.gates[b + 3] != 1 or prog.gates[b + 4] != slot:
+			continue
+		var op: int = prog.gates[b]
+		if op == SWGateProgram.OP_AND or op == SWGateProgram.OP_ALIAS:
+			return slot
+	return -1
 
 # 源值：按 input_comps 序读组件当前状态（时钟 curSig / 按钮 pressed）。
 # 复用成员数组：以前每拍每电路新建一个 PackedInt32Array，纯分配。

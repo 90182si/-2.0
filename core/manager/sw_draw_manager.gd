@@ -213,7 +213,7 @@ func updataChunks(chunkPosArr:Array[Vector2i], changedBuilds:Array = [],
 
 # 图集 LOD 切换通知（SwAtlas 通过 DrawManager 组广播）：
 # 颜色已全部由 shader 采样（tint 静态 + 信号纹理 + signalFrozen），LOD 切换无需重染 buffer；
-# srcImg/atlas_scale/signalFrozen 由 SwAtlas._apply_to_meshes 统一刷材质参数。
+# srcImg/atlas_scale/signalFrozen 由 SwAtlas 各视口 LOD 上下文（SwAtlasLod.apply）刷材质参数。
 func on_atlas_lod_changed(_level:int) -> void:
 	# 手持阴影只在全分辨率显示：切档后已上屏的区块要立刻跟随显隐
 	if _drawMode == SwDefine.GridDrawMode.HoldShadow:
@@ -415,9 +415,13 @@ func set_visible(enable:bool) -> void:
 	_visible = enable
 	_apply_chunk_visible()
 
-# 手持阴影在低分辨率 LOD 档位不显示：缩远时预览不需要投影，也省一批实例
+# 手持阴影在低分辨率 LOD 档位不显示：缩远时预览不需要投影，也省一批实例。
+# 按本绘制管理器所在视口的档位判定（分屏左右独立）
 func _lod_hides_layer() -> bool:
-	return _drawMode == SwDefine.GridDrawMode.HoldShadow and SwAtlas.is_lod_active()
+	if _drawMode != SwDefine.GridDrawMode.HoldShadow:
+		return false
+	var lod = SwAtlas.lod_for(get_viewport())
+	return lod != null and lod.is_lod_active()
 
 func _chunk_visible() -> bool:
 	return _visible and not _lod_hides_layer()

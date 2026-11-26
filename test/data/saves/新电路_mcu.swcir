@@ -1,0 +1,96 @@
+{
+	"circuits": [
+		{
+			"index": 0,
+			"inputs": [
+				{
+					"dev": 1,
+					"name": "clk",
+					"net_id": 5,
+					"nets": [
+						5
+					]
+				}
+			],
+			"netlist": {
+				"dev_clk_net": [
+					-1,
+					-1
+				],
+				"dev_d_net": [
+					-1,
+					-1
+				],
+				"dev_in_mask": [
+					8,
+					0
+				],
+				"dev_kind": [
+					3,
+					1
+				],
+				"dev_label": [
+					0,
+					1
+				],
+				"dev_out_mask": [
+					0,
+					2
+				],
+				"dev_pins": [
+					-1,
+					-1,
+					-1,
+					5,
+					-1,
+					5,
+					-1,
+					-1
+				],
+				"dev_role": [
+					2,
+					1
+				],
+				"name_table": [
+					"output_east_0",
+					"clk"
+				],
+				"net_driver_flat": [
+					1
+				],
+				"net_driver_offs": [
+					0,
+					1
+				],
+				"net_ids": [
+					5
+				],
+				"net_load_flat": [
+					0
+				],
+				"net_load_offs": [
+					0,
+					1
+				]
+			},
+			"outputs": [
+				{
+					"dev": 0,
+					"name": "output_east_0",
+					"net_id": 5,
+					"nets": [
+						5
+					]
+				}
+			],
+			"sources": [
+				{
+					"dev": 1,
+					"level": 0
+				}
+			]
+		}
+	],
+	"source_save": "新电路_mcu",
+	"version": 1
+}

@@ -1,0 +1,8 @@
+﻿
+Tests                27
+Passing Tests        15
+Failing Tests        12
+Asserts           235/262
+[31m---- 12 failing tests ----
+
+

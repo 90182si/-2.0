@@ -3,6 +3,9 @@ class_name SWHudLayerSystem extends SWLayerSystem
 signal tool_selected(build_define:SWBuildDefine)
 signal save_requested()
 signal load_requested()
+#接口元件改名 / 旋转：HUD 面板只发信号，由场景根接到建筑层（HUD 不直接碰建筑表）
+signal io_name_changed(build)
+signal io_rotate_requested(build)
 
 func _init() -> void:
 	system_name = &"core.layer.hud"
@@ -21,6 +24,13 @@ func attach_view(v:SWLayer) -> void:
 		hudLayer.load_requested.connect(func():
 			if enable:
 				self.load_requested.emit())
+		#接口面板的两条：改名与旋转都要由建筑层重建电路，这里只做转发
+		hudLayer.io_name_changed.connect(func(b):
+			if enable:
+				self.io_name_changed.emit(b))
+		hudLayer.io_rotate_requested.connect(func(b):
+			if enable:
+				self.io_rotate_requested.emit(b))
 
 #悬浮元件变了：把它的表达式推给右上角面板（build 为 null 就收起来）
 func on_hover_build_changed(build:SWBuildItemDefine) -> void:

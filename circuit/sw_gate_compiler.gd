@@ -1,5 +1,8 @@
 class_name SWGateCompiler extends RefCounted
 
+# compile_netlist 期间收集的「源直驱 net 的别名 gate」：[dst_slot, src_slot]
+var _pending_aliases: Array = []
+
 # 网表 → 扁平布尔算子列表（op_list）编译器（SPEC-01 §8 T1.10 + 用户方案）。
 # 输入：电路建筑列表（现有 SWBuildItemDefine 电路结构，纯拓扑，不感知求值实现）；
 # 输出：SWGateProgram（每 net 一个 slot + 每驱动组件一个 slot 的布尔算子表 + 拓扑层）。
@@ -692,7 +695,7 @@ func compile_netlist(nl: SWNetlist) -> SWGateProgram:
 		if kind3 == SWNetlist.DEV_REG:
 			prog.reg_slots.append(slot)
 			prog.reg_devs.append(dev)
-			prog.reg_clk_slots.append(_nl_net_slot(prog, nl.dev_clk_net[dev]))
+			prog.reg_clk_slots.append(_reg_clk_slot(prog, nl, dev, next_slot))
 			prog.reg_d_slots.append(_nl_net_slot(prog, nl.dev_d_net[dev]))
 			continue
 		var srcs: Array[int] = []
@@ -727,6 +730,13 @@ func compile_netlist(nl: SWNetlist) -> SWGateProgram:
 				pending.append(tmp)
 			gate_records.append({"op": SWGateProgram.OP_AND, "dst": dst, "srcs": pending, "synthetic": false})
 	prog.raw_gate_count = gate_records.size()
+	# 源直驱的时钟 net 补的别名 gate（见 _reg_clk_slot）：在展平前并入，
+	# 才能拿到合法的层号；它们读源 slot，不存在与组合层的循环依赖。
+	if not _pending_aliases.is_empty():
+		for pa in _pending_aliases:
+			gate_records.append({"op": SWGateProgram.OP_ALIAS, "dst": int(pa[0]),
+					"srcs": [int(pa[1])], "synthetic": true})
+		_pending_aliases = []
 	prog.slot_count = next_slot
 	_finish(prog, gate_records)
 	return prog
@@ -746,3 +756,48 @@ func _nl_is_driver(nl: SWNetlist, dev: int) -> bool:
 # netId → net slot（-1 = 不在本电路里）
 func _nl_net_slot(prog: SWGateProgram, net_id: int) -> int:
 	return int(prog.net_id_to_slot.get(net_id, -1))
+
+
+# 寄存器的时钟 slot。
+#
+# 为什么不能直接 `_nl_net_slot(nl.dev_clk_net[dev])`：
+#   net slot 只分配给「有 gate 驱动的 net」。源（开关/时钟发生器/输入接口）不产 gate，
+#   所以「源 → 寄存器 CLK」这种只隔一根线的接法里，时钟 net 没有任何 gate 驱动，
+#   拿不到 slot（返回 -1）→ 求值器把时钟当恒 0 → 寄存器永远不采样，
+#   表现为「直接接在时钟上的寄存器纹丝不动，隔一个非门的反而正常」。
+# 修法：源驱动的 net 补一个别名 gate（dst = 该 net slot，src = 源的输入 slot），
+#   求值器本来就是「源值 → 组合层」两段，这里只是把这段显式化，
+#   语义与实体路径（net.getDrivers() 里源也是驱动者）完全一致。
+func _reg_clk_slot(prog: SWGateProgram, nl: SWNetlist, dev: int, next_slot: int) -> int:
+	var clk_net: int = nl.dev_clk_net[dev]
+	if clk_net < 0 or not nl.net_id_to_index.has(clk_net):
+		return -1
+	var ni: int = int(nl.net_id_to_index[clk_net])
+	# 已有 gate 驱动：槽位已经存在，直接用
+	var slot: int = _nl_net_slot(prog, clk_net)
+	if slot >= 0:
+		return slot
+	# 只有源（或压根没有驱动）：要么补齐 slot 编号，要么如实返回「没接时钟」
+	var src_slot: int = _nl_source_slot(nl, ni, next_slot)
+	if src_slot < 0:
+		return -1
+	slot = next_slot
+	prog.net_id_to_slot[clk_net] = slot
+	_pending_aliases.append([slot, src_slot])
+	return slot
+
+
+# 某根 net 的驱动者若是「源」，返回该源的 slot（与 compile_netlist 的分配同序同值）；
+# 否则返回 -1（无驱动 / 只有寄存器自环 / 只有组合门驱动）。
+func _nl_source_slot(nl: SWNetlist, ni: int, net_n: int) -> int:
+	var order: Dictionary = {}
+	var s: int = net_n
+	for dev in nl.dev_count():
+		if _nl_is_driver(nl, dev):
+			order[dev] = s
+			s += 1
+	for k in nl.driver_count(ni):
+		var d: int = nl.driver_dev(ni, k)
+		if nl.dev_kind[d] == SWNetlist.DEV_SOURCE and order.has(d):
+			return int(order[d])
+	return -1

@@ -57,7 +57,10 @@ func _make_bundle(file_name: String, specs: Array):
 	ctrl.gpu_backend_enabled = false
 	var all: Array[SWBuildItemDefine] = []
 	for s: Array in specs:
-		var build := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], 0)
+		#s = [格子, 定义, 可选 io_name, 可选旋转]：输出接口只有一个朝上的端子，
+		#线接在别的面时必须把元件转过去（旋转 2 = 端子朝南）
+		var rot: int = int(s[3]) if s.size() > 3 else 0
+		var build := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		#输出接口合并后名字靠实例属性区分（第三个元素写名字）
 		if s.size() > 2:
 			build.set("io_name", str(s[2]))
@@ -79,36 +82,36 @@ func _make_bundle(file_name: String, specs: Array):
 # 缺一个就 load_bundle 返回 null，所以用非门把 rotation 按住为 0
 func _bundle_move() -> Variant:
 	return _make_bundle(FILE_MOVE, [
-		[Vector2i(0, 7), IN_DEF],
+		[Vector2i(0, 7), IN_DEF, "clk"],
 		[Vector2i(0, 6), WIRE_DEF],
 		[Vector2i(1, 6), WIRE_DEF],
-		[Vector2i(1, 5), OUT_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
 		[Vector2i(0, 5), NOT_DEF],
-		[Vector2i(0, 4), OUT_DEF, "rotation"],
+		[Vector2i(0, 4), OUT_DEF, "rotation", 2],
 	])
 
 # rotation = clk、move = !clk
 func _bundle_rot() -> Variant:
 	return _make_bundle(FILE_ROT, [
-		[Vector2i(0, 7), IN_DEF],
+		[Vector2i(0, 7), IN_DEF, "clk"],
 		[Vector2i(0, 6), WIRE_DEF],
 		[Vector2i(1, 6), WIRE_DEF],
-		[Vector2i(1, 5), OUT_DEF, "rotation"],
+		[Vector2i(1, 5), OUT_DEF, "rotation", 2],
 		[Vector2i(0, 5), NOT_DEF],
-		[Vector2i(0, 4), OUT_DEF],
+		[Vector2i(0, 4), OUT_DEF, "move", 2],
 	])
 
 # move = rotation = clk（一拍里两个输出同时为 1，用来验证「先转后走」）
 func _bundle_both() -> Variant:
 	return _make_bundle(FILE_BOTH, [
-		[Vector2i(0, 5), IN_DEF],
+		[Vector2i(0, 5), IN_DEF, "clk"],
 		[Vector2i(0, 4), WIRE_DEF],
 		[Vector2i(0, 3), WIRE_DEF],
 		[Vector2i(0, 2), WIRE_DEF],
 		[Vector2i(0, 1), WIRE_DEF],
-		[Vector2i(0, 0), OUT_DEF],
+		[Vector2i(0, 0), OUT_DEF, "move", 2],
 		[Vector2i(1, 1), WIRE_DEF],
-		[Vector2i(2, 1), OUT_DEF, "rotation"],
+		[Vector2i(2, 1), OUT_DEF, "rotation", 3],
 	])
 
 
@@ -476,11 +479,66 @@ func test_tick_driver_emits_on_period() -> void:
 	tick._physics_process(1.0)
 	assert_eq(tick.get_beat_count(), 1, "没绑系统还在发拍")
 
-	# 重新绑上，一拍最多补 MAX_STEPS_PER_FRAME 拍（卡顿后不能一次跳十几格）
+	# 重新绑上：一帧里该走的拍要全部走完（不能被「跳格保护」吞掉中间拍）
 	tick.bind_entity_system(_sys)
 	tick._physics_process(0.25 * 20.0)
-	assert_eq(tick.get_beat_count(), 1 + int(ROBOT_TICK.MAX_STEPS_PER_FRAME),
-			"单帧补拍数应当被 MAX_STEPS_PER_FRAME 限住")
+	assert_eq(tick.get_beat_count(), 1 + 20,
+			"一帧饯 20 拍就该跑 20 拍（旧实现限死 8 拍，高频下就是「跳过中间指令」）")
+	# 超出上限要截断：卡顿/超高 clk 不能让一帧跑成秒级
+	# 先把帧预算的前馈钳制关掉（0 = 不钳）：这条只验 MAX_BEATS_PER_FRAME 这个硬上限，
+	# 预算钳制是另一条限制（见下面按 frame_budget_usec 的用例），开着会先被它截住，
+	# 测到的就不是上限了
+	tick.frame_budget_usec = 0
+	tick.bind_entity_system(_sys)
+	tick._physics_process(0.25 * (ROBOT_TICK.MAX_BEATS_PER_FRAME + 40))
+	assert_eq(tick.get_beat_count(), 21 + int(ROBOT_TICK.MAX_BEATS_PER_FRAME),
+			"单帧补拍数应当被 MAX_BEATS_PER_FRAME 限住")
+
+
+# 一帧内连跑多拍（批量推进）：每拍的动作都要落到数据层，不能被最后一拍覆盖。
+# 用户看到的现象是「高频下 5 次 move 只走了 1 格」——那是旧路径单帧限死 8 拍
+# 并把多出来的时间丢掉，叠加每拍一次重绘/起滑，中间拍就丢了。
+func test_tick_batch_runs_every_beat() -> void:
+	var bundle = _make_toggle_bundle()
+	assert_not_null(bundle, "toggle 电路没造出来")
+	if bundle == null:
+		return
+	var cell := Vector2i(4, 4)
+	var e = _sys.spawn_robot(_w(cell), 0)
+	assert_not_null(e)
+	e.set_bundle(bundle, "_test_toggle")
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.set_period(0.01)
+	tick.bind_entity_system(_sys)
+	#一帧 0.1s = 10 拍：move = Q 每拍翻转，所以 10 拍里正好走 5 格
+	tick._physics_process(0.1)
+	assert_eq(tick.get_beat_count(), 10, "一帧该走的 10 拍没跑完")
+	assert_eq(e.grid_pos, _w(cell + Vector2i(0, -5)),
+			"10 拍里的 5 次 move 没全部执行（被最后一拍覆盖了）")
+	assert_eq(e.timing_beats, 10, "批量推进也要逐拍记数")
+
+
+# 浮点尾差：0.4 / 0.005 在 float 里是 79.999…，直接截断就白丢半个拍。
+# 丢的是高/低相位中的一个，配对一错这台就时走时停（高 clk 下看着像乱走）。
+func test_tick_float_tail_keeps_full_beats() -> void:
+	var bundle = _make_toggle_bundle()
+	assert_not_null(bundle, "toggle 电路没造出来")
+	if bundle == null:
+		return
+	var cell := Vector2i(4, 4)
+	var e = _sys.spawn_robot(_w(cell), 0)
+	assert_not_null(e)
+	e.set_bundle(bundle, "_test_toggle")
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.set_period(0.01)
+	tick.bind_entity_system(_sys)
+	#一帧 0.4s / 半拍 0.005s = 80 个半拍，必须跑满 40 拍
+	tick._physics_process(0.4)
+	assert_eq(tick.get_beat_count(), 40, "浮点尾差把整拍吃掉了一个半拍")
+	assert_eq(e.grid_pos, _w(cell + Vector2i(0, -20)),
+			"40 拍里的 20 次 move 没全执行（少掉半个拍就少走一格）")
 
 
 func test_tick_pause_resume_blocks_beats() -> void:
@@ -630,3 +688,105 @@ func test_two_robots_share_file_but_not_state() -> void:
 	assert_eq(_sys.step_beat(), 2, "同一拍两台都该动")
 	assert_eq(a.grid_pos, _w(Vector2i(1, 0)), "第一台该往上走")
 	assert_eq(b.grid_pos, _w(Vector2i(1, 3)), "第二台该往上走")
+
+
+# ===== 7. 物理帧预算自适应降频 =====
+#
+# 为什么要这套用例：tick 一旦超过一个物理步（16.67ms），Godot 每帧就会补跑
+# 多个物理步，直接进死亡螺旋（FPS 个位数）。降频是唯一能「不崩」的兜底，
+# 而它一旦算错（该降不降 / 该收不收 / 一路降到停摆）都比不加更糟。
+
+# 没超预算绝对不该降频：误降就是白白变慢
+func test_adapt_speed_keeps_full_speed_under_budget() -> void:
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.frame_budget_usec = 1000
+	tick._adapt_speed(500)
+	assert_almost_eq(tick.get_slow_scale(), 1.0, 0.0001, "没超预算却降频了")
+	# 60%~100% 这个区间要「不动」：动就会和「升」来回震荡
+	tick._adapt_speed(900)
+	assert_almost_eq(tick.get_slow_scale(), 1.0, 0.0001, "接近但没超预算就降频了")
+
+# 超预算就按超出倍数拉长周期（一帧 5ms / 预算 1ms → 至少慢 5 倍）
+func test_adapt_speed_slows_down_over_budget() -> void:
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.frame_budget_usec = 1000
+	for i in 30:
+		tick._adapt_speed(5000)
+	assert_gt(tick.get_slow_scale(), 5.0,
+			"超预算没按比例降频（降不够就解不开死亡螺旋）")
+
+# 降频有上限：不能因为一次异常拉爆就一路降到停摆
+func test_adapt_speed_is_capped() -> void:
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.frame_budget_usec = 1000
+	tick.slow_max_scale = 2.0
+	for i in 10:
+		tick._adapt_speed(1000000)
+	assert_almost_eq(tick.get_slow_scale(), 2.0, 0.0001,
+			"降频没被 slow_max_scale 夹住")
+
+# 有余量要慢慢收回来（而且不能一次收满，否则会和降频震荡）
+func test_adapt_speed_recovers_when_idle() -> void:
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.frame_budget_usec = 1000
+	for i in 20:
+		tick._adapt_speed(20000)
+	var slowed: float = tick.get_slow_scale()
+	assert_gt(slowed, 1.0)
+	tick._adapt_speed(100)
+	assert_lt(tick.get_slow_scale(), slowed, "明显有余量却没往回收")
+	assert_gt(tick.get_slow_scale(), 1.0, "一帧就把降频收光了（会跟降频来回震荡）")
+
+# 实际刷新率要能用真拍数算准（性能面板上就是它）
+func test_tick_reports_actual_hz() -> void:
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.frame_budget_usec = 1000000000   # 预算给到无限：保证不降频
+	tick.set_period(0.02)                  # 50Hz
+	tick.bind_entity_system(_sys)
+	for i in 20:
+		tick._physics_process(0.0167)
+	assert_almost_eq(float(tick.get_actual_hz()), 50.0, 2.5,
+			"实际刷新率与设定值不符")
+
+# 降频后实际刷新率必须真的降下来（否则面板在骗人）
+func test_tick_actual_hz_drops_when_limited() -> void:
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.frame_budget_usec = 1              # 任何一帧都超
+	tick.set_period(0.02)
+	tick.bind_entity_system(_sys)
+	for i in 40:
+		tick._physics_process(0.0167)
+	assert_gt(tick.get_slow_scale(), 1.0, "超预算了却没降频")
+	assert_lt(float(tick.get_actual_hz()), 50.0, "降频后实际刷新率没降")
+
+# 暂停要清零，否则面板上停着还会显示旧频率
+func test_tick_pause_clears_actual_hz() -> void:
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.frame_budget_usec = 1000000000
+	tick.set_period(0.02)
+	tick.bind_entity_system(_sys)
+	for i in 20:
+		tick._physics_process(0.0167)
+	assert_gt(float(tick.get_actual_hz()), 0.0, "跑了一段却没统计出刷新率")
+	tick.pause()
+	assert_eq(float(tick.get_actual_hz()), 0.0, "暂停后实际刷新率没清零")
+
+# 恢复要从满速重新适应：停面前的系数已经不代表当前场景
+func test_tick_resume_resets_slow_scale() -> void:
+	var tick = ROBOT_TICK.new()
+	add_child_autofree(tick)
+	tick.frame_budget_usec = 1000
+	for i in 10:
+		tick._adapt_speed(100000)
+	assert_gt(tick.get_slow_scale(), 1.0)
+	tick.pause()
+	tick.resume()
+	assert_almost_eq(tick.get_slow_scale(), 1.0, 0.0001, "恢复后没从满速重新适应")
+

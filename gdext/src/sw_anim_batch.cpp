@@ -270,9 +270,16 @@ void SWAnimBatch::set_rotate(int32_t r, double p_sweep_deg, double p_dur) {
 	}
 	if (p_dur <= 0.0) {
 		// 同朝向（扫描角 0）：不转，也就不要留 rt_flag，否则会白跑一次重铺
+		const bool was_rotating = rt_dur[r] > 0.0f;
 		rt_ang[r] = 0.0f;
 		rt_t[r] = 0.0f;
 		rt_dur[r] = 0.0f;
+		if (was_rotating) {
+			// 上一次转向可能已经把「转到一半」的角度写进了缓冲。这里必须立刻按模板重铺
+			// 一次扳正：rt_dur 归零之后，后续 _write_row 只会走纯平移分支，那半截角度
+			// 就永远留在缓冲里，这台会一直歪着站（高频一帧多拍时看着就像乱转）
+			_write_row(r, true);
+		}
 		return;
 	}
 	rt_ang[r] = -(float)p_sweep_deg;

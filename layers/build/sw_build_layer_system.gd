@@ -2,9 +2,14 @@ class_name SWBuildLayerSystem extends SWLayerSystem
 
 #跨场景会话：电路结构改动要记进去，机器人场景回来看它决定「先停节拍、重载最新电路」
 const SESSION := preload("res://core/manager/sw_session.gd")
+#电路复制/粘贴的结构化剪贴板编解码（headless 不重扫全局类缓存，新脚本一律 preload）
+const SWCircuitClipboard := preload("res://circuit/sw_circuit_clipboard.gd")
 
 #左键点到接口元件（外部输入/输出）：请求 HUD 打开名称编辑面板
 signal edit_build_requested(build:SWBuildItemDefine)
+#开关/按钮的**电平**变了（不是结构改动）。分屏壳据此标记「退出时要带上新电平导出」，
+#但不打「电路已修改」标记：拨开关不该把机器人停住
+signal source_state_changed
 
 var build_manager:SWBuildManager = null
 var circuit_control:SWCircuitControl = null
@@ -97,6 +102,10 @@ func on_place_drag_ended() -> void:
 		return
 	if not _place_running:
 		_run_place_loop()
+
+# 连续放置是否仍按住左键：按住期间放置循环只建不求，松手后才求解（防边刷边求解卡顿）
+func _is_place_drag_held() -> bool:
+	return _hold_system != null and _hold_system.is_place_drag_active()
 
 #tag buildLayer连续删除元件结束
 func on_erase_drag_ended() -> void:
@@ -296,6 +305,20 @@ func is_job_running() -> bool:
 
 func set_hud_view(hud:SWHudLayer) -> void:
 	_hud_view = hud
+	if hud == null:
+		return
+	#名称面板的两条操作必须落回建筑层：改名要重排同方向编号、旋转要换方向组重编号，
+	#两者都会改网表的接口名，所以还得重建电路。HUD 自己只改字段的话，
+	#同一方向的第二个接口会一直叫 output_south_0（玩家看到的「自动编名称失效」）
+	var cb_name := Callable(self, "apply_port_name")
+	if hud.has_signal("io_name_changed") and not hud.is_connected("io_name_changed", cb_name):
+		hud.connect("io_name_changed", cb_name)
+	var cb_rot := Callable(self, "_on_hud_rotate_requested")
+	if hud.has_signal("io_rotate_requested") and not hud.is_connected("io_rotate_requested", cb_rot):
+		hud.connect("io_rotate_requested", cb_rot)
+
+func _on_hud_rotate_requested(build:SWBuildItemDefine) -> void:
+	rotate_port(build)
 
 # 任务进行中又收到保存/加载请求：直接把提示写进进度条
 func notify_job_busy(text:String) -> void:
@@ -410,8 +433,17 @@ func _run_place_loop() -> void:
 			await _run_place_slice(tree)
 			if epoch != _job_epoch:
 				return
+		# 连续放置按住期间只建建筑、不求解：边刷边求解会卡住整帧。
+		# 拆旧善后与求值都攒到松手（on_place_drag_ended）后统一跑一次。
+		if _is_place_drag_held():
+			await tree.process_frame
+			if epoch != _job_epoch:
+				return
+			continue
 		#拆下来的旧元件先做电路善后（拆电路 + 清时钟注册 + 刷区块），再对新元件求值
-		_flush_replaced_removed()
+		await _flush_replaced_removed(tree)
+		if epoch != _job_epoch:
+			return
 		if _pendingPlacedBuilds.is_empty():
 			break
 		var batch:Array[SWBuildItemDefine] = _pendingPlacedBuilds.keys()
@@ -483,16 +515,27 @@ func _remove_for_replace(axis_pos:Vector2i) -> void:
 	_pendingReplacedBuilds[old] = true
 
 # 把拆下来的旧元件走一遍删除善后（与擦除释放走同一条路径：重建电路 + 清时钟注册）。
-# 这里固定走同步版：每次 replace 只拆一格，量很小；同一个放循环里再排一个分帧任务
-# 会跟进度条口径（_place_created/_place_evaluated）互相污染
-func _flush_replaced_removed() -> void:
+# 有场景树时走分帧版：Ctrl 覆盖一笔可能拆掉几十格，而电线把全图连成一片，
+# find1 会扩到整张电路——同步重建就是用户看到的「按住 Ctrl 放电线卡死」。
+# 无树（纯逻辑测试）才回退同步版。
+func _flush_replaced_removed(tree:SceneTree = null) -> void:
 	if _pendingReplacedBuilds.is_empty():
 		return
 	var v := _get_view()
 	var gone:Array[SWBuildItemDefine] = _pendingReplacedBuilds.keys()
 	_pendingReplacedBuilds.clear()
 	var notifyChunkPosArr:Array = getNotifyChunkPosArr(gone)
-	_notify_circuit_after_removed(gone, notifyChunkPosArr)
+	if tree != null and circuit_control != null:
+		var seeds:Array[SWBuildItemDefine] = circuit_control.collectRemoveSeeds(gone)
+		var affected:Array[SWBuildItemDefine] = await circuit_control.updateBuildCircuitStaged(
+			seeds, tree, func(_s:int, _p:float) -> void: pass,
+			JOB_CIRCUIT_BUDGET_USEC, JOB_CIRCUIT_STEP)
+		circuit_control.dropCircuits(circuit_control.detachRemoved(gone))
+		_append_affected_chunks(affected, notifyChunkPosArr)
+		_cleanup_clocks_after_removed(gone)
+		_mark_circuit_edited()
+	else:
+		_notify_circuit_after_removed(gone, notifyChunkPosArr)
 	if v != null:
 		v.sw_draw_manager.updataChunks(notifyChunkPosArr)
 
@@ -520,6 +563,8 @@ func _eval_placed_batch(batch:Array[SWBuildItemDefine], tree:SceneTree) -> void:
 			addClockBuild(build)
 		else:
 			_register_io_port(build)
+	#新放的接口按「同方向 + 放置顺序」重排序号（output_south_0/_1…）：_sub_init 只会给 _0
+	_reassign_port_names()
 	#放完就是改过结构了：机器人场景回来要按最新电路重绑
 	_mark_circuit_edited()
 	_report_place_progress("求解电路 %d/%d" % [_place_evaluated, _place_total])
@@ -571,6 +616,7 @@ func _flush_place_jobs_sync() -> void:
 			addClockBuild(build)
 		else:
 			_register_io_port(build)
+	_reassign_port_names()
 	_mark_circuit_edited()
 #endregion
 
@@ -704,6 +750,9 @@ func _report_progress(on_progress:Callable, pct:float, text:String) -> void:
 func _refresh_after_load() -> void:
 	#首轮求值只把新电平写进 net.curSignal 与脏集，纹理要等下一次 tick 才刷；
 	#读档后先消费一次脏集，电线颜色才能和贴图一起立刻正确
+	#再按 curSignal 全量对齐一次：不进编译 prog 的 net（纯连线岛/旧组件链求值）
+	#首轮回填不标脏，脏集消费不到它们，HIGH 会被显示成 LOW 直到第一次翻转
+	circuit_control.syncAllSignalLevels()
 	var changed:Array[SWBuildItemDefine] = []
 	refresh_signal_chunks(changed)
 	var v := _get_view()
@@ -809,6 +858,8 @@ func _do_cut() -> void:
 		return
 	var builds:Array[SWBuildItemDefine] = _selected_builds.keys()
 	var center := _getSelectedBuildCenter()
+	#剪切同样写系统剪贴板：必须在删除前序列化（源对象虽由 builds 持引用，先取最稳妥）
+	SWCircuitClipboard.write_clipboard(SWCircuitClipboard.encode(builds, center))
 	_selected_builds.clear()
 	var notifyChunkPosArr = getNotifyChunkPosArr(builds)
 	# 电路必须重建：不重建的话时钟注册表还留着被删的时钟，
@@ -817,6 +868,29 @@ func _do_cut() -> void:
 	# 克隆只依赖定义/坐标/朝向/元件状态（源对象由 builds 持有，删表不影响）
 	_start_remove_and_followup(builds, notifyChunkPosArr,
 		func() -> void: _start_clipboard_job(builds, center))
+
+#tag buildLayer粘贴（Ctrl+V：从系统剪贴板读结构化字符串，恢复到手持层）
+func _do_paste() -> void:
+	if not can_edit_clipboard() or not _hold_system:
+		return
+	var records := SWCircuitClipboard.decode(SWCircuitClipboard.read_clipboard())
+	if records.is_empty():
+		return
+	var builds := SWCircuitClipboard.records_to_builds(records, DEF_NAME_ALIAS)
+	if builds.is_empty():
+		return
+	#粘贴会覆盖当前手持：若有旧选中先恢复底色再清掉（与复制同口径，避免选中圈残留）
+	if _selected_builds.size() > 0:
+		var old:Array[SWBuildItemDefine] = _selected_builds.keys()
+		var notify = getChunkPosArrOf(old)
+		for b in old:
+			build_manager.setBuildState(b, SwDefine.BuildState.IDLE)
+		_selected_builds.clear()
+		var v := _get_view()
+		if v != null:
+			v.sw_draw_manager.updataChunks(notify, old, {}, 250000, true)
+	#pos 已是相对选中中心的偏移：以原点为中心重建，放置手感与复制一致
+	_start_clipboard_job(builds, Vector2i.ZERO)
 
 #tag buildLayer删除选中
 func _do_delete_selected() -> void:
@@ -893,6 +967,8 @@ func _cleanup_clocks_after_removed(removed:Array[SWBuildItemDefine]) -> void:
 	for build in stale_ports:
 		io_input_arr.erase(build)
 		io_output_arr.erase(build)
+	#删掉中间某个接口后，同方向剩下的要往前补号（不留 output_south_0/_2 这种断号）
+	_reassign_port_names()
 
 # 删除善后入口（建筑已经离表，比如右键擦除）：小批量同步跑完，大批量转分帧。
 # 需要「先标 TO_BE_REMOVED、再分帧真正离表」的路径（Delete / 剪切）请走 _start_remove_and_followup。
@@ -1019,6 +1095,8 @@ func _do_copy() -> void:
 		return
 	var builds:Array[SWBuildItemDefine] = _selected_builds.keys()
 	var center := _getSelectedBuildCenter()
+	#结构化字符串写进系统剪贴板（Ctrl+V 可跨会话/外部粘贴恢复）；手持预览照旧立即建
+	SWCircuitClipboard.write_clipboard(SWCircuitClipboard.encode(builds, center))
 	var notifyChunkPosArr = getChunkPosArrOf(builds)
 	for build in builds:
 		build_manager.setBuildState(build,SwDefine.BuildState.IDLE)
@@ -1037,6 +1115,10 @@ func _on_event_key(event: InputEventKey) -> bool:
 			return false
 		if event.keycode == KEY_DELETE:
 			_do_delete_selected()
+			return true
+		#粘贴不要求有选中：从系统剪贴板恢复（ Ctrl+V ）
+		if event.ctrl_pressed and event.keycode == KEY_V:
+			_do_paste()
 			return true
 		if event.ctrl_pressed and _selected_builds.size() > 0:
 			if event.keycode == KEY_X:
@@ -1075,6 +1157,8 @@ func click_build_at(grid_pos:Vector2i) -> bool:
 		var newBuilds = circuit_control.buildSignalChanged(build)
 		newBuilds.append(build)
 		refresh_signal_chunks(newBuilds)
+		#拨开关/按按钮只是源电平变了：分屏壳要知道（导出时要带上），但不停拍
+		source_state_changed.emit()
 		if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.BUTTON:
 			_pressed_button_pos = grid_pos
 		v.get_viewport().set_input_as_handled()
@@ -1103,6 +1187,7 @@ func _on_left_released(v:SWBuildLayer) -> bool:
 			var newBuilds = circuit_control.buildSignalChanged(build)
 			newBuilds.append(build)
 			refresh_signal_chunks(newBuilds)
+			source_state_changed.emit()
 		_pressed_button_pos = Vector2i(-9999, -9999)
 		return true
 	return false
@@ -1135,9 +1220,49 @@ func handle_input(event: InputEvent) -> bool:
 #region 建筑物时钟每帧更新
 #tag 建筑物时钟每帧更新
 var clockBuildArr:Dictionary[SWBuildItemDefine,bool] = {}
-#时钟节拍 ≈ 1/30 秒。按挂钟时间判定，不用物理 delta：慢帧时物理会补跑多个子步，
-#照 delta 累加会让同一帧里叠出好几拍
-const CLOCK_GAP_USEC:int = 1
+# ===== 时钟分派口径（CLOCK_DISPATCH_HZ 重建，契约见 test/circuit/test_clock_hz.gd）=====
+# 按挂钟时间判定，不用物理 delta：慢帧时物理会补跑多个子步，照 delta 累加会让同一帧叠出好几拍。
+#   ≤30Hz：按相位推进。一周期两相位，推进间隔 = 1/(2·hz) 秒，一次只跑一拍。
+#   >30Hz：固定每秒 30 次推进，一次批量跑 hz/30 拍（用户口径：3000Hz → 每次 100 拍，走 run_ticks）。
+#          闸门取 31250µs（≈32Hz）而不是 30Hz 的 33333µs：60fps 下 2 帧=33.34ms 刚好踩在
+#          33333µs 边缘，轻微抖动就掉到 3 帧一次（实测只跑到 2400 拍/秒），密一点抵掉帧量化。
+#   上限 100kHz（面板滑动条拉到顶）。非整除频率（如 45Hz=1.5 拍/次）用 _take_cycles 摊平零头，
+#   不能永远少算：90 次推进总拍数 ≈ 135。
+const CLOCK_DISPATCH_HZ:float = 30.0       # 相位推进 / 批量推进的分界
+const CLOCK_BATCH_GAP_USEC:int = 31250     # 高频档固定闸门（≈32Hz，比 30 密一点抵帧量化）
+const CLOCK_MAX_HZ:float = 100000.0        # 上限 100kHz
+var clk_gap_usec:int = 16667               # 当前推进间隔（µs），由 set_clock_hz 计算（默认 30Hz）
+var _clock_hz:float = 30.0                 # 当前时钟频率
+var _cycles_per_step_f:float = 1.0         # 每次推进拍数（浮点，含零头）
+var _cycle_acc:float = 0.0                 # 零头累加器（_take_cycles 摊平非整除频率）
+
+func set_clock_hz(hz:float) -> void:
+	_clock_hz = clampf(hz, 1.0, CLOCK_MAX_HZ)
+	_cycle_acc = 0.0
+	if _clock_hz <= CLOCK_DISPATCH_HZ:
+		# 按相位：一周期两相位，间隔 1/(2·hz)
+		clk_gap_usec = int(round(1000000.0 / (2.0 * _clock_hz)))
+		_cycles_per_step_f = 1.0
+	else:
+		# 高频档：固定闸门，一次 hz/30 拍批量推进
+		clk_gap_usec = CLOCK_BATCH_GAP_USEC
+		_cycles_per_step_f = _clock_hz / 30.0
+
+func get_clock_hz() -> float:
+	return _clock_hz
+
+# 每次推进的整拍数（向下取整，零头由 _take_cycles 摊平）。≤30Hz 恒为 1。
+func get_cycles_per_step() -> int:
+	return maxi(1, int(_cycles_per_step_f))
+
+# 取本次推进应跑的拍数：把浮点拍数累加进零头器，取整数部分，余数留到下次。
+# 45Hz（1.5 拍/次）→ 1,2,1,2… 交替，90 次合计 135，不永远少算。
+func _take_cycles() -> int:
+	_cycle_acc += _cycles_per_step_f
+	var c:int = int(_cycle_acc)
+	_cycle_acc -= float(c)
+	return maxi(1, c)
+
 #本帧是否已处理过电路拍：一帧最多一拍，切断「掉帧→传播次数翻倍→更卡」的正反馈
 var _last_tick_frame:int = -1
 var _last_clock_usec:int = 0
@@ -1158,7 +1283,7 @@ func delClockBuild(build:SWBuildItemDefine) -> void:
 # 给它们翻方波会让解码电路乱跑、8 个元件一起闪，看上去像电路在发疯（实际是假信号）。
 # 没有机器人时这些数据位就该是静止的，玩家要验证解码逻辑得回机器人场景看时序图。
 # 关掉（排查用）时整段空转，输入口电平停在最后一次的值。
-const IO_HALF_USEC:int = 125000   # 半拍：SWRobotTick 是 250ms 一拍，一拍两个相位
+const IO_HALF_USEC:int = 125000   # 默认半拍（4Hz）：仅 set_clock_hz 之前的兜底；实际间隔由 _io_half_usec() 按 _clock_hz 算
 #只有叫这个名字的输入口才当钟。其余输入名（detect_res_*）是数据位，一律不碰
 const IO_CLOCK_NAME:String = "clk"
 var interface_debug_enabled:bool = true
@@ -1172,11 +1297,15 @@ var _io_last_usec:int = 0
 var external_clock:bool = false
 #刚被 apply_clock_level 写过电平的 clk 口：step_clock_phase 就地消费成求值种子
 var _io_pending_seeds:Array[SWBuildItemDefine] = []
+#上一段待求值种子里有没有「clk 输入口」：step_clock_phase 据此决定这一相位是否整拍批量推进
+var _io_pending_flipped:bool = false
 #本系统被机器人节拍推着算了多少个相位（排障 / 用例断言用）
 var phase_steps_total:int = 0
 
-#把建筑按「接口元件」登记进来；不是接口的直接忽略（放置路径每个元件都会过一遍，很便宜）
-func _register_io_port(build:SWBuildItemDefine) -> void:
+#把建筑按「接口元件」登记进来；不是接口的直接忽略（放置路径每个元件都会过一遍，很便宜）。
+#assign_order = 放置路径：第一次登记时把 id 记成编号次序键（同方向的口按谁先放排 0、1、2）。
+#读档路径传 false：那时的 id 是按存档顺序新发的，拿它当次序键就把「保存前摆的顺序」丢了
+func _register_io_port(build:SWBuildItemDefine, assign_order:bool = true) -> void:
 	if build == null or build.buildDefine == null:
 		return
 	match build.buildDefine.circuit_component_type:
@@ -1184,6 +1313,122 @@ func _register_io_port(build:SWBuildItemDefine) -> void:
 			io_input_arr[build] = true
 		SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 			io_output_arr[build] = true
+		_:
+			return
+	if assign_order and int(build.get("port_order")) < 0:
+		build.set("port_order", build.id)
+
+# ===== 接口「方向名」统一重排 =====
+# 规则（唯一定义处见 circuit/sw_io_dir.gd 的注释）：
+#   * 名字 = <output_|input_><north|east|south|west>_<序号>，方向取**朝向的对置方向**；
+#   * 同类型（输入/输出） + 同方向 里，按放置顺序从 0 连续编号，不同方向各排各的；
+#   * 删掉中间那个，后面的往前补，不留断号；旋转 → 换到新方向的组里重新编号；
+#   * 系统保留名（clk / move / rotation / push / detect_* / led_* / data_out）不参与编号，
+#     旋转也不改名 —— 玩家在下拉框里选的名字不能被重排覆盖掉。
+# 放置完成、删除善后、旋转、手动改名之后都要跑一遍（组内按几何位置排序，见 _port_order_less）
+func _reassign_port_names() -> void:
+	# 抽出还活着的接口元件，按「是否输出 + 名字方向」分组
+	var groups:Dictionary = {}
+	for is_output in [true, false]:
+		var arr:Dictionary = io_output_arr if is_output else io_input_arr
+		for build in arr.keys():
+			if build == null or build.bIsToBeRemoved():
+				continue
+			# 已经不在建筑表里的（间接删除）不参与：它马上要被清出注册表
+			if build_manager.getBuild(build.buildAxisPos) != build:
+				continue
+			if SWIODir.is_system_name(str(build.get("io_name"))):
+				continue
+			# 注册表里不是这条电路的接口元件（时钟等）跳过
+			var d:int = SWIODir.name_dir(int(build.get("rotation")))
+			var key:int = (4 if is_output else 0) + d
+			if not groups.has(key):
+				groups[key] = {"is_output": is_output, "dir": d, "list": []}
+			groups[key]["list"].append(build)
+	if groups.is_empty():
+		return
+	var changed:Array[SWBuildItemDefine] = []
+	for key in groups:
+		var g:Dictionary = groups[key]
+		var list:Array = g["list"]
+		# 组内排序：按**几何位置**，不用注册表插入顺序。
+		# 注册顺序是「元件被创建的顺序」：手摆时等于放置顺序，但读档时按存档里
+		# 的区块/建筑顺序重建，和当初摆放的顺序不是一回事 —— 于是
+		# 「保存 → 关掉电路界面 → 重新打开」编号就整体错位（用户反馈的那条）。
+		# 位置序是确定的：同一朝向的接口本来就并排摆，横排按 X、竖排按 Y 编号。
+		list.sort_custom(_port_order_less.bind(int(g["dir"])))
+		for i in list.size():
+			var build:SWBuildItemDefine = list[i]
+			var want:String = SWIODir.auto_name(bool(g["is_output"]), int(g["dir"]), i)
+			if str(build.get("io_name")) != want:
+				build.set("io_name", want)
+				changed.append(build)
+	# 改名会改网表的接口索引（名字就是接口 key）：变了就让建筑层重建这几条的电路
+	if changed.is_empty():
+		return
+	if circuit_control != null and _get_view() != null:
+		var affected:Array = circuit_control.updateBuildCircuit(changed)
+		var v := _get_view()
+		if v != null:
+			v.sw_draw_manager.updataChunks(getNotifyChunkPosArr(changed + affected))
+
+# 同一朝向组的编号次序：
+#   1) 先比次序键 port_order（放置顺序，随存档保存，读到哪年都不变）；
+#   2) 没有次序键的（-1，例如手写存档/剪贴板副本）退回几何位置：
+#      横排（口朝南北）按 X 左→右，竖排（口朝东西）按 Y 上→下；
+#   3) 再按另一轴，最后按 id 兜底 —— 全是与「什么时候读进来的」无关的量。
+func _port_order_less(a:SWBuildItemDefine, b:SWBuildItemDefine, dir:int) -> bool:
+	var oa:int = int(a.get("port_order"))
+	var ob:int = int(b.get("port_order"))
+	if oa < 0:
+		oa = (1 << 30)
+	if ob < 0:
+		ob = (1 << 30)
+	if oa != ob:
+		return oa < ob
+	var pa:Vector2i = a.buildAxisPos
+	var pb:Vector2i = b.buildAxisPos
+	var horizontal:bool = (dir == SwDefine.SW_Dir.UP or dir == SwDefine.SW_Dir.DOWN)
+	var ka:int = pa.x if horizontal else pa.y
+	var kb:int = pb.x if horizontal else pb.y
+	if ka != kb:
+		return ka < kb
+	var sa:int = pa.y if horizontal else pa.x
+	var sb:int = pb.y if horizontal else pb.x
+	if sa != sb:
+		return sa < sb
+	return int(a.id) < int(b.id)
+
+# 名称面板里选了新名字 / 选了「自动命名」：重排并重建电路
+func apply_port_name(build:SWBuildItemDefine) -> void:
+	if build == null:
+		return
+	_reassign_port_names()
+	_mark_circuit_edited()
+
+# 名称面板里点了「旋转 90°」：由建筑层做（要重排同方向编号、重建电路）。
+# 返回是否真的转了
+func rotate_port(build:SWBuildItemDefine) -> bool:
+	if build == null or build.buildDefine == null:
+		return false
+	if build.bIsToBeRemoved():
+		return false
+	build.rotOnce()
+	_reassign_port_names()
+	var v := _get_view()
+	if v != null:
+		v.sw_draw_manager.updataChunks([SwCommon.GetChunkPos(build.buildAxisPos)])
+	_mark_circuit_edited()
+	return true
+
+#clk 口的方波半拍间隔：与 set_clock_hz 的推进闸门同口径——
+#≤30Hz 档两者都是 1/(2·hz)；>30Hz 档用固定闸门 CLOCK_BATCH_GAP_USEC，
+#配合 cycles>1 批量推进（_resolve_clk_slot 认 ExtInput 后 expr 会替它交替写槽）。
+#以前写死 IO_HALF_USEC=125000（4Hz），输入口供 clk 的电路调高频率无效。
+func _io_half_usec() -> int:
+	if _clock_hz <= CLOCK_DISPATCH_HZ:
+		return maxi(1, int(round(1000000.0 / (2.0 * _clock_hz))))
+	return CLOCK_BATCH_GAP_USEC
 
 #把外部输入里的**钟**口抬/落到方波电平，返回本次真正翻了的输入口（当本轮求值种子）。
 #按挂钟时间判定（同 clockBuildArr 的理由）：慢帧不补拍，电平不会被一帧里叠好几下。
@@ -1196,7 +1441,7 @@ func _drive_io_inputs(now:int) -> Array[SWBuildItemDefine]:
 	if _io_last_usec == 0:
 		_io_last_usec = now
 		return out
-	if now - _io_last_usec < IO_HALF_USEC:
+	if now - _io_last_usec < _io_half_usec():
 		return out
 	_io_last_usec = now
 	_io_level = not _io_level
@@ -1224,6 +1469,8 @@ func apply_clock_level(lv:int) -> int:
 			continue
 		build.setLevel(lv)
 		_io_pending_seeds.append(build)
+		if str(build.get("io_name")) == IO_CLOCK_NAME:
+			_io_pending_flipped = true
 		changed += 1
 	return changed
 
@@ -1269,11 +1516,26 @@ func step_clock_phase(high:bool) -> void:
 	apply_clock_level(1 if high else 0)
 	seeds.append_array(_io_pending_seeds)
 	_io_pending_seeds.clear()
+	#外部输入里当钟的口在这一相位翻了 → 这一相位就要整拍推进（含批量）。
+	#分屏右屏每相位只有一次 step_clock_phase（没有 tick 的闸门与 _take_cycles），
+	#以前这里恒按 cycles=1 求值，clk 由输入口产生的电路在分屏里被定死在相位频率上。
+	var io_clock_flipped:bool = _io_pending_flipped
+	_io_pending_flipped = false
+	#外部时钟驱动的电路（分屏右屏）不一定有名叫 clk 的口（用户电路常叫 input_west_0）：
+	#此时没有任何口「变过电平」，但这一相位仍然必须算一次，否则整块电路冻在读档那一刻。
+	#普通编辑模式（external_clock == false）不兜底，保持原来的「有变化才算」
+	if seeds.is_empty() and external_clock:
+		for build in io_input_arr.keys():
+			if build != null and not build.bIsToBeRemoved():
+				seeds.append(build)
 	#两侧都没东西可翻（没有 clk 口、也没有时钟元件）：这一相位无事可做
 	if seeds.is_empty():
 		return
 	#与 tick 同一口径：cull=true 只刷视野内，want_builds=false 不回填 build 数组
-	var changedBuilds := circuit_control.buildSignalsChanged(seeds, true, false)
+	var cycles:int = 1
+	if external_clock and io_clock_flipped:
+		cycles = _take_cycles()
+	var changedBuilds := circuit_control.buildSignalsChanged(seeds, true, false, cycles)
 	phase_steps_total += 1
 	_refresh_io_displays()
 	refresh_signal_chunks(changedBuilds)
@@ -1288,6 +1550,213 @@ func _refresh_io_displays() -> void:
 		if build != null and not build.bIsToBeRemoved():
 			build.refresh_display_level()
 
+# ===== 分屏接管：把「编辑中的活电路」当成实体的仿真源 =====
+# 按名字找接口口。重名时取 id 最小的那台（画布上先放的那台），
+# 免得「同一个名字两个口」时随机挑到一个没接线的
+func find_io_port(name:String, output:bool) -> SWBuildItemDefine:
+	var best:SWBuildItemDefine = null
+	var arr:Dictionary = io_output_arr if output else io_input_arr
+	for build in arr.keys():
+		if build == null or build.bIsToBeRemoved():
+			continue
+		if str(build.get("io_name")) != name:
+			continue
+		if best == null or int(build.id) < int(best.id):
+			best = build
+	return best
+
+#接口口名单（排序后给实体层当输入/输出名清单：实体建 dir_outs/dir_ins 时按名字匹配）
+func io_port_names(output:bool) -> Array:
+	var out:Array = []
+	var arr:Dictionary = io_output_arr if output else io_input_arr
+	for build in arr.keys():
+		if build == null or build.bIsToBeRemoved():
+			continue
+		out.append(str(build.get("io_name")))
+	out.sort()
+	return out
+
+#接口口的**实时**电平。输出口读本电路的组合值（readLevel），输入口读被写进来的电平。
+#刻意不读 live_level：那是给面板排障看的镜像，拿它当真相就会出现
+#「电路里明明是高的，面板却显示低」
+func io_port_level(name:String, output:bool) -> int:
+	var build:SWBuildItemDefine = find_io_port(name, output)
+	if build == null:
+		return 0
+	if output:
+		var comp = build.getCircuitCompoent()
+		if comp != null and comp.has_method("readLevel"):
+			return 1 if int(comp.call("readLevel")) != 0 else 0
+		return 1 if int(build.signal_state) == int(SwDefine.CircuitSignal.HIGH) else 0
+	return 1 if int(build.level) != 0 else 0
+
+#写一个输入口：clk 走相位锁那条（会攒进 _io_pending_seeds），其余走 apply_input_levels。
+#返回改动的口数
+func drive_io_input(name:String, lv:int) -> int:
+	if name == IO_CLOCK_NAME:
+		return apply_clock_level(1 if lv != 0 else 0)
+	return apply_input_levels({name: 1 if lv != 0 else 0})
+
+#活引擎里寄存器锁存值的摘要（时序图 footer 的 Q 用它）：与本电路无关时返回 "-"
+func live_reg_text() -> String:
+	var build:SWBuildItemDefine = null
+	for b in io_output_arr.keys():
+		if b != null and not b.bIsToBeRemoved() and b.get("circuit") != null:
+			build = b
+			break
+	if build == null:
+		for b in build_manager.getAllBuilds():
+			if b != null and not b.bIsToBeRemoved() and b.buildDefine != null \
+					and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+				build = b
+				break
+	if build == null or circuit_control == null:
+		return "-"
+	var circuit = build.get("circuit")
+	if circuit == null:
+		return "-"
+	return circuit_control.reg_q_text_of(circuit)
+
+#本电路里的寄存器元件（按 id 升序）：播种/回写寄存器状态时按同一顺序对齐
+func register_builds_of(circuit) -> Array:
+	var out:Array = []
+	if circuit == null:
+		return out
+	for build in build_manager.getAllBuilds():
+		if build == null or build.bIsToBeRemoved() or build.buildDefine == null:
+			continue
+		if build.buildDefine.circuit_component_type != SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+			continue
+		if build.get("circuit") != circuit:
+			continue
+		out.append(build)
+	out.sort_custom(func(a, b): return int(a.id) < int(b.id))
+	return out
+
+#把实体那份 bundle 的寄存器状态播种进本电路（进分屏时用）：
+#否则右侧从读档值（多半是 0）起算，实体那边已经跑到第 N 拍了，一进界面就跳变
+func seed_circuit_regs(from_bundle) -> int:
+	if from_bundle == null or not from_bundle.has_method("snapshot_regs"):
+		return 0
+	var snap = from_bundle.call("snapshot_regs")
+	#多电路（SWCircuitSet）返回的是 Array：这时对不上号，宁可从头算也别写歪
+	if not (snap is PackedInt32Array):
+		return 0
+	var st:PackedInt32Array = snap
+	if st.is_empty():
+		return 0
+	var circuit = _reg_circuit()
+	if circuit == null:
+		return 0
+	var regs:Array = register_builds_of(circuit)
+	#数量对不上就整批不写：写歪比复位更难查
+	if regs.size() * 2 != st.size():
+		return 0
+	for i in regs.size():
+		var q:int = 1 if int(st[i * 2]) > 0 else 0
+		var lc:int = int(st[i * 2 + 1])
+		#组件里存的是 CircuitSignal（1=低 2=高）：-1（未对齐）落成 LOW 即可
+		regs[i].call("load_state", {
+			"q": SwDefine.CircuitSignal.HIGH if q != 0 else SwDefine.CircuitSignal.LOW,
+			"clk": SwDefine.CircuitSignal.HIGH if lc > 0 else SwDefine.CircuitSignal.LOW})
+	#组件状态改过了，引擎那边还是旧锁存：丢掉后端，让下一次求值按新状态重建
+	if circuit_control != null:
+		circuit_control.clear_gpu_backend(circuit)
+	return regs.size()
+
+#把本电路此刻的寄存器锁存状态读成 bundle 口径（stride2 = [q, last_clk]，q 0/1）。
+#退出分屏时回写给实体那份，关闭后接着同一状态跑
+func live_reg_snapshot() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var circuit = _reg_circuit()
+	if circuit == null:
+		return out
+	for build in register_builds_of(circuit):
+		var cir = build.getCircuitCompoent()
+		if cir == null:
+			continue
+		out.append(1 if int(cir.qState) == int(SwDefine.CircuitSignal.HIGH) else 0)
+		out.append(1 if int(cir.lastClk) == int(SwDefine.CircuitSignal.HIGH) else 0)
+	return out
+
+# 把本电路此刻的「开关/按钮源电平」读成 bundle 源序号口径（每条电路一个数组，
+# 序与导出 input_slots 一致）。时钟/外部输入不由右屏开关决定，记 -1 让左侧跳过，
+# 避免把左屏自己驱动的 clk/接口电平反向覆盖。分屏开关即时同步用。
+func live_source_snapshot() -> Array:
+	# 按建筑自带的 circuit 引用分组（不依赖 circuits 登记表：求值/重建期间它可能被清空），
+	# 组内顺序 = getAllBuilds 顺序 = 导出 input_slots 顺序。每电路一个 PackedInt32Array。
+	var groups: Dictionary = {}
+	for b in build_manager.getAllBuilds():
+		if b == null or b.bIsToBeRemoved() or b.buildDefine == null:
+			continue
+		var circuit = b.get("circuit")
+		if circuit == null:
+			continue
+		var comp = b.getCircuitCompoent()
+		if comp == null:
+			continue
+		if not (comp is SWBuildCompoentCircuitClockSiggen or comp is SWBuildCompoentCircuitSource):
+			continue
+		var lv: PackedInt32Array = groups.get(circuit, PackedInt32Array())
+		if comp is SWBuildCompoentCircuitSource and b is SWBuildButton:
+			lv.append(int(comp.evaluate()))
+		else:
+			lv.append(-1)
+		groups[circuit] = lv
+	return groups.values()
+
+
+# 把某台物品存着的开关/按钮电平写回本电路的建筑表（进电路界面时用）。
+# levels 的序与 live_source_snapshot 完全一致（导出 input_slots 序 = getAllBuilds 序里
+# 的源元件序），所以第二趟用同一个遍历顺序对着写；-1 表示「这不是开关决定的」，跳过。
+# 写建筑状态而不是直接推电平：拨开关的正常路径就是 build.onPressed + 重新求值，
+# 走同一条路右侧的图形电平、纹理、原生后端才会一起更新
+func apply_switch_levels(levels: PackedInt32Array) -> int:
+	if levels.is_empty():
+		return 0
+	var k: int = 0
+	var changed: Array = []
+	for b in build_manager.getAllBuilds():
+		if b == null or b.bIsToBeRemoved() or b.buildDefine == null:
+			continue
+		if not (b is SWBuildButton):
+			continue
+		var comp = b.getCircuitCompoent()
+		if comp == null:
+			continue
+		if not (comp is SWBuildCompoentCircuitSource):
+			continue
+		if b.get("circuit") == null:
+			continue
+		if k >= levels.size():
+			break
+		var want: int = int(levels[k])
+		k += 1
+		if want < 0:
+			continue
+		var want_p: bool = want != 0
+		if bool(b.pressed) == want_p:
+			continue
+		b.onPressed(want_p)
+		changed.append(b)
+	for b in changed:
+		var nb: Array = circuit_control.buildSignalChanged(b)
+		nb.append(b)
+		refresh_signal_chunks(nb)
+	return changed.size()
+
+
+#本场景里「有寄存器的那条电路」：优先输出口所在的电路，否则第一台寄存器所在的电路
+func _reg_circuit():
+	for b in io_output_arr.keys():
+		if b != null and not b.bIsToBeRemoved() and b.get("circuit") != null:
+			return b.get("circuit")
+	for b in build_manager.getAllBuilds():
+		if b != null and not b.bIsToBeRemoved() and b.buildDefine != null \
+				and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+			return b.get("circuit")
+	return null
+
 #电路结构改过了（放置/删除）：记进会话。回机器人场景时据此先把绑着它的机器人停住、
 #按最新结构重载电路，电路场景退出时据此把当前结构导出成 .swcir
 func _mark_circuit_edited() -> void:
@@ -1301,7 +1770,11 @@ func _rebuild_clock_registry() -> void:
 	for build in build_manager.getAllBuilds():
 		if build is SWBuildClockSiggen:
 			clockBuildArr[build] = true
-		_register_io_port(build)
+		#读档路径：新发的 id 不代表当初的摆放顺序，次序键交给 load_state 从旧名字倒推
+		_register_io_port(build, false)
+	#读档后也重排一次：旧版本存档里可能留着重复/断号的接口名（放置时没有重排造成的），
+	#按「同方向 + 放置顺序」纠正成连续编号，玩家看到的名字与方向才对得上
+	_reassign_port_names()
 
 #加载存档后重建隧道配对：addBuild 的 on_idled 依赖放置顺序，
 #批量加载时同一对隧道可能互相错过甚至配错，这里按几何位置确定性地重配。
@@ -1381,7 +1854,7 @@ func tick(_delta: float,_tick_index:int) -> void:
 	if _last_clock_usec == 0:
 		_last_clock_usec = now
 		return
-	if now - _last_clock_usec < CLOCK_GAP_USEC:
+	if now - _last_clock_usec < clk_gap_usec:
 		return
 	#不补拍：帧率低于 30 时时钟降到帧率，换来单帧电路开销封顶
 	_last_clock_usec = now
@@ -1401,7 +1874,10 @@ func tick(_delta: float,_tick_index:int) -> void:
 	# 含寄存器的电路看不见也照算，Q 得跟着时钟继续走（计数器不能停在半路）。
 	# 第三个参数 want_builds=false：时钟 tick 不读返回值（refresh_signal_chunks 只用
 	# dirty net 与信号纹理），没必要每拍把 _notify 里几百上千个组件回填成 build 数组。
-	var changedBuilds := circuit_control.buildSignalsChanged(seeds, true, false)
+	# 第四参数 cycles：高频档（>30Hz）一次批量推进多拍（_expr_advance→run_ticks，整段循环留 C++）；
+	# ≤30Hz 一次一拍。非整除频率的零头由 _take_cycles 摊平，不永远少算。
+	var cycles:int = _take_cycles()
+	var changedBuilds := circuit_control.buildSignalsChanged(seeds, true, false, cycles)
 	#求值之后才读输出口：点亮的是这一拍刚算出来的结果
 	_refresh_io_displays()
 	#for build in clocks:

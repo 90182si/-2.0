@@ -60,7 +60,9 @@ func _new_ctrl() -> void:
 func _place(specs: Array) -> Array[SWBuildItemDefine]:
 	var all: Array[SWBuildItemDefine] = []
 	for s: Array in specs:
-		var build := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], 0)
+		#s = [格子, 定义, 可选 io_name, 可选旋转]：接口只有一个端子，线在别的面时必须转过去
+		var rot: int = int(s[3]) if s.size() > 3 else 0
+		var build := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		#输出接口合并后名字靠实例属性区分（第三个元素写名字）
 		if s.size() > 2:
 			build.set("io_name", str(s[2]))
@@ -76,14 +78,16 @@ func _place(specs: Array) -> Array[SWBuildItemDefine]:
 func _build_standard() -> void:
 	_new_ctrl()
 	var all := _place([
-		[Vector2i(0, 5), IN_DEF],
+		[Vector2i(0, 5), IN_DEF, "clk"],
 		[Vector2i(0, 4), NOT_DEF],
 		[Vector2i(0, 3), WIRE_DEF],
 		[Vector2i(0, 2), WIRE_DEF],
 		[Vector2i(0, 1), WIRE_DEF],
-		[Vector2i(0, 0), OUT_DEF],
+		#端子朝南接下面那根线（接口只有一个朝上的端子，不转就接不上）
+		[Vector2i(0, 0), OUT_DEF, "move", 2],
 		[Vector2i(1, 1), WIRE_DEF],
-		[Vector2i(2, 1), OUT_DEF, "rotation"],
+		#端子朝西
+		[Vector2i(2, 1), OUT_DEF, "rotation", 3],
 	])
 	assert_eq(all.size(), 8, "标准电路没放齐")
 	_in = all[0]
@@ -95,7 +99,7 @@ func _build_standard() -> void:
 func _build_clk_only() -> void:
 	_new_ctrl()
 	var all := _place([
-		[Vector2i(0, 3), IN_DEF],
+		[Vector2i(0, 3), IN_DEF, "clk"],
 		[Vector2i(0, 2), WIRE_DEF],
 		[Vector2i(0, 1), NOT_DEF],
 		[Vector2i(0, 0), LED_DEF],
@@ -107,14 +111,14 @@ func _build_clk_only() -> void:
 func _build_two_circuits() -> void:
 	_new_ctrl()
 	_place([
-		[Vector2i(0, 3), IN_DEF],
+		[Vector2i(0, 3), IN_DEF, "clk"],
 		[Vector2i(0, 2), WIRE_DEF],
-		[Vector2i(0, 1), OUT_DEF],
+		[Vector2i(0, 1), OUT_DEF, "move", 2],
 	])
 	_place([
-		[Vector2i(20, 3), IN_DEF],
+		[Vector2i(20, 3), IN_DEF, "clk"],
 		[Vector2i(20, 2), WIRE_DEF],
-		[Vector2i(20, 1), OUT_DEF, "rotation"],
+		[Vector2i(20, 1), OUT_DEF, "rotation", 2],
 	])
 	_ctrl.updateBuildCircuit(_mgr.getAllBuilds())
 
@@ -124,17 +128,17 @@ func _build_two_circuits() -> void:
 func _build_clk_plus_combo(on: bool) -> void:
 	_new_ctrl()
 	_place([
-		[Vector2i(0, 5), IN_DEF],
+		[Vector2i(0, 5), IN_DEF, "clk"],
 		[Vector2i(0, 4), NOT_DEF],
 		[Vector2i(0, 3), WIRE_DEF],
 		[Vector2i(0, 2), WIRE_DEF],
 		[Vector2i(0, 1), WIRE_DEF],
-		[Vector2i(0, 0), OUT_DEF],
+		[Vector2i(0, 0), OUT_DEF, "move", 2],
 	])
 	var combo := _place([
 		[Vector2i(20, 3), SWITCH_DEF],
 		[Vector2i(20, 2), WIRE_DEF],
-		[Vector2i(20, 1), OUT_DEF, "detect_sig_0"],
+		[Vector2i(20, 1), OUT_DEF, "detect_sig_0", 2],
 	])
 	combo[0].call("onPressed", on)
 	_ctrl.updateBuildCircuit(_mgr.getAllBuilds())
@@ -155,14 +159,16 @@ func _build_plain() -> void:
 func _build_switch_move(on: bool) -> void:
 	_new_ctrl()
 	var all := _place([
-		[Vector2i(0, 4), IN_DEF],
+		[Vector2i(0, 4), IN_DEF, "clk"],
 		[Vector2i(0, 3), WIRE_DEF],
 		[Vector2i(0, 2), WIRE_DEF],
 		[Vector2i(0, 1), WIRE_DEF],
-		[Vector2i(0, 0), OUT_DEF],
+		#端子朝南接下面那根线
+		[Vector2i(0, 0), OUT_DEF, "move", 2],
 		[Vector2i(1, 3), SWITCH_DEF],
 		[Vector2i(1, 2), WIRE_DEF],
-		[Vector2i(2, 2), OUT_DEF, "rotation"],
+		#端子朝西接左边那根线
+		[Vector2i(2, 2), OUT_DEF, "rotation", 3],
 	])
 	assert_eq(all.size(), 8, "开关电路没放齐")
 	all[5].call("onPressed", on)

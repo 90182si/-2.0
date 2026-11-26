@@ -20,11 +20,16 @@ const SPLIT_SCENE_PATH: String = "res://scene/sw_split_scene.tscn"
 const ROBOT_TOOL_NAME: String = "机器人"
 #箱子：名字同样是定义资源名（res/箱子.tres），放出去的是实体层里的箱子，不绑电路
 const BOX_TOOL_NAME: String = "箱子"
+#数据链物品：名字就是定义资源名（res/led.tres、res/mcu.tres）
+const LED_TOOL_NAME: String = "led"
+const MCU_TOOL_NAME: String = "mcu"
 const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 #跨场景会话：「修改电路」要告诉电路场景该读哪个存档
 const SESSION := preload("res://core/manager/sw_session.gd")
 #时序图绘制控件
 const TIMING_SCOPE := preload("res://layers/hud/sw_timing_scope.gd")
+#TC 时序分析器（指南 §8：关键路径 / 建立校验 / 环振频率）
+const TC_TIMING := preload("res://circuit/sim/tc/sw_tc_timing.gd")
 #接口名清单：父类 SWHudLayer 已经 preload 了 IO_CATALOG，时序面板的信号下拉框直接复用它
 #（子类不能重复声明同名常量，会报 "already exists in parent class" 导致整个脚本加载失败）
 const UNBIND_TEXT: String = "（不绑定电路）"
@@ -37,10 +42,14 @@ signal circuit_bind_multi_requested(entities: Array, file_name: String)
 var _toolbar: PanelContainer = null
 var _robot_button: TextureButton = null
 var _box_button: TextureButton = null
+var _led_button: TextureButton = null
+var _mcu_button: TextureButton = null
 var _scene_button: Button = null
 var _timing_button: Button = null
 #绑定面板的「修改电路」：分屏壳里再点它就是重复入口，需要能隐藏它
 var _bind_edit_btn: Button = null
+#绑定面板的「新建电路」：同样在分屏里是重复入口（已经在电路界面了）
+var _bind_new_btn: Button = null
 
 func _ready() -> void:
 	#本场景自己带「电路场景」按钮，基类的「机器人场景」按钮在这里是多余的
@@ -48,8 +57,23 @@ func _ready() -> void:
 	#必须先把工具按钮建出来并挂进 SelTool 组：父类 _ready 里要按组取工具列表刷图集
 	_build_toolbar()
 	super._ready()
+	_apply_data_line_tips()
 	_build_bind_panel()
 	_build_timing_panel()
+
+# 数据链物品的说明：必须写在 super._ready() 之后 —— 基类 _apply_atlas 会把 tooltip
+# 统一刷成「元件名 + 引脚表」，那两个物品没有引脚，得补上真正的用法
+func _apply_data_line_tips() -> void:
+	if _led_button != null:
+		_led_button.tooltip_text = (
+				"LED 灯珠：绑一条电路后按 led_out_0..2 显示 8 色\n"
+				+ "led_out_0 = 权重 4、led_out_1 = 2、led_out_2 = 1（0 灭 / 1 红 / 2 绿 / 3 蓝"
+				+ " / 4 黄 / 5 青 / 6 品红 / 7 白）\n"
+				+ "led_in 吃**左边一格**的 data_out，自己的 data_out 再往右转发（可级联）")
+	if _mcu_button != null:
+		_mcu_button.tooltip_text = (
+				"主控 MCU：绑一条电路后，把电路的 data_out 电平每拍送给**右边一格**的 led_in\n"
+				+ "串一串灯就用它打头：MCU → LED → LED …（数据每拍往右推一格）")
 
 func _build_toolbar() -> void:
 	var panel := PanelContainer.new()
@@ -58,8 +82,9 @@ func _build_toolbar() -> void:
 	panel.anchor_right = 0.5
 	panel.anchor_top = 1.0
 	panel.anchor_bottom = 1.0
-	panel.offset_left = -160
-	panel.offset_right = 160
+	#工具栏从 320 宽到 440：多了 LED / 主控两个 48px 工具按钮
+	panel.offset_left = -220
+	panel.offset_right = 220
 	panel.offset_top = -68
 	panel.offset_bottom = -12
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -93,6 +118,24 @@ func _build_toolbar() -> void:
 	_box_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	_box_button.add_to_group("SelTool")
 	box.add_child(_box_button)
+
+	#LED 灯珠：绑电路后按 led_out_0..2 显示 8 色；led_in 吃左边邻居的 data_out
+	_led_button = TextureButton.new()
+	_led_button.name = LED_TOOL_NAME
+	_led_button.custom_minimum_size = Vector2(48, 48)
+	_led_button.ignore_texture_size = true
+	_led_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	_led_button.add_to_group("SelTool")
+	box.add_child(_led_button)
+
+	#主控 MCU：绑电路后把 data_out 电平送给右边邻居的 led_in
+	_mcu_button = TextureButton.new()
+	_mcu_button.name = MCU_TOOL_NAME
+	_mcu_button.custom_minimum_size = Vector2(48, 48)
+	_mcu_button.ignore_texture_size = true
+	_mcu_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	_mcu_button.add_to_group("SelTool")
+	box.add_child(_mcu_button)
 
 	_scene_button = Button.new()
 	_scene_button.name = "电路场景"
@@ -128,6 +171,12 @@ func get_robot_tool_button() -> TextureButton:
 
 func get_box_tool_button() -> TextureButton:
 	return _box_button
+
+func get_led_tool_button() -> TextureButton:
+	return _led_button
+
+func get_mcu_tool_button() -> TextureButton:
+	return _mcu_button
 
 func get_timing_toggle_button() -> Button:
 	return _timing_button
@@ -207,23 +256,38 @@ func _build_bind_panel() -> void:
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
 
+	#四个按钮平分一行：每个都开 EXPAND_FILL，靠容器宽度自己调，
+	#不用给中文文案量最小宽度（改文案时排版不会崩）
 	var unbind_btn := Button.new()
 	unbind_btn.text = "解除绑定"
-	unbind_btn.add_theme_font_size_override("font_size", 16)
+	unbind_btn.add_theme_font_size_override("font_size", 15)
+	unbind_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	unbind_btn.pressed.connect(_on_unbind_pressed)
 	row.add_child(unbind_btn)
 
 	var edit_btn := Button.new()
 	edit_btn.text = "修改电路"
-	edit_btn.add_theme_font_size_override("font_size", 16)
+	edit_btn.add_theme_font_size_override("font_size", 15)
+	edit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	edit_btn.tooltip_text = "进分屏调试：左边机器人继续跑，右边改这条电路，改结构会先停机器人"
 	edit_btn.pressed.connect(request_edit_circuit)
 	row.add_child(edit_btn)
 	_bind_edit_btn = edit_btn
 
+	#新建电路：从空白场景开始画一条，画完返回时自动导成 .swcir 并绑到当前这些台上
+	var new_btn := Button.new()
+	new_btn.text = "新建电路"
+	new_btn.add_theme_font_size_override("font_size", 15)
+	new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	new_btn.tooltip_text = "进分屏从空白电路开始画；返回时自动存成 .swcir 并绑给选中的机器人"
+	new_btn.pressed.connect(request_new_circuit)
+	row.add_child(new_btn)
+	_bind_new_btn = new_btn
+
 	var close_btn := Button.new()
 	close_btn.text = "关闭"
-	close_btn.add_theme_font_size_override("font_size", 16)
+	close_btn.add_theme_font_size_override("font_size", 15)
+	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_btn.pressed.connect(hide_bind_panel)
 	row.add_child(close_btn)
 	_bind_panel = panel
@@ -267,9 +331,24 @@ func get_bind_list() -> ItemList:
 func get_bind_files() -> Array[String]:
 	return _bind_files.duplicate()
 
+#「新建电路」按钮（测试/排障：面板上必须有这个入口）
+func get_bind_new_button() -> Button:
+	return _bind_new_btn
+
 #面板标题（测试/排障：应当显示格子下标，而不是世界坐标）
 func get_bind_panel_title() -> Label:
 	return _bind_title
+
+#实体种类 -> 面板标题用的中文名（LED/主控不是机器人，标题不能都写「机器人」）
+static func _kind_label(e) -> String:
+	if e == null:
+		return "机器人"
+	match str(e.kind):
+		"led": return "LED"
+		"mcu": return "主控"
+		"box": return "箱子"
+		_: return "机器人"
+
 
 #列表项两行：第一行档名（多电路文件额外标出条数），第二行接口摘要；不可用则第二行换成原因
 func _bind_item_text(file_name: String, info: Dictionary) -> String:
@@ -309,7 +388,7 @@ func refresh_bind_list() -> void:
 			cur = str(_bind_entity.circuit_file)
 	elif _bind_entity != null:
 		#显示格子下标而不是世界坐标：后者是格子边长的整数倍，看着像乱码
-		_bind_title.text = "机器人 %s" % str(_bind_entity.cell())
+		_bind_title.text = "%s %s" % [_kind_label(_bind_entity), str(_bind_entity.cell())]
 		cur = str(_bind_entity.circuit_file)
 		_bind_current.text = ("当前电路：" + cur) if not cur.is_empty() else "当前电路：未绑定"
 	else:
@@ -388,7 +467,29 @@ func prepare_edit_circuit() -> String:
 			_bind_current.text = "先选一条可用电路，再点「修改电路」"
 		return ""
 	SESSION.pending_load_save = file_name
+	#记住这次要改的是哪台：进分屏后右屏直接对着它，开关拨一下就落到它身上，
+	#不用再回左屏点一次（以前没记，右屏开的是电路默认状态，拨了等于没改）
+	SESSION.pending_edit_uid = _pending_edit_uid()
 	return file_name
+
+#这次「修改电路」要对着哪台物品：面板上的主选那台，面板没开就取场景当前选中的。
+#只返回 uid（0 = 不知道），实体引用跨分屏搬迁不靠谱，壳那边按 uid 回查
+func _pending_edit_uid() -> int:
+	if _bind_entity != null and is_instance_valid(_bind_entity):
+		return int(_bind_entity.get("uid"))
+	var sys = _find_entity_system()
+	if sys != null and sys.has_method("get_selected"):
+		var sel = sys.call("get_selected")
+		if sel != null and is_instance_valid(sel):
+			return int(sel.get("uid"))
+	return 0
+
+#往上找机器人场景的实体系统（HUD 不持有它，只按方法名找一层）
+func _find_entity_system():
+	var cur: Node = get_tree().current_scene if is_inside_tree() else null
+	if cur != null and cur.has_method("get_entity_system"):
+		return cur.call("get_entity_system")
+	return null
 
 func request_edit_circuit() -> void:
 	if prepare_edit_circuit().is_empty():
@@ -403,6 +504,69 @@ func request_edit_circuit() -> void:
 	if is_inside_tree():
 		get_tree().change_scene_to_file(SPLIT_SCENE_PATH)
 
+
+# ========== 新建电路：进分屏从空白开始画 ==========
+# 与「修改电路」共用同一条分屏链路，区别只有两点：
+#   1. 不读存档（这个名字本来就没有存档）：电路场景看到 pending_new_save 就直接空场景开画
+#   2. 画完返回时除了导出 .swcir，还要绑给进来时选中的那些台，
+#      否则「新建完还得再回列表里手动选一次」——多这一步完全没必要
+# 名字必须在这里定：.swcir 与存档同名，导出时没有第二次改名的机会
+func prepare_new_circuit() -> String:
+	var name: String = next_circuit_name()
+	SESSION.pending_load_save = name
+	SESSION.pending_new_save = name
+	var uids: Array = []
+	for e in _bind_entities:
+		#uid <= 0 的台（外部直接 new 的实体）进不了占格镜像，绑了也跑不起来
+		if e != null and int(e.uid) > 0:
+			uids.append(int(e.uid))
+	SESSION.pending_new_bind = uids
+	return name
+
+func request_new_circuit() -> void:
+	# 已经在分屏里：**不能**重进分屏（那会把整个壳重建、左屏机器人也跟着换掉），
+	# 直接让右半屏换一张空白电路 —— 玩家点这个按钮要的就是「右边给我一张白纸」
+	if SESSION.split_mode:
+		var shell: Node = _find_split_shell()
+		if shell != null and shell.has_method("show_blank_circuit"):
+			shell.call("show_blank_circuit")
+			hide_bind_panel()
+			return
+	if prepare_new_circuit().is_empty():
+		return
+	hide_bind_panel()
+	var cur: Node = get_tree().current_scene if is_inside_tree() else null
+	if cur != null and cur.has_method("enter_split_mode"):
+		if bool(cur.call("enter_split_mode")):
+			return
+	if is_inside_tree():
+		get_tree().change_scene_to_file(SPLIT_SCENE_PATH)
+
+
+# 往上找分屏壳：分屏时 HUD 在壳的某个视口里，父链能走到它。
+# 用 has_method 而不是类型判断：机器人 HUD 与壳同处一棵树，但测试里层级可能被包了一层
+func _find_split_shell() -> Node:
+	var n: Node = get_parent()
+	while n != null:
+		if n.has_method("show_blank_circuit"):
+			return n
+		n = n.get_parent()
+	return null
+
+# 新电路名：新电路1 / 新电路2 ……跳过已存在的。
+# .swcir 与存档都查一遍：只查一边的话，撞名会把别人的存档或电路覆盖掉
+func next_circuit_name() -> String:
+	var used: Dictionary = {}
+	for f in CIR_MANAGER.list_files():
+		used[str(f)] = true
+	var i: int = 1
+	while true:
+		var n: String = "新电路%d" % i
+		if not used.has(n) and not SWSaveManager.save_exists(n):
+			return n
+		i += 1
+	return ""
+
 #分屏模式下隐掉重复入口：「电路场景」（整体换场景）与「修改电路」（已在本分屏里）
 #由分屏壳在 _ready 里调用
 func set_split_mode(on: bool) -> void:
@@ -410,6 +574,8 @@ func set_split_mode(on: bool) -> void:
 		_scene_button.visible = not on
 	if _bind_edit_btn != null:
 		_bind_edit_btn.visible = not on
+	#「新建电路」在分屏里**不隐藏**：它那时的作用是把右半屏换成一张空白电路
+	#（走壳的 show_blank_circuit，不重进分屏）—— 这正是分屏里最常用的入口
 	super.set_split_mode(on)
 
 #要改哪条电路：优先列表里选中且可用的，其次机器人已绑定的
@@ -457,6 +623,11 @@ const TIMING_TRACE_CAP: int = 16
 var _timing_signal_menu: MenuButton = null
 var _timing_signal_popup: PopupMenu = null
 var _timing_clear_btn: Button = null
+#TC 事件内核灰度开关（只写 SwDefine.tc_sim_enabled，各 bundle 下一拍懒同步）
+var _timing_tc_check: CheckButton = null
+#TC 时序分析读数标签 + 缓存键（bundle 实例 id + 内核态）：拓扑静态，不每帧重算
+var _timing_tc_report: Label = null
+var _timing_tc_report_key: String = ""
 #上一次推给实体的信号清单 + 那台实体：换了观测对象 / 清单变了才重新推
 var _timing_signals_applied: Array = []
 var _timing_entity_applied = null
@@ -533,10 +704,33 @@ func _build_timing_panel() -> void:
 	_timing_step_btn = _make_ctrl_button("步进", "暂停状态下单拍前进：走一拍，波形追一格", request_step)
 	ctrl.add_child(_timing_step_btn)
 
+	#TC 事件内核灰度开关：新内核（整数仿真时间 / 门传播延迟 / 两相寄存器）与旧逐拍内核并存，
+	#这里只切全局旗标，正在跑的 bundle 下一拍自动换心（见 SWCircuitBundle._tc_sync_flag）
+	var tc_row := HBoxContainer.new()
+	tc_row.add_theme_constant_override("separation", 8)
+	box.add_child(tc_row)
+	_timing_tc_check = CheckButton.new()
+	_timing_tc_check.name = "TimingTcKernel"
+	_timing_tc_check.text = "TC 事件内核（门级离散事件）"
+	_timing_tc_check.tooltip_text = "灰度开关：开 = 新加载与正在跑的电路都切到 TC 事件驱动内核（下一拍生效）；关 = 回退旧逐拍内核。寄存器状态在切换时搬运，不倒带。"
+	_timing_tc_check.add_theme_font_size_override("font_size", 14)
+	_timing_tc_check.button_pressed = SwDefine.tc_sim_enabled
+	_timing_tc_check.toggled.connect(_on_tc_kernel_toggled)
+	tc_row.add_child(_timing_tc_check)
+
 	_timing_footer = Label.new()
 	_timing_footer.text = ""
 	_timing_footer.add_theme_font_size_override("font_size", 14)
 	box.add_child(_timing_footer)
+	#TC 时序分析读数（指南 §8）：关键路径 / 建立校验绿黄红 / 环振频率。
+	#只在 TC 内核激活时显示；拓扑静态，按 bundle+内核态缓存，不每帧重算。
+	_timing_tc_report = Label.new()
+	_timing_tc_report.name = "TimingTcReport"
+	_timing_tc_report.text = ""
+	_timing_tc_report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_timing_tc_report.add_theme_font_size_override("font_size", 13)
+	_timing_tc_report.visible = false
+	box.add_child(_timing_tc_report)
 	_timing_panel = panel
 	#还没接入节拍器时也先摆好两个按钮的初始可用态
 	_sync_tick_buttons()
@@ -568,17 +762,43 @@ func _make_small_button(text: String, tip: String, cb: Callable) -> Button:
 func _timing_signals() -> Array:
 	return SESSION.timing_signals
 
-#菜单选项：所有输入接口名 + 所有输出接口名（含固定轨的 clk/move/rotation，
-#它们恒勾选且置灰 —— 波形里本来就有，不能再当额外轨画一遍）
+#菜单选项：**当前观测电路里实际有的**接口名（先输入后输出，与自动模式的顺序一致）。
+# 以前列的是 IO_CATALOG 的静态全清单，玩家得在一堆电路里根本没有的名字里翻；
+# 现在按电路来：电路里没有 detect_sig_5，菜单里就不出现它。
+# 没有观测对象（面板还没对着谁）时退回全清单，菜单至少不是空的。
 func _timing_signal_choices() -> Array[String]:
 	var out: Array[String] = []
-	for n in IO_CATALOG.INPUT_NAMES:
-		out.append(str(n))
-	for n in IO_CATALOG.OUTPUT_NAMES:
+	var e = _timing_entity
+	if e != null and e.bundle != null:
+		_append_io_names(out, e.bundle, false)
+		_append_io_names(out, e.bundle, true)
+	else:
+		for n in IO_CATALOG.all_input_names():
+			out.append(str(n))
+		for n in IO_CATALOG.all_output_names():
+			var s: String = str(n)
+			if not out.has(s):
+				out.append(s)
+	#已选但当前电路里没有的也要列出：换了观测对象之后，玩家勾过的名字
+	#要能在菜单里取消掉，不然它会一直占着一条平线还找不到地方关
+	for n in _timing_signals():
 		var s: String = str(n)
-		if not out.has(s):
+		if not s.is_empty() and not out.has(s):
 			out.append(s)
 	return out
+
+func _append_io_names(out: Array[String], b, is_output: bool) -> void:
+	var method: String = "output_names" if is_output else "input_names"
+	if not b.has_method(method):
+		return
+	for n in b.call(method):
+		var s: String = str(n)
+		if not s.is_empty() and not out.has(s):
+			out.append(s)
+
+# 当前观测对象能监测哪些名字（测试/排障用：应当就是电路里的输入输出名）
+func get_timing_signal_choices() -> Array[String]:
+	return _timing_signal_choices()
 
 #重排勾选菜单：勾选态以会话里的清单为准（点击后也是重建，不在控件上读状态）
 func _fill_timing_signal_menu() -> void:
@@ -720,6 +940,11 @@ func request_step() -> int:
 	refresh_timing()
 	return moved
 
+#TC 内核开关：只写全局旗标——各 bundle 在下一次 tick 察觉旗标变化就自动换心
+#（SWCircuitBundle._tc_sync_flag），这里不必枚举活 bundle。
+func _on_tc_kernel_toggled(on: bool) -> void:
+	SwDefine.tc_sim_enabled = on
+
 #按钮禁用态跟着真实运行态走：运行中不能点「运行」，暂停中不能点「暂停」
 func _sync_tick_buttons() -> void:
 	var running: bool = is_tick_running()
@@ -833,6 +1058,9 @@ func refresh_timing() -> void:
 			_timing_title.text = "电路时序：先点一台机器人"
 		if _timing_footer != null:
 			_timing_footer.text = ""
+		if _timing_tc_report != null:
+			_timing_tc_report.visible = false
+			_timing_tc_report_key = ""
 		return
 	var prev = _timing_entity
 	var changed_entity: bool = prev != e
@@ -867,14 +1095,93 @@ func refresh_timing() -> void:
 				str(e.cell()), file_name if not file_name.is_empty() else "未绑定电路"]
 	if _timing_footer != null:
 		var q: String = e.bundle.reg_q_text() if e.has_bundle() else "-"
+		# clk 是**电路里真实的输入电平**（不是波形那条恒定的方波）：
+		# 波形上的 clk 轨画的是「采样相位」，一直规整是设计如此；
+		# 想知道电路里的 clk 到底有没有在翻，看这个数
+		var clk_lv: int = 0
+		if e.has_bundle() and e.bundle.has_method("input_level"):
+			clk_lv = int(e.bundle.input_level("clk"))
 		#beats 用拍数 timing_beats（样本数的一半）：timing.size() 封顶后就不动了，
 		#那样看着像节拍器停了，反而遮住了「其实在跑」
-		_timing_footer.text = "Q=%s  beats=%d  win=%d" % [
-				q, int(e.timing_beats), int(e.timing.size()) >> 1]
+		#TC 标记：当前观测 bundle 实际在用哪个内核（灰度期一眼确认开关生效）
+		var tc_tag: String = ""
+		if e.has_bundle() and "use_tc" in e.bundle:
+			tc_tag = "  TC=%s" % ("开" if e.bundle.use_tc else "关")
+		_timing_footer.text = "Q=%s  clk=%d  beats=%d  win=%d%s" % [
+				q, clk_lv, int(e.timing_beats), int(e.timing.size()) >> 1, tc_tag]
+	_refresh_tc_report(e)
+
+
+# TC 时序分析读数（指南 §8）。拓扑静态：按 bundle 实例 + 内核态缓存，
+# 换观测对象 / 切内核 / 换电路才重算；每帧只走缓存键比较，零分析开销。
+func _refresh_tc_report(e) -> void:
+	if _timing_tc_report == null:
+		return
+	var bundle = e.bundle if e.has_bundle() else null
+	var tc = bundle.tc if bundle != null and "tc" in bundle else null
+	if tc == null:
+		_timing_tc_report.visible = false
+		_timing_tc_report_key = ""
+		return
+	var key: String = "%d:%d" % [bundle.get_instance_id(), tc.get_instance_id()]
+	if key == _timing_tc_report_key:
+		return
+	_timing_tc_report_key = key
+	var t = TC_TIMING.new()
+	var r: Dictionary = t.analyze(tc)
+	var rep: Dictionary = t.setup_report()
+	var status: String = str(rep["worst_status"])
+	var icon: String = {"green": "绿", "yellow": "黄", "red": "红"}.get(status, "外")
+	var lines: Array = []
+	# 关键路径（寄存器→组合→寄存器）
+	var pd: int = int(r["path_delay"])
+	if pd > 0 or not r["reg_paths"].is_empty():
+		var worst: Dictionary = {}
+		for en in rep["entries"]:
+			if worst.is_empty() or int(en["delay"]) > int(worst["delay"]):
+				worst = en
+		if not worst.is_empty():
+			var per: int = int(worst["period"])
+			var head: String = "TC时序[%s] 关键路径 Q%d→Q%d 延迟%d tick" % [
+					icon, int(r["from"]), int(r["to"]), pd]
+			if per >= 0:
+				var mg: int = int(worst["margin"])
+				if mg < 0:
+					head += " / 周期%d 超%d tick（建立违例）" % [per, -mg]
+				else:
+					head += " / 周期%d 余量%d tick" % [per, mg]
+			else:
+				head += " / 外部时钟（无内部周期）"
+			lines.append(head)
+	# 裸输入路径（指南附录 A：裸 K 需加输入寄存器）
+	var bare_red: int = 0
+	for ie in rep["input_entries"]:
+		if str(ie["status"]) == "red":
+			bare_red += 1
+	if bare_red > 0:
+		lines.append("裸输入违例 %d 条（建议加输入寄存器）" % bare_red)
+	# 环振频率（指南 §8.3）
+	var rings: Array = t.ring_frequencies()
+	if not rings.is_empty():
+		var parts: Array = []
+		for c in rings:
+			parts.append("%d级环 %.1fMHz" % [int(c["nets"].size()), float(c["f_mhz"])])
+		lines.append("环振：" + "、".join(parts))
+	if lines.is_empty():
+		lines.append("TC时序[%s] 无寄存器路径" % icon)
+	_timing_tc_report.text = "\n".join(lines)
+	_timing_tc_report.visible = true
+	# 状态色：绿/黄/红一眼可辨（external 用灰）
+	var col: Color = {"green": Color(0.55, 0.85, 0.55), "yellow": Color(0.95, 0.85, 0.4),
+			"red": Color(0.95, 0.5, 0.45)}.get(status, Color(0.7, 0.7, 0.7))
+	_timing_tc_report.add_theme_color_override("font_color", col)
 
 func _process(_delta: float) -> void:
 	#面板关着就什么都不做：正常游玩时这里零开销
 	if _timing_panel != null and _timing_panel.visible:
 		#外部改了节拍（比如脚本里启用/禁用）也能让按钮禁用态跟上
 		_sync_tick_buttons()
+		#外部改了 TC 旗标（脚本/存档）也让勾选态跟上；同值赋值不会触发 toggled
+		if _timing_tc_check != null and _timing_tc_check.button_pressed != SwDefine.tc_sim_enabled:
+			_timing_tc_check.button_pressed = SwDefine.tc_sim_enabled
 		refresh_timing()

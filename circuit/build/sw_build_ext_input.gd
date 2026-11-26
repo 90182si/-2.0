@@ -17,7 +17,9 @@ func getCircuitCompoent() -> SWBuildCompoentCircuit:
 	return _circuitCompoent
 
 func rotOnce() -> void:
-	pass
+	#接口可以旋转：端子朝向决定它在机器人界面「从哪个方向输入」。
+	#名字里的方向由建筑层按新朝向重排（系统名如 clk / detect_res_* 会被跳过，旋转只改视觉）
+	super()
 
 # 写电平（边界层调用）：只改字段，不碰渲染
 func setLevel(value:int) -> void:
@@ -33,13 +35,18 @@ func refresh_display_level() -> bool:
 	return true
 
 func save_state() -> Dictionary:
-	return {"io_name": io_name, "level": level}
+	return {"io_name": io_name, "level": level, "order": port_order}
 
 func load_state(state: Dictionary) -> void:
 	var n:String = str(state.get("io_name", ""))
 	if n != "":
 		io_name = n
 	setLevel(int(state.get("level", level)))
+	#次序键：新存档直接读；旧存档没有这个字段，就从旧名字里的序号倒推，
+	#这样升级前后编号完全一致（不会因为换个排序规则把玩家的口名打乱一次）
+	port_order = int(state.get("order", -1))
+	if port_order < 0:
+		port_order = SWIODir.name_index(io_name)
 
 func _sub_init() -> void:
 	var renderable = getCompoent(SwDefine.BuildCompoentType.RENDER_ABLE) as SWBuildCompoentRenderable
@@ -48,6 +55,7 @@ func _sub_init() -> void:
 	# 主体按自采样槽上色（高=亮绿/低=暗绿）：接口元件在电路场景里要靠自己把电平显示出来
 	renderable.self_tint = true
 	renderable.markRenderPartsDirty()
-	# 默认名称取定义资源配置，缺省按输入接口给 clk
-	var def_name:String = buildDefine.default_io_name if buildDefine != null else ""
-	io_name = def_name if def_name != "" else "clk"
+	# 默认名：按当前朝向自动生成方向名（input_south_0 这种）。
+	# 序号先给 0，建筑层放置完成后会按「同类型 + 同方向 + 放置顺序」重排成连续编号。
+	# 想当 clk / detect_res_* 用就在名称面板里手动选 —— 系统名不参与编号，旋转也不改名
+	io_name = SWIODir.auto_name(false, SWIODir.name_dir(int(rotation)), 0)

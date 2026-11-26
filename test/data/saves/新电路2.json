@@ -1,0 +1,42 @@
+{
+	"builds": [
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 37,
+			"in_loop": false,
+			"pos": {
+				"x": 384,
+				"y": 896
+			},
+			"rot": 1,
+			"signal_state": 0,
+			"state": {
+				"io_name": "input_west_0",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 42,
+			"in_loop": false,
+			"pos": {
+				"x": 512,
+				"y": 896
+			},
+			"rot": 3,
+			"signal_state": 0,
+			"state": {
+				"io_name": "move"
+			},
+			"tunnel_pair_id": -1
+		}
+	],
+	"save_name": "新电路2",
+	"timestamp": 1794887104.024,
+	"version": 1
+}

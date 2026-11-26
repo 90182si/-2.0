@@ -1,0 +1,1468 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="GutTests" failures="29" tests="612" >
+  <testsuite name="test/circuit/test_affine_chain_ff.gd" tests="6" failures="0" skipped="0" time="0.239652" >
+      <testcase name="test_matrix_power_matches_iteration" assertions="33" status="pass" classname="test/circuit/test_affine_chain_ff.gd" time="0.002068" >
+      </testcase>
+      <testcase name="test_matrix_power_homomorphism_and_large_jump" assertions="3" status="pass" classname="test/circuit/test_affine_chain_ff.gd" time="0.086376" >
+      </testcase>
+      <testcase name="test_mat_mul_associative" assertions="3" status="pass" classname="test/circuit/test_affine_chain_ff.gd" time="0.000797" >
+      </testcase>
+      <testcase name="test_guard_rejects_nonaffine_real_chain" assertions="4" status="pass" classname="test/circuit/test_affine_chain_ff.gd" time="0.075567" >
+      </testcase>
+      <testcase name="test_robot_falls_back" assertions="1" status="pass" classname="test/circuit/test_affine_chain_ff.gd" time="0.036735" >
+      </testcase>
+      <testcase name="test_dim_limit_falls_back" assertions="2" status="pass" classname="test/circuit/test_affine_chain_ff.gd" time="0.038109" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_bench_16x.gd" tests="1" failures="0" skipped="0" time="14.766798" >
+      <testcase name="test_bench_16x" assertions="1" status="pass" classname="test/circuit/test_bench_16x.gd" time="14.766798" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_bench_16x_window.gd" tests="1" failures="0" skipped="0" time="26.142974" >
+      <testcase name="test_windowed_frame_profile" assertions="1" status="pass" classname="test/circuit/test_bench_16x_window.gd" time="26.142974" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_bench_bulk_delete.gd" tests="1" failures="0" skipped="0" time="15.252782" >
+      <testcase name="test_bulk_delete_cost" assertions="205" status="pass" classname="test/circuit/test_bench_bulk_delete.gd" time="15.252782" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_bench_bulk_delete_circuit.gd" tests="2" failures="0" skipped="0" time="7.197079" >
+      <testcase name="test_a_small_bulk_remove_with_circuit" assertions="3" status="pass" classname="test/circuit/test_bench_bulk_delete_circuit.gd" time="1.945696" >
+      </testcase>
+      <testcase name="test_b_big_bulk_remove_scales_linearly" assertions="4" status="pass" classname="test/circuit/test_bench_bulk_delete_circuit.gd" time="5.251383" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_bench_default.gd" tests="1" failures="1" skipped="0" time="63.473983" >
+      <testcase name="test_bench_default" assertions="2" status="fail" classname="test/circuit/test_bench_default.gd" time="63.473983" >
+      <failure message="failed"><![CDATA[Unexpected Errors:
+      [1] <engine-2>Cannot call method 'store_line' on a null value.
+            at line 60]]></failure></testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_bench_seed_cost.gd" tests="1" failures="0" skipped="0" time="2.405881" >
+      <testcase name="test_seed_cost_does_not_scale_squarely" assertions="2" status="pass" classname="test/circuit/test_bench_seed_cost.gd" time="2.405881" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_build_io_debug.gd" tests="10" failures="0" skipped="0" time="0.923196" >
+      <testcase name="test_ports_registered_on_load" assertions="8" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.107377" >
+      </testcase>
+      <testcase name="test_self_tint_slot_allocated_from_frame_space" assertions="7" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.077781" >
+      </testcase>
+      <testcase name="test_self_tint_level_written_when_slot_allocated" assertions="4" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.086425" >
+      </testcase>
+      <testcase name="test_drive_inputs_toggles_on_half_beat" assertions="7" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.085957" >
+      </testcase>
+      <testcase name="test_interface_debug_can_be_switched_off" assertions="5" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.086763" >
+      </testcase>
+      <testcase name="test_tick_drives_input_and_lights_output" assertions="4" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.10837" >
+      </testcase>
+      <testcase name="test_mark_circuit_edited_needs_save_name" assertions="7" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.078693" >
+      </testcase>
+      <testcase name="test_exit_exports_edited_circuit" assertions="9" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.115502" >
+      </testcase>
+      <testcase name="test_exit_without_edit_exports_nothing" assertions="3" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.088958" >
+      </testcase>
+      <testcase name="test_data_inputs_are_not_clocked" assertions="11" status="pass" classname="test/circuit/test_build_io_debug.gd" time="0.08737" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_build_tick_switch.gd" tests="3" failures="0" skipped="0" time="1.334605" >
+      <testcase name="test_tick_switch_freezes_clock" assertions="14" status="pass" classname="test/circuit/test_build_tick_switch.gd" time="0.687115" >
+      </testcase>
+      <testcase name="test_panel_checkbox_controls_system_tick" assertions="8" status="pass" classname="test/circuit/test_build_tick_switch.gd" time="0.608158" >
+      </testcase>
+      <testcase name="test_panel_defers_when_system_missing" assertions="3" status="pass" classname="test/circuit/test_build_tick_switch.gd" time="0.039332" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_bulk_delete_followup.gd" tests="2" failures="0" skipped="0" time="1.405294" >
+      <testcase name="test_bulk_remove_runs_staged_and_keeps_survivors" assertions="11" status="pass" classname="test/circuit/test_bulk_delete_followup.gd" time="0.71876" >
+      </testcase>
+      <testcase name="test_bulk_remove_all_leaves_empty_world" assertions="4" status="pass" classname="test/circuit/test_bulk_delete_followup.gd" time="0.686534" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_camera_zoom_transition.gd" tests="5" failures="0" skipped="0" time="0.157008" >
+      <testcase name="test_wheel_step_animates_instead_of_jumping" assertions="9" status="pass" classname="test/circuit/test_camera_zoom_transition.gd" time="0.030282" >
+      </testcase>
+      <testcase name="test_move_during_zoom_does_not_notify_layers" assertions="4" status="pass" classname="test/circuit/test_camera_zoom_transition.gd" time="0.030045" >
+      </testcase>
+      <testcase name="test_instant_applies_immediately_for_scene_boot" assertions="3" status="pass" classname="test/circuit/test_camera_zoom_transition.gd" time="0.029982" >
+      </testcase>
+      <testcase name="test_rapid_wheel_retargets_from_current_zoom" assertions="5" status="pass" classname="test/circuit/test_camera_zoom_transition.gd" time="0.037307" >
+      </testcase>
+      <testcase name="test_zoom_keeps_point_under_pivot_fixed" assertions="2" status="pass" classname="test/circuit/test_camera_zoom_transition.gd" time="0.029392" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_chain_ff_wiring.gd" tests="4" failures="3" skipped="0" time="2.515729" >
+      <testcase name="test_wiring_virtual_jump_and_parity" assertions="8" status="pass" classname="test/circuit/test_chain_ff_wiring.gd" time="1.459947" >
+      </testcase>
+      <testcase name="test_detection_real_not_subtracted" assertions="10" status="fail" classname="test/circuit/test_chain_ff_wiring.gd" time="0.30243" >
+      <failure message="failed"><![CDATA[[0] expected to be > than [0]:  第3次应入环
+            at line 152]]></failure></testcase>
+      <testcase name="test_long_cycle_falls_back" assertions="5" status="pass" classname="test/circuit/test_chain_ff_wiring.gd" time="0.116874" >
+      </testcase>
+      <testcase name="test_default_off_no_engage" assertions="4" status="pass" classname="test/circuit/test_chain_ff_wiring.gd" time="0.636478" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_chain_period_ff.gd" tests="4" failures="2" skipped="0" time="2.446534" >
+      <testcase name="test_cycle_parity" assertions="17" status="pass" classname="test/circuit/test_chain_period_ff.gd" time="1.097778" >
+      </testcase>
+      <testcase name="test_large_jump_virtual" assertions="5" status="fail" classname="test/circuit/test_chain_period_ff.gd" time="1.126161" >
+      <failure message="failed"><![CDATA[[0] expected to be > than [0]:  应测出周期
+            at line 127]]></failure></testcase>
+      <testcase name="test_robot_falls_back" assertions="1" status="pass" classname="test/circuit/test_chain_period_ff.gd" time="0.063852" >
+      </testcase>
+      <testcase name="test_reset_on_gen" assertions="4" status="pass" classname="test/circuit/test_chain_period_ff.gd" time="0.158743" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_circuit_clipboard.gd" tests="13" failures="0" skipped="0" time="0.670665" >
+      <testcase name="test_encode_decode_roundtrip_basic" assertions="7" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.030141" >
+      </testcase>
+      <testcase name="test_relative_positions_various" assertions="7" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.031926" >
+      </testcase>
+      <testcase name="test_records_to_builds_preserves_io_name" assertions="5" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.029415" >
+      </testcase>
+      <testcase name="test_register_q_preserved" assertions="3" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.029733" >
+      </testcase>
+      <testcase name="test_signal_state_passthrough" assertions="2" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.030189" >
+      </testcase>
+      <testcase name="test_decode_invalid_returns_empty" assertions="8" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.030218" >
+      </testcase>
+      <testcase name="test_decode_skips_bad_records" assertions="2" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.028643" >
+      </testcase>
+      <testcase name="test_resolve_def_and_alias" assertions="5" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.029286" >
+      </testcase>
+      <testcase name="test_records_to_builds_skips_unknown_def" assertions="1" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.035723" >
+      </testcase>
+      <testcase name="test_copy_writes_clipboard_and_paste_restores" assertions="9" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.113492" >
+      </testcase>
+      <testcase name="test_paste_reads_clipboard_not_memory" assertions="4" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.113435" >
+      </testcase>
+      <testcase name="test_paste_invalid_clipboard_noop" assertions="2" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.080564" >
+      </testcase>
+      <testcase name="test_ctrl_v_key_routes_to_paste" assertions="2" status="pass" classname="test/circuit/test_circuit_clipboard.gd" time="0.0879" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_circuit_group_whole.gd" tests="2" failures="0" skipped="0" time="0.601418" >
+      <testcase name="test_single_build_rebuild_keeps_circuit_whole" assertions="5" status="pass" classname="test/circuit/test_circuit_group_whole.gd" time="0.306762" >
+      </testcase>
+      <testcase name="test_already_split_circuit_gets_merged" assertions="4" status="pass" classname="test/circuit/test_circuit_group_whole.gd" time="0.294656" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_circuit_led.gd" tests="1" failures="0" skipped="0" time="0.196004" >
+      <testcase name="test_led_states_after_interactions" assertions="12" status="pass" classname="test/circuit/test_circuit_led.gd" time="0.196004" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_clk_wire_after_load.gd" tests="3" failures="0" skipped="0" time="1.290221" >
+      <testcase name="test_wire_color_follows_clk_before_and_after_load" assertions="8" status="pass" classname="test/circuit/test_clk_wire_after_load.gd" time="0.367335" >
+      </testcase>
+      <testcase name="test_wire_instance_net_slot_after_async_load" assertions="4" status="pass" classname="test/circuit/test_clk_wire_after_load.gd" time="0.251477" >
+      </testcase>
+      <testcase name="test_real_save_wires_follow_clk" assertions="5" status="pass" classname="test/circuit/test_clk_wire_after_load.gd" time="0.671409" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_clock_hz.gd" tests="5" failures="0" skipped="0" time="1.954522" >
+      <testcase name="test_slider_writes_robot_period" assertions="7" status="pass" classname="test/circuit/test_clock_hz.gd" time="0.293252" >
+      </testcase>
+      <testcase name="test_build_system_clock_roundtrip" assertions="8" status="pass" classname="test/circuit/test_clock_hz.gd" time="0.087399" >
+      </testcase>
+      <testcase name="test_dispatch_rule_above_30hz" assertions="11" status="pass" classname="test/circuit/test_clock_hz.gd" time="0.096328" >
+      </testcase>
+      <testcase name="test_high_hz_batches_circuit_advance" assertions="8" status="pass" classname="test/circuit/test_clock_hz.gd" time="1.322655" >
+      </testcase>
+      <testcase name="test_tc_kernel_check_in_performance_panel" assertions="7" status="pass" classname="test/circuit/test_clock_hz.gd" time="0.154888" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_color_render.gd" tests="5" failures="0" skipped="0" time="0.53986" >
+      <testcase name="test_steady_parity" assertions="2" status="pass" classname="test/circuit/test_color_render.gd" time="0.111919" >
+      </testcase>
+      <testcase name="test_coupled_parity" assertions="2" status="pass" classname="test/circuit/test_color_render.gd" time="0.121638" >
+      </testcase>
+      <testcase name="test_observability_lazy" assertions="96" status="pass" classname="test/circuit/test_color_render.gd" time="0.079602" >
+      </testcase>
+      <testcase name="test_batch_render_parity" assertions="2" status="pass" classname="test/circuit/test_color_render.gd" time="0.11568" >
+      </testcase>
+      <testcase name="test_render_counter" assertions="2" status="pass" classname="test/circuit/test_color_render.gd" time="0.111021" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_content_lod.gd" tests="1" failures="1" skipped="0" time="0.135489" >
+      <testcase name="test_content_lod_keeps_full_detail" assertions="13" status="fail" classname="test/circuit/test_content_lod.gd" time="0.135489" >
+      <failure message="failed"><![CDATA[Unexpected Errors:
+      [1] <engine-2>Cannot call method 'store_line' on a null value.
+            at line 59]]></failure></testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_cpu_eval_probe.gd" tests="1" failures="0" skipped="0" time="0.201313" >
+      <testcase name="test_cpu_fastpath_matches_gpu" assertions="7" status="pass" classname="test/circuit/test_cpu_eval_probe.gd" time="0.201313" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_cpu_flat.gd" tests="7" failures="0" skipped="0" time="62.317748" >
+      <testcase name="test_no_duplicate_dst_writes" assertions="2" status="pass" classname="test/circuit/test_cpu_flat.gd" time="8.916495" >
+      </testcase>
+      <testcase name="test_loop_detection_runs" assertions="1" status="pass" classname="test/circuit/test_cpu_flat.gd" time="8.965542" >
+      </testcase>
+      <testcase name="test_per_circuit_matches_globals" assertions="2" status="pass" classname="test/circuit/test_cpu_flat.gd" time="8.984722" >
+      </testcase>
+      <testcase name="test_cpu_engine_readback_shape" assertions="2" status="pass" classname="test/circuit/test_cpu_flat.gd" time="8.965984" >
+      </testcase>
+      <testcase name="test_flattened_render_tables_match" assertions="9000" status="pass" classname="test/circuit/test_cpu_flat.gd" time="9.059252" >
+      </testcase>
+      <testcase name="test_gate_display_only_on_change" assertions="3" status="pass" classname="test/circuit/test_cpu_flat.gd" time="8.675574" >
+      </testcase>
+      <testcase name="test_not_gate_display_uses_input_level" assertions="2" status="pass" classname="test/circuit/test_cpu_flat.gd" time="8.750179" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_ctrl_wire_freeze.gd" tests="5" failures="0" skipped="0" time="1.305283" >
+      <testcase name="test_ctrl_drag_over_existing_wire_row" assertions="2" status="pass" classname="test/circuit/test_ctrl_wire_freeze.gd" time="0.13102" >
+      </testcase>
+      <testcase name="test_ctrl_drag_over_buildings" assertions="2" status="pass" classname="test/circuit/test_ctrl_wire_freeze.gd" time="0.129641" >
+      </testcase>
+      <testcase name="test_ctrl_drag_crossing_perpendicular_wires" assertions="3" status="pass" classname="test/circuit/test_ctrl_wire_freeze.gd" time="0.171343" >
+      </testcase>
+      <testcase name="test_ctrl_preview_many_motion_steps" assertions="1" status="pass" classname="test/circuit/test_ctrl_wire_freeze.gd" time="0.155214" >
+      </testcase>
+      <testcase name="test_ctrl_replace_large_network_yields_frames" assertions="2" status="pass" classname="test/circuit/test_ctrl_wire_freeze.gd" time="0.718065" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_dangling_net_backfill.gd" tests="3" failures="0" skipped="0" time="0.518957" >
+      <testcase name="test_net_list_contains_null_placeholder" assertions="1" status="pass" classname="test/circuit/test_dangling_net_backfill.gd" time="0.166949" >
+      </testcase>
+      <testcase name="test_apply_net_signals_skips_null_full" assertions="1" status="pass" classname="test/circuit/test_dangling_net_backfill.gd" time="0.183073" >
+      </testcase>
+      <testcase name="test_apply_net_signals_skips_null_cull" assertions="1" status="pass" classname="test/circuit/test_dangling_net_backfill.gd" time="0.168935" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_delete_stops_circuit.gd" tests="1" failures="0" skipped="0" time="15.36071" >
+      <testcase name="test_delete_stops_circuit" assertions="5" status="pass" classname="test/circuit/test_delete_stops_circuit.gd" time="15.36071" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_des_parity.gd" tests="5" failures="0" skipped="0" time="4.2049" >
+      <testcase name="test_des_matches_sync" assertions="2" status="pass" classname="test/circuit/test_des_parity.gd" time="0.3551" >
+      </testcase>
+      <testcase name="test_long_chain_parity" assertions="2" status="pass" classname="test/circuit/test_des_parity.gd" time="0.611577" >
+      </testcase>
+      <testcase name="test_idle_chain_parity_and_skip" assertions="2" status="pass" classname="test/circuit/test_des_parity.gd" time="0.605163" >
+      </testcase>
+      <testcase name="test_kernel_no_overflow" assertions="2" status="pass" classname="test/circuit/test_des_parity.gd" time="0.198121" >
+      </testcase>
+      <testcase name="test_perf_dense_vs_sync" assertions="1" status="pass" classname="test/circuit/test_des_parity.gd" time="2.434939" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_des_sparse.gd" tests="2" failures="1" skipped="0" time="3.110584" >
+      <testcase name="test_active_chain_parity_self_clock" assertions="1" status="fail" classname="test/circuit/test_des_sparse.gd" time="1.546507" >
+      <failure message="failed"><![CDATA[自时钟第 7 拍耦合通路不一致：
+      同步 [[-1, -1, -1, 0, 1, 1], [0, 1, 1, 0, 1, 1], [0, 1, 1, 0, 1, 1]]
+      DES  [[-1, -1, -1, 0, 0, 1], [0, 0, 1, 0, 0, 1], [0, 0, 1, 0, 0, 1]]
+            at line 117]]></failure></testcase>
+      <testcase name="test_idle_gating_reduces_ticks" assertions="5" status="pass" classname="test/circuit/test_des_sparse.gd" time="1.564077" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_dir_event_driven.gd" tests="3" failures="1" skipped="0" time="0.379679" >
+      <testcase name="test_steady_parity_and_skips" assertions="4" status="fail" classname="test/circuit/test_dir_event_driven.gd" time="0.1389" >
+      <failure message="failed"><![CDATA[[0] expected to be > than [0]:  稳态下事件化应跳过方向口（perf_dir_skipped>0）
+            at line 86]]></failure></testcase>
+      <testcase name="test_coupled_parity" assertions="2" status="pass" classname="test/circuit/test_dir_event_driven.gd" time="0.143598" >
+      </testcase>
+      <testcase name="test_group_stable_gate" assertions="4" status="pass" classname="test/circuit/test_dir_event_driven.gd" time="0.097181" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_dir_gather.gd" tests="5" failures="0" skipped="0" time="0.733586" >
+      <testcase name="test_steady_parity" assertions="2" status="pass" classname="test/circuit/test_dir_gather.gd" time="0.141108" >
+      </testcase>
+      <testcase name="test_coupled_parity_and_writes" assertions="4" status="pass" classname="test/circuit/test_dir_gather.gd" time="0.148369" >
+      </testcase>
+      <testcase name="test_multihop_chain_parity" assertions="2" status="pass" classname="test/circuit/test_dir_gather.gd" time="0.163195" >
+      </testcase>
+      <testcase name="test_neighbor_replace_parity" assertions="2" status="pass" classname="test/circuit/test_dir_gather.gd" time="0.138315" >
+      </testcase>
+      <testcase name="test_midrun_switch_parity" assertions="2" status="pass" classname="test/circuit/test_dir_gather.gd" time="0.142599" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_dir_multi_bit.gd" tests="1" failures="0" skipped="0" time="0.300719" >
+      <testcase name="test_two_bit_dir_link_both_propagate" assertions="12" status="pass" classname="test/circuit/test_dir_multi_bit.gd" time="0.300719" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_dir_native_glue.gd" tests="6" failures="0" skipped="0" time="0.829131" >
+      <testcase name="test_glue_class_exists" assertions="1" status="pass" classname="test/circuit/test_dir_native_glue.gd" time="0.065565" >
+      </testcase>
+      <testcase name="test_native_engaged" assertions="4" status="pass" classname="test/circuit/test_dir_native_glue.gd" time="0.100102" >
+      </testcase>
+      <testcase name="test_native_matches_gdscript_small" assertions="2" status="pass" classname="test/circuit/test_dir_native_glue.gd" time="0.145656" >
+      </testcase>
+      <testcase name="test_native_matches_gdscript_multiword" assertions="2" status="pass" classname="test/circuit/test_dir_native_glue.gd" time="0.273677" >
+      </testcase>
+      <testcase name="test_native_active_changes" assertions="1" status="pass" classname="test/circuit/test_dir_native_glue.gd" time="0.104349" >
+      </testcase>
+      <testcase name="test_steady_parity" assertions="2" status="pass" classname="test/circuit/test_dir_native_glue.gd" time="0.139782" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_dir_wire.gd" tests="4" failures="0" skipped="0" time="0.5779" >
+      <testcase name="test_steady_parity_and_skips" assertions="4" status="pass" classname="test/circuit/test_dir_wire.gd" time="0.139506" >
+      </testcase>
+      <testcase name="test_coupled_parity" assertions="2" status="pass" classname="test/circuit/test_dir_wire.gd" time="0.150016" >
+      </testcase>
+      <testcase name="test_neighbor_replace_parity" assertions="2" status="pass" classname="test/circuit/test_dir_wire.gd" time="0.140843" >
+      </testcase>
+      <testcase name="test_midrun_switch_parity" assertions="2" status="pass" classname="test/circuit/test_dir_wire.gd" time="0.147535" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_engine_parity.gd" tests="1" failures="1" skipped="0" time="0.253402" >
+      <testcase name="test_engine_parity" assertions="1" status="fail" classname="test/circuit/test_engine_parity.gd" time="0.253402" >
+      <failure message="failed"><![CDATA[GPU 引擎不可用
+            at line 77]]></failure></testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_entity_anim_batch.gd" tests="5" failures="0" skipped="0" time="0.329511" >
+      <testcase name="test_remove_middle_keeps_swapped_row_visible" assertions="6" status="pass" classname="test/circuit/test_entity_anim_batch.gd" time="0.065487" >
+      </testcase>
+      <testcase name="test_remove_tail_shrinks_then_reuses_slot" assertions="8" status="pass" classname="test/circuit/test_entity_anim_batch.gd" time="0.065899" >
+      </testcase>
+      <testcase name="test_add_after_middle_remove_keeps_all_visible" assertions="6" status="pass" classname="test/circuit/test_entity_anim_batch.gd" time="0.065846" >
+      </testcase>
+      <testcase name="test_swapped_row_keeps_animating" assertions="2" status="pass" classname="test/circuit/test_entity_anim_batch.gd" time="0.066475" >
+      </testcase>
+      <testcase name="test_add_after_remove_uses_new_template" assertions="2" status="pass" classname="test/circuit/test_entity_anim_batch.gd" time="0.065804" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_entity_visual_release.gd" tests="1" failures="0" skipped="0" time="0.114507" >
+      <testcase name="test_delete_middle_and_first_keeps_rest_visible" assertions="57" status="pass" classname="test/circuit/test_entity_visual_release.gd" time="0.114507" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_expr_describe.gd" tests="16" failures="0" skipped="0" time="1.078525" >
+      <testcase name="test_format_leaf_and" assertions="1" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.066616" >
+      </testcase>
+      <testcase name="test_format_nested_and_not" assertions="3" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.068993" >
+      </testcase>
+      <testcase name="test_format_self_pin_and_empty" assertions="3" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.067583" >
+      </testcase>
+      <testcase name="test_format_cycle_shows_loop_mark" assertions="1" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.073183" >
+      </testcase>
+      <testcase name="test_deep_chain_is_not_truncated" assertions="2" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.066222" >
+      </testcase>
+      <testcase name="test_shared_subexpr_is_defined_once" assertions="3" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.06643" >
+      </testcase>
+      <testcase name="test_nested_shared_definition_order" assertions="1" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.06615" >
+      </testcase>
+      <testcase name="test_no_numbering_when_not_worth_it" assertions="2" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.066572" >
+      </testcase>
+      <testcase name="test_simplify_not_not_cancels" assertions="2" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.066116" >
+      </testcase>
+      <testcase name="test_simplify_upgrades_gates" assertions="4" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.0661" >
+      </testcase>
+      <testcase name="test_simplify_dedup_and_const" assertions="6" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.065561" >
+      </testcase>
+      <testcase name="test_simplify_runs_until_stable" assertions="3" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.067347" >
+      </testcase>
+      <testcase name="test_simplify_recognizes_or_xor" assertions="9" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.066857" >
+      </testcase>
+      <testcase name="test_describe_build_head_and_ports" assertions="1" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.065868" >
+      </testcase>
+      <testcase name="test_describe_build_explains_missing" assertions="3" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.068529" >
+      </testcase>
+      <testcase name="test_hud_panel_show_and_hide" assertions="5" status="pass" classname="test/circuit/test_expr_describe.gd" time="0.070398" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_expr_fallback.gd" tests="5" failures="0" skipped="0" time="0.334512" >
+      <testcase name="test_single_input_passes_through" assertions="2" status="pass" classname="test/circuit/test_expr_fallback.gd" time="0.067783" >
+      </testcase>
+      <testcase name="test_two_inputs_still_and" assertions="2" status="pass" classname="test/circuit/test_expr_fallback.gd" time="0.068451" >
+      </testcase>
+      <testcase name="test_three_inputs_are_all_anded" assertions="3" status="pass" classname="test/circuit/test_expr_fallback.gd" time="0.065187" >
+      </testcase>
+      <testcase name="test_four_inputs_are_all_anded" assertions="3" status="pass" classname="test/circuit/test_expr_fallback.gd" time="0.066015" >
+      </testcase>
+      <testcase name="test_fallback_matches_native_when_available" assertions="30" status="pass" classname="test/circuit/test_expr_fallback.gd" time="0.067076" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_expr_parity.gd" tests="1" failures="3" skipped="0" time="44.745579" >
+      <testcase name="test_expr_parity" assertions="6" status="fail" classname="test/circuit/test_expr_parity.gd" time="44.745579" >
+      <failure message="failed"><![CDATA[[3119] expected to equal [0]:  16x计数器: 表达式 DAG 与原 gate 表求值不一致（3119 处，16 个电路）
+            at line 69]]></failure></testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_expr_run_ticks.gd" tests="1" failures="0" skipped="0" time="0.657861" >
+      <testcase name="test_run_ticks_matches_n_clock_cycles" assertions="4" status="pass" classname="test/circuit/test_expr_run_ticks.gd" time="0.657861" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_ext_io_port.gd" tests="10" failures="0" skipped="0" time="0.836334" >
+      <testcase name="test_definitions_wire_component_types" assertions="4" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.078552" >
+      </testcase>
+      <testcase name="test_factory_creates_ext_builds_with_default_name" assertions="6" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.081152" >
+      </testcase>
+      <testcase name="test_factory_does_not_fall_back_to_none" assertions="2" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.080927" >
+      </testcase>
+      <testcase name="test_input_port_points_up_as_output" assertions="2" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.081729" >
+      </testcase>
+      <testcase name="test_output_port_has_single_rotatable_pin" assertions="8" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.079385" >
+      </testcase>
+      <testcase name="test_io_name_roundtrip_through_save_state" assertions="3" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.079966" >
+      </testcase>
+      <testcase name="test_input_level_drives_not_and_led" assertions="5" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.088988" >
+      </testcase>
+      <testcase name="test_output_port_reads_driving_level" assertions="4" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.086618" >
+      </testcase>
+      <testcase name="test_dir_input_drives_led" assertions="4" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.085075" >
+      </testcase>
+      <testcase name="test_output_display_refresh_updates_signal_state" assertions="6" status="pass" classname="test/circuit/test_ext_io_port.gd" time="0.093942" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_fast_forward.gd" tests="7" failures="0" skipped="0" time="2.310443" >
+      <testcase name="test_tier1_counter" assertions="10" status="pass" classname="test/circuit/test_fast_forward.gd" time="0.079494" >
+      </testcase>
+      <testcase name="test_tier1_shift_right" assertions="8" status="pass" classname="test/circuit/test_fast_forward.gd" time="0.080948" >
+      </testcase>
+      <testcase name="test_tier2_affine" assertions="9" status="pass" classname="test/circuit/test_fast_forward.gd" time="0.995006" >
+      </testcase>
+      <testcase name="test_tier3_nonlinear" assertions="9" status="pass" classname="test/circuit/test_fast_forward.gd" time="0.837656" >
+      </testcase>
+      <testcase name="test_model_matches_real_ticks" assertions="1" status="pass" classname="test/circuit/test_fast_forward.gd" time="0.07973" >
+      </testcase>
+      <testcase name="test_run_ticks_fast_forward_matches_counter" assertions="4" status="pass" classname="test/circuit/test_fast_forward.gd" time="0.140712" >
+      </testcase>
+      <testcase name="test_run_ticks_fast_forward_matches_nonlinear" assertions="2" status="pass" classname="test/circuit/test_fast_forward.gd" time="0.096897" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_gate_eval_parity.gd" tests="1" failures="0" skipped="0" time="0.795649" >
+      <testcase name="test_native_matches_gdscript" assertions="10" status="pass" classname="test/circuit/test_gate_eval_parity.gd" time="0.795649" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_gate_optimizer.gd" tests="10" failures="0" skipped="0" time="0.813888" >
+      <testcase name="test_not_not_becomes_alias" assertions="4" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.08048" >
+      </testcase>
+      <testcase name="test_and_single_source_and_dedup" assertions="4" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.080035" >
+      </testcase>
+      <testcase name="test_and_with_zero_term_is_const_zero" assertions="2" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.080368" >
+      </testcase>
+      <testcase name="test_slot_space_and_levels_are_preserved" assertions="13" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.081618" >
+      </testcase>
+      <testcase name="test_evaluation_stays_equivalent" assertions="4" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.078748" >
+      </testcase>
+      <testcase name="test_loop_slots_are_left_alone" assertions="2" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.081658" >
+      </testcase>
+      <testcase name="test_compiler_publishes_loop_flags" assertions="2" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.08082" >
+      </testcase>
+      <testcase name="test_optimizer_reaches_fixed_point" assertions="10" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.080857" >
+      </testcase>
+      <testcase name="test_optimizer_is_order_independent" assertions="7" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.080968" >
+      </testcase>
+      <testcase name="test_random_dags_stay_equivalent" assertions="60" status="pass" classname="test/circuit/test_gate_optimizer.gd" time="0.088336" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_gate_parity.gd" tests="6" failures="2" skipped="0" time="37.959657" >
+      <testcase name="test_compiler_outputs_sane_program" assertions="5" status="pass" classname="test/circuit/test_gate_parity.gd" time="8.770975" >
+      </testcase>
+      <testcase name="test_gpu_engine_matches_cpu_16x" assertions="1" status="fail" classname="test/circuit/test_gate_parity.gd" time="9.034379" >
+      <failure message="failed"><![CDATA[16x计数器 GPU 引擎初始化失败（RD 不可用？）
+            at line -1]]></failure></testcase>
+      <testcase name="test_gpu_engine_matches_cpu_counter2" assertions="1" status="fail" classname="test/circuit/test_gate_parity.gd" time="0.673201" >
+      <failure message="failed"><![CDATA[计数器2 GPU 引擎初始化失败（RD 不可用？）
+            at line -1]]></failure></testcase>
+      <testcase name="test_cpu_sim_matches_cpu_16x" assertions="25" status="pass" classname="test/circuit/test_gate_parity.gd" time="9.905324" >
+      </testcase>
+      <testcase name="test_cpu_sim_matches_cpu_counter2" assertions="25" status="pass" classname="test/circuit/test_gate_parity.gd" time="0.710453" >
+      </testcase>
+      <testcase name="test_gpu_backend_integration_fallback" assertions="3" status="pass" classname="test/circuit/test_gate_parity.gd" time="8.865325" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_gdext_smoke.gd" tests="3" failures="0" skipped="0" time="0.280141" >
+      <testcase name="test_gdext_anim_batch" assertions="12" status="pass" classname="test/circuit/test_gdext_smoke.gd" time="0.093009" >
+      </testcase>
+      <testcase name="test_gdext_rotate_tpl" assertions="15" status="pass" classname="test/circuit/test_gdext_smoke.gd" time="0.092339" >
+      </testcase>
+      <testcase name="test_gdext_smoke" assertions="5" status="pass" classname="test/circuit/test_gdext_smoke.gd" time="0.094793" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_group_fast_forward.gd" tests="5" failures="0" skipped="0" time="0.473653" >
+      <testcase name="test_toggle_parity" assertions="4" status="pass" classname="test/circuit/test_group_fast_forward.gd" time="0.095231" >
+      </testcase>
+      <testcase name="test_sync2_parity" assertions="4" status="pass" classname="test/circuit/test_group_fast_forward.gd" time="0.095415" >
+      </testcase>
+      <testcase name="test_toggle_large_jump_closed_form" assertions="11" status="pass" classname="test/circuit/test_group_fast_forward.gd" time="0.094784" >
+      </testcase>
+      <testcase name="test_ripple_rejected" assertions="3" status="pass" classname="test/circuit/test_group_fast_forward.gd" time="0.095683" >
+      </testcase>
+      <testcase name="test_disabled_switch_falls_back" assertions="1" status="pass" classname="test/circuit/test_group_fast_forward.gd" time="0.09254" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_batch_parity.gd" tests="3" failures="0" skipped="0" time="0.483273" >
+      <testcase name="test_batch_matches_per_entity" assertions="2" status="pass" classname="test/circuit/test_io_batch_parity.gd" time="0.264592" >
+      </testcase>
+      <testcase name="test_slot_names_cover_all_subcircuits" assertions="3" status="pass" classname="test/circuit/test_io_batch_parity.gd" time="0.095081" >
+      </testcase>
+      <testcase name="test_same_file_shares_one_group" assertions="3" status="pass" classname="test/circuit/test_io_batch_parity.gd" time="0.1236" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_cascade_batch.gd" tests="2" failures="0" skipped="0" time="2.544817" >
+      <testcase name="test_parity_matrix" assertions="192" status="pass" classname="test/circuit/test_io_cascade_batch.gd" time="2.341183" >
+      </testcase>
+      <testcase name="test_parity_no_mcu_steady" assertions="24" status="pass" classname="test/circuit/test_io_cascade_batch.gd" time="0.203634" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_custom_name.gd" tests="16" failures="0" skipped="0" time="2.046477" >
+      <testcase name="test_add_and_list_custom_output" assertions="5" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.094247" >
+      </testcase>
+      <testcase name="test_input_output_lists_are_separate" assertions="3" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.094827" >
+      </testcase>
+      <testcase name="test_validation_rejects_bad_names" assertions="9" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.095527" >
+      </testcase>
+      <testcase name="test_duplicate_rejected" assertions="3" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.095793" >
+      </testcase>
+      <testcase name="test_is_system_name_recognizes_custom" assertions="4" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.093524" >
+      </testcase>
+      <testcase name="test_output_input_classification" assertions="6" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.093186" >
+      </testcase>
+      <testcase name="test_remove_custom" assertions="6" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.09356" >
+      </testcase>
+      <testcase name="test_persistence_roundtrip" assertions="6" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.103393" >
+      </testcase>
+      <testcase name="test_reset_clears" assertions="3" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.094159" >
+      </testcase>
+      <testcase name="test_panel_has_add_delete_controls" assertions="9" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.169098" >
+      </testcase>
+      <testcase name="test_add_custom_via_panel_assigns_and_preserves" assertions="11" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.158126" >
+      </testcase>
+      <testcase name="test_add_custom_survives_save_load" assertions="10" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.203932" >
+      </testcase>
+      <testcase name="test_delete_custom_via_panel" assertions="10" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.179464" >
+      </testcase>
+      <testcase name="test_system_name_not_deletable" assertions="9" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.15993" >
+      </testcase>
+      <testcase name="test_invalid_name_shows_msg_and_keeps_build" assertions="8" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.159331" >
+      </testcase>
+      <testcase name="test_input_port_custom_name" assertions="9" status="pass" classname="test/circuit/test_io_custom_name.gd" time="0.15838" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_dir_port.gd" tests="7" failures="0" skipped="0" time="1.32105" >
+      <testcase name="test_facing_maps_to_opposite_direction" assertions="11" status="pass" classname="test/circuit/test_io_dir_port.gd" time="0.102652" >
+      </testcase>
+      <testcase name="test_same_direction_numbered_by_place_order" assertions="7" status="pass" classname="test/circuit/test_io_dir_port.gd" time="0.186678" >
+      </testcase>
+      <testcase name="test_different_directions_have_independent_counters" assertions="5" status="pass" classname="test/circuit/test_io_dir_port.gd" time="0.211504" >
+      </testcase>
+      <testcase name="test_delete_middle_reindexes_following" assertions="6" status="pass" classname="test/circuit/test_io_dir_port.gd" time="0.205164" >
+      </testcase>
+      <testcase name="test_rotate_moves_to_new_direction_group" assertions="5" status="pass" classname="test/circuit/test_io_dir_port.gd" time="0.185497" >
+      </testcase>
+      <testcase name="test_system_names_are_not_renumbered" assertions="6" status="pass" classname="test/circuit/test_io_dir_port.gd" time="0.231858" >
+      </testcase>
+      <testcase name="test_input_ports_use_same_rule" assertions="4" status="pass" classname="test/circuit/test_io_dir_port.gd" time="0.197697" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_fast_forward.gd" tests="6" failures="0" skipped="0" time="0.673454" >
+      <testcase name="test_autonomous_parity" assertions="3" status="pass" classname="test/circuit/test_io_fast_forward.gd" time="0.112637" >
+      </testcase>
+      <testcase name="test_autonomous_large_jump" assertions="10" status="pass" classname="test/circuit/test_io_fast_forward.gd" time="0.150214" >
+      </testcase>
+      <testcase name="test_disabled_falls_back" assertions="2" status="pass" classname="test/circuit/test_io_fast_forward.gd" time="0.108941" >
+      </testcase>
+      <testcase name="test_coupled_falls_back" assertions="1" status="pass" classname="test/circuit/test_io_fast_forward.gd" time="0.100303" >
+      </testcase>
+      <testcase name="test_below_threshold_falls_back" assertions="1" status="pass" classname="test/circuit/test_io_fast_forward.gd" time="0.099496" >
+      </testcase>
+      <testcase name="test_robot_tick_uses_fast_forward" assertions="2" status="pass" classname="test/circuit/test_io_fast_forward.gd" time="0.101863" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_name_panel.gd" tests="10" failures="0" skipped="0" time="1.651307" >
+      <testcase name="test_click_output_port_opens_panel_with_current_name" assertions="11" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.169817" >
+      </testcase>
+      <testcase name="test_click_input_port_opens_panel_at_clk" assertions="12" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.158196" >
+      </testcase>
+      <testcase name="test_selecting_option_writes_io_name_and_save_state" assertions="10" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.159507" >
+      </testcase>
+      <testcase name="test_detect_channel_names_are_selectable" assertions="29" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.164018" >
+      </testcase>
+      <testcase name="test_click_non_interface_build_does_not_open_panel" assertions="10" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.163598" >
+      </testcase>
+      <testcase name="test_panel_switches_between_builds" assertions="15" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.183227" >
+      </testcase>
+      <testcase name="test_close_button_hides_panel" assertions="10" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.160795" >
+      </testcase>
+      <testcase name="test_io_name_survives_save_and_load" assertions="11" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.172781" >
+      </testcase>
+      <testcase name="test_legacy_def_name_still_loads" assertions="5" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.156131" >
+      </testcase>
+      <testcase name="test_rotate_button_rotates_and_renames" assertions="18" status="pass" classname="test/circuit/test_io_name_panel.gd" time="0.163237" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_native_glue.gd" tests="4" failures="0" skipped="0" time="0.506631" >
+      <testcase name="test_glue_class_exists" assertions="1" status="pass" classname="test/circuit/test_io_native_glue.gd" time="0.106107" >
+      </testcase>
+      <testcase name="test_native_engaged" assertions="3" status="pass" classname="test/circuit/test_io_native_glue.gd" time="0.10745" >
+      </testcase>
+      <testcase name="test_native_matches_gdscript" assertions="25" status="pass" classname="test/circuit/test_io_native_glue.gd" time="0.187306" >
+      </testcase>
+      <testcase name="test_extract_outputs_matches_gdscript" assertions="33" status="pass" classname="test/circuit/test_io_native_glue.gd" time="0.105768" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_port_order.gd" tests="5" failures="0" skipped="0" time="0.889546" >
+      <testcase name="test_port_numbers_do_not_depend_on_load_order" assertions="3" status="pass" classname="test/circuit/test_io_port_order.gd" time="0.190536" >
+      </testcase>
+      <testcase name="test_vertical_row_is_numbered_top_to_bottom" assertions="3" status="pass" classname="test/circuit/test_io_port_order.gd" time="0.180947" >
+      </testcase>
+      <testcase name="test_horizontal_row_is_numbered_left_to_right" assertions="3" status="pass" classname="test/circuit/test_io_port_order.gd" time="0.181596" >
+      </testcase>
+      <testcase name="test_saved_order_key_keeps_original_numbering" assertions="2" status="pass" classname="test/circuit/test_io_port_order.gd" time="0.169866" >
+      </testcase>
+      <testcase name="test_legacy_save_without_order_keeps_names" assertions="2" status="pass" classname="test/circuit/test_io_port_order.gd" time="0.166601" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_io_refresh_event.gd" tests="3" failures="1" skipped="0" time="0.516112" >
+      <testcase name="test_steady_parity_and_skips" assertions="4" status="fail" classname="test/circuit/test_io_refresh_event.gd" time="0.183753" >
+      <failure message="failed"><![CDATA[[0] expected to be > than [0]:  稳态下事件化应跳过刷色（perf_io_refresh_skipped>0）
+            at line 86]]></failure></testcase>
+      <testcase name="test_coupled_parity" assertions="2" status="pass" classname="test/circuit/test_io_refresh_event.gd" time="0.189633" >
+      </testcase>
+      <testcase name="test_refresh_stable_gate" assertions="4" status="pass" classname="test/circuit/test_io_refresh_event.gd" time="0.142726" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_led_frame_diag.gd" tests="1" failures="0" skipped="0" time="13.917792" >
+      <testcase name="test_led_frame_chain_diag" assertions="2" status="pass" classname="test/circuit/test_led_frame_diag.gd" time="13.917792" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_led_gpu_table.gd" tests="1" failures="0" skipped="0" time="0.183672" >
+      <testcase name="test_led_table_layout_and_slot_indexing" assertions="115" status="pass" classname="test/circuit/test_led_gpu_table.gd" time="0.183672" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_lod_render_cull.gd" tests="5" failures="0" skipped="0" time="0.633931" >
+      <testcase name="test_offscreen_deferred_onscreen_submitted" assertions="4" status="pass" classname="test/circuit/test_lod_render_cull.gd" time="0.111094" >
+      </testcase>
+      <testcase name="test_reentry_flushes" assertions="2" status="pass" classname="test/circuit/test_lod_render_cull.gd" time="0.109101" >
+      </testcase>
+      <testcase name="test_default_off_flushes_all" assertions="3" status="pass" classname="test/circuit/test_lod_render_cull.gd" time="0.111138" >
+      </testcase>
+      <testcase name="test_view_invalid_flushes_all" assertions="2" status="pass" classname="test/circuit/test_lod_render_cull.gd" time="0.110496" >
+      </testcase>
+      <testcase name="test_color_parity_cull_on_off" assertions="25" status="pass" classname="test/circuit/test_lod_render_cull.gd" time="0.192102" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_logic_runtime.gd" tests="1" failures="0" skipped="0" time="0.180924" >
+      <testcase name="test_pure_runtime_self_contained" assertions="32" status="pass" classname="test/circuit/test_logic_runtime.gd" time="0.180924" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_mcu_100led_10mhz.gd" tests="3" failures="0" skipped="0" time="0.963095" >
+      <testcase name="test_short_chain_reaches_10mhz_virtual" assertions="4" status="pass" classname="test/circuit/test_mcu_100led_10mhz.gd" time="0.435943" >
+      </testcase>
+      <testcase name="test_long_chain_no_cycle" assertions="2" status="pass" classname="test/circuit/test_mcu_100led_10mhz.gd" time="0.361614" >
+      </testcase>
+      <testcase name="test_affine_refuses_oversize_fast" assertions="4" status="pass" classname="test/circuit/test_mcu_100led_10mhz.gd" time="0.165538" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_mod24_counter.gd" tests="3" failures="0" skipped="0" time="0.345501" >
+      <testcase name="test_counts_0_to_23_then_wraps" assertions="49" status="pass" classname="test/circuit/test_mod24_counter.gd" time="0.119521" >
+      </testcase>
+      <testcase name="test_wrap_only_at_23_not_earlier" assertions="10" status="pass" classname="test/circuit/test_mod24_counter.gd" time="0.112888" >
+      </testcase>
+      <testcase name="test_idle_ticks_do_not_advance" assertions="6" status="pass" classname="test/circuit/test_mod24_counter.gd" time="0.113092" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_mod24_geometry.gd" tests="1" failures="1" skipped="0" time="0.198789" >
+      <testcase name="test_geometry_save_counts_0_to_23" assertions="1" status="fail" classname="test/circuit/test_mod24_geometry.gd" time="0.198789" >
+      <failure message="failed"><![CDATA[几何布线应能在某个间距下成功
+            at line 486]]></failure></testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_netlist_compile.gd" tests="1" failures="0" skipped="0" time="52.136318" >
+      <testcase name="test_netlist_compile_matches_legacy" assertions="70604" status="pass" classname="test/circuit/test_netlist_compile.gd" time="52.136318" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_perf_baseline.gd" tests="1" failures="0" skipped="0" time="4.531849" >
+      <testcase name="test_perf_baseline" assertions="4" status="pass" classname="test/circuit/test_perf_baseline.gd" time="4.531849" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_perf_compare.gd" tests="1" failures="0" skipped="0" time="0.328347" >
+      <testcase name="test_perf_compare" assertions="1" status="pass" classname="test/circuit/test_perf_compare.gd" time="0.328347" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_perf_profile_scene.gd" tests="3" failures="2" skipped="0" time="3.32484" >
+      <testcase name="test_profile_current_scene" assertions="5" status="fail" classname="test/circuit/test_perf_profile_scene.gd" time="0.209491" >
+      <failure message="failed"><![CDATA[[0] expected to be > than [0]:  场景应至少有 1 台 MCU
+            at line 160]]></failure></testcase>
+      <testcase name="test_profile_color_batch" assertions="10" status="pass" classname="test/circuit/test_perf_profile_scene.gd" time="0.211993" >
+      </testcase>
+      <testcase name="test_profile_gather_scaling" assertions="4" status="pass" classname="test/circuit/test_perf_profile_scene.gd" time="2.903356" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_place_drag_defer_solve.gd" tests="3" failures="0" skipped="0" time="0.800431" >
+      <testcase name="test_brush_held_defers_solve_until_release" assertions="6" status="pass" classname="test/circuit/test_place_drag_defer_solve.gd" time="0.295459" >
+      </testcase>
+      <testcase name="test_brush_multiple_ticks_accumulate_then_solve_once" assertions="4" status="pass" classname="test/circuit/test_place_drag_defer_solve.gd" time="0.315867" >
+      </testcase>
+      <testcase name="test_not_held_solves_immediately" assertions="3" status="pass" classname="test/circuit/test_place_drag_defer_solve.gd" time="0.189105" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_probe_rd.gd" tests="1" failures="1" skipped="0" time="0.313036" >
+      <testcase name="test_rd_probe" assertions="1" status="fail" classname="test/circuit/test_probe_rd.gd" time="0.313036" >
+      <failure message="failed"><![CDATA[Unexpected Errors:
+      [1] <engine-2>Cannot call method 'store_line' on a null value.
+            at line 26]]></failure></testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_register_cascade.gd" tests="3" failures="0" skipped="0" time="0.37981" >
+      <testcase name="test_rising_edge_propagates_through_whole_chain_in_one_tick" assertions="2" status="pass" classname="test/circuit/test_register_cascade.gd" time="0.124696" >
+      </testcase>
+      <testcase name="test_settled_chain_is_idempotent" assertions="4" status="pass" classname="test/circuit/test_register_cascade.gd" time="0.128753" >
+      </testcase>
+      <testcase name="test_falling_edge_does_not_advance_chain" assertions="2" status="pass" classname="test/circuit/test_register_cascade.gd" time="0.126361" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_register_reset.gd" tests="4" failures="0" skipped="0" time="0.504494" >
+      <testcase name="test_reset_async_clears_without_clock_edge" assertions="5" status="pass" classname="test/circuit/test_register_reset.gd" time="0.124988" >
+      </testcase>
+      <testcase name="test_reset_low_is_transparent" assertions="5" status="pass" classname="test/circuit/test_register_reset.gd" time="0.124502" >
+      </testcase>
+      <testcase name="test_unconnected_reset_noop" assertions="3" status="pass" classname="test/circuit/test_register_reset.gd" time="0.12841" >
+      </testcase>
+      <testcase name="test_reset_tc_kernel" assertions="3" status="pass" classname="test/circuit/test_register_reset.gd" time="0.126594" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_render_refresh.gd" tests="7" failures="0" skipped="0" time="53.335545" >
+      <testcase name="test_content_change_rebuilds_chunk" assertions="4" status="pass" classname="test/circuit/test_render_refresh.gd" time="9.463572" >
+      </testcase>
+      <testcase name="test_mixed_wire_palette_survives_patch" assertions="12" status="pass" classname="test/circuit/test_render_refresh.gd" time="10.547285" >
+      </testcase>
+      <testcase name="test_signal_change_patches_colors" assertions="9" status="pass" classname="test/circuit/test_render_refresh.gd" time="9.911193" >
+      </testcase>
+      <testcase name="test_register_keeps_latching_16x" assertions="132" status="pass" classname="test/circuit/test_render_refresh.gd" time="10.038779" >
+      </testcase>
+      <testcase name="test_register_keeps_latching_test_save" assertions="9" status="pass" classname="test/circuit/test_render_refresh.gd" time="1.208495" >
+      </testcase>
+      <testcase name="test_register_keeps_latching_counter2" assertions="12" status="pass" classname="test/circuit/test_render_refresh.gd" time="0.937986" >
+      </testcase>
+      <testcase name="test_load_other_save_rebuilds_loaded_chunks" assertions="6" status="pass" classname="test/circuit/test_render_refresh.gd" time="11.228235" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_act_parity.gd" tests="2" failures="0" skipped="0" time="0.501632" >
+      <testcase name="test_act_matches_gdscript" assertions="306" status="pass" classname="test/circuit/test_robot_act_parity.gd" time="0.321552" >
+      </testcase>
+      <testcase name="test_mirror_tracks_spawn_and_remove" assertions="527" status="pass" classname="test/circuit/test_robot_act_parity.gd" time="0.18008" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_batch_scene.gd" tests="2" failures="0" skipped="0" time="1.175563" >
+      <testcase name="test_batch_matches_per_entity" assertions="9" status="pass" classname="test/circuit/test_robot_batch_scene.gd" time="0.632005" >
+      </testcase>
+      <testcase name="test_remove_and_rebind_keeps_group_sane" assertions="9" status="pass" classname="test/circuit/test_robot_batch_scene.gd" time="0.543558" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_beat_parity.gd" tests="2" failures="0" skipped="0" time="0.369769" >
+      <testcase name="test_beat_parity" assertions="10" status="pass" classname="test/circuit/test_robot_beat_parity.gd" time="0.212531" >
+      </testcase>
+      <testcase name="test_code_actually_drives_circuit" assertions="2" status="pass" classname="test/circuit/test_robot_beat_parity.gd" time="0.157238" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_bit_batch.gd" tests="6" failures="0" skipped="0" time="3.040134" >
+      <testcase name="test_bitbatch_matches_bundle" assertions="318" status="pass" classname="test/circuit/test_robot_bit_batch.gd" time="0.809321" >
+      </testcase>
+      <testcase name="test_bitbatch_grow_keeps_state" assertions="7" status="pass" classname="test/circuit/test_robot_bit_batch.gd" time="0.194801" >
+      </testcase>
+      <testcase name="test_bitbatch_clear_bit_isolated" assertions="6" status="pass" classname="test/circuit/test_robot_bit_batch.gd" time="0.189027" >
+      </testcase>
+      <testcase name="test_bitbatch_steady_skip_matches_bundle" assertions="313" status="pass" classname="test/circuit/test_robot_bit_batch.gd" time="0.797898" >
+      </testcase>
+      <testcase name="test_bitbatch_steady_skip_freeze_reactivate" assertions="385" status="pass" classname="test/circuit/test_robot_bit_batch.gd" time="0.802437" >
+      </testcase>
+      <testcase name="test_bitbatch_native_matches_gdscript" assertions="1429" status="pass" classname="test/circuit/test_robot_bit_batch.gd" time="0.24665" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_box_events.gd" tests="19" failures="0" skipped="0" time="2.913237" >
+      <testcase name="test_action_table_maps_names_to_kinds" assertions="6" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.143614" >
+      </testcase>
+      <testcase name="test_detect_code_layout" assertions="27" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.139724" >
+      </testcase>
+      <testcase name="test_detect_around_follows_dir_codes" assertions="9" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.141041" >
+      </testcase>
+      <testcase name="test_detect_around_is_relative" assertions="6" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.140716" >
+      </testcase>
+      <testcase name="test_detect_at_takes_cell_and_dir" assertions="5" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.167651" >
+      </testcase>
+      <testcase name="test_detect_res_follows_sig_binary_direction" assertions="14" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.157014" >
+      </testcase>
+      <testcase name="test_detect_res_follows_robot_facing" assertions="7" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.151284" >
+      </testcase>
+      <testcase name="test_trace_names_cover_outputs_except_move_rotation" assertions="8" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.171316" >
+      </testcase>
+      <testcase name="test_trace_signals_can_watch_input_code" assertions="13" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.199623" >
+      </testcase>
+      <testcase name="test_move_pushes_box_when_front_cell_free" assertions="8" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.215493" >
+      </testcase>
+      <testcase name="test_move_blocked_when_box_cannot_move" assertions="7" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.141398" >
+      </testcase>
+      <testcase name="test_push_entity_requires_box_in_front" assertions="3" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.142896" >
+      </testcase>
+      <testcase name="test_push_event_only_pushes_without_moving" assertions="7" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.142877" >
+      </testcase>
+      <testcase name="test_move_event_still_walks_forward" assertions="5" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.143448" >
+      </testcase>
+      <testcase name="test_detect_does_not_move_robot" assertions="7" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.142394" >
+      </testcase>
+      <testcase name="test_box_is_not_selectable" assertions="6" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.144441" >
+      </testcase>
+      <testcase name="test_hold_tool_dispatch_places_box_or_robot" assertions="4" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.141737" >
+      </testcase>
+      <testcase name="test_scene_state_roundtrip_keeps_boxes" assertions="10" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.144061" >
+      </testcase>
+      <testcase name="test_old_state_without_boxes_loads" assertions="2" status="pass" classname="test/circuit/test_robot_box_events.gd" time="0.142509" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_clipboard.gd" tests="5" failures="0" skipped="0" time="1.147551" >
+      <testcase name="test_copy_writes_scene_tagged_string_and_circuit_side_rejects" assertions="13" status="pass" classname="test/circuit/test_robot_clipboard.gd" time="0.286297" >
+      </testcase>
+      <testcase name="test_paste_restores_kinds_dirs_circuits_at_anchor" assertions="22" status="pass" classname="test/circuit/test_robot_clipboard.gd" time="0.203947" >
+      </testcase>
+      <testcase name="test_cross_scene_and_legacy_decode_rules" assertions="12" status="pass" classname="test/circuit/test_robot_clipboard.gd" time="0.209706" >
+      </testcase>
+      <testcase name="test_hold_tool_switch_drops_carried_circuit" assertions="9" status="pass" classname="test/circuit/test_robot_clipboard.gd" time="0.206901" >
+      </testcase>
+      <testcase name="test_group_rotate_keeps_circuit_alignment" assertions="9" status="pass" classname="test/circuit/test_robot_clipboard.gd" time="0.2407" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_detect_parity.gd" tests="1" failures="0" skipped="0" time="1.002386" >
+      <testcase name="test_detect_matches_gdscript" assertions="3" status="pass" classname="test/circuit/test_robot_detect_parity.gd" time="1.002386" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_glue_parity.gd" tests="2" failures="0" skipped="0" time="0.408697" >
+      <testcase name="test_glue_matches_gdscript" assertions="5" status="pass" classname="test/circuit/test_robot_glue_parity.gd" time="0.201943" >
+      </testcase>
+      <testcase name="test_glue_steady_and_grow" assertions="1" status="pass" classname="test/circuit/test_robot_glue_parity.gd" time="0.206754" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_led_mcu.gd" tests="11" failures="0" skipped="0" time="1.614288" >
+      <testcase name="test_color_index_mapping" assertions="14" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.150827" >
+      </testcase>
+      <testcase name="test_led_reads_left_neighbor_same_beat" assertions="9" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.144393" >
+      </testcase>
+      <testcase name="test_cascade_one_hop_per_beat" assertions="9" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.144039" >
+      </testcase>
+      <testcase name="test_no_left_neighbor_is_low" assertions="7" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.145728" >
+      </testcase>
+      <testcase name="test_io_items_are_obstacles_not_robots" assertions="10" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.148487" >
+      </testcase>
+      <testcase name="test_save_roundtrip" assertions="9" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.15014" >
+      </testcase>
+      <testcase name="test_io_entities_emit_timing_samples" assertions="39" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.146798" >
+      </testcase>
+      <testcase name="test_io_trace_stops_when_not_watched" assertions="3" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.14627" >
+      </testcase>
+      <testcase name="test_mcu_dir_output_track_follows_clk" assertions="6" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.145229" >
+      </testcase>
+      <testcase name="test_clk_low_resets_every_io_entity" assertions="18" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.14689" >
+      </testcase>
+      <testcase name="test_led_color_change_marks_chunk_dirty" assertions="3" status="pass" classname="test/circuit/test_robot_led_mcu.gd" time="0.145487" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_runtime.gd" tests="33" failures="0" skipped="0" time="5.137279" >
+      <testcase name="test_entity_step_follows_facing" assertions="7" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.143385" >
+      </testcase>
+      <testcase name="test_entity_blocked_probe_stops_step" assertions="3" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.150707" >
+      </testcase>
+      <testcase name="test_spawn_robot_occupies_cell" assertions="9" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.144527" >
+      </testcase>
+      <testcase name="test_remove_robot_clears_cell" assertions="6" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.155806" >
+      </testcase>
+      <testcase name="test_move_entity_reslots_render_item" assertions="9" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.144263" >
+      </testcase>
+      <testcase name="test_select_at_robot" assertions="8" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.171345" >
+      </testcase>
+      <testcase name="test_beat_move_only" assertions="10" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.159912" >
+      </testcase>
+      <testcase name="test_beat_rotate_then_move" assertions="5" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.157439" >
+      </testcase>
+      <testcase name="test_beat_blocked_by_other_robot" assertions="6" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.158579" >
+      </testcase>
+      <testcase name="test_beat_clock_edge_advances_register" assertions="9" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.151495" >
+      </testcase>
+      <testcase name="test_debug_print_circuit_does_not_change_result" assertions="4" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.159062" >
+      </testcase>
+      <testcase name="test_beat_records_timing_samples" assertions="11" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.148917" >
+      </testcase>
+      <testcase name="test_timing_samples_are_capped" assertions="3" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.145692" >
+      </testcase>
+      <testcase name="test_get_timing_entity_prefers_selection" assertions="6" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.151932" >
+      </testcase>
+      <testcase name="test_scene_state_roundtrip" assertions="13" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.162737" >
+      </testcase>
+      <testcase name="test_tick_driver_emits_on_period" assertions="6" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.285743" >
+      </testcase>
+      <testcase name="test_tick_batch_runs_every_beat" assertions="5" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.151211" >
+      </testcase>
+      <testcase name="test_tick_float_tail_keeps_full_beats" assertions="4" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.152032" >
+      </testcase>
+      <testcase name="test_tick_pause_resume_blocks_beats" assertions="5" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.143095" >
+      </testcase>
+      <testcase name="test_tick_step_once_moves_exactly_one_beat" assertions="7" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.144128" >
+      </testcase>
+      <testcase name="test_tick_splits_beat_into_two_phases" assertions="17" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.148154" >
+      </testcase>
+      <testcase name="test_bind_circuit_then_beat_moves" assertions="8" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.155067" >
+      </testcase>
+      <testcase name="test_bind_circuit_rejects_invalid" assertions="5" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.146495" >
+      </testcase>
+      <testcase name="test_unbind_circuit_stops_beat" assertions="8" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.177453" >
+      </testcase>
+      <testcase name="test_two_robots_share_file_but_not_state" assertions="8" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.159264" >
+      </testcase>
+      <testcase name="test_adapt_speed_keeps_full_speed_under_budget" assertions="2" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.14457" >
+      </testcase>
+      <testcase name="test_adapt_speed_slows_down_over_budget" assertions="1" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.142831" >
+      </testcase>
+      <testcase name="test_adapt_speed_is_capped" assertions="1" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.151584" >
+      </testcase>
+      <testcase name="test_adapt_speed_recovers_when_idle" assertions="3" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.145472" >
+      </testcase>
+      <testcase name="test_tick_reports_actual_hz" assertions="1" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.144568" >
+      </testcase>
+      <testcase name="test_tick_actual_hz_drops_when_limited" assertions="2" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.149629" >
+      </testcase>
+      <testcase name="test_tick_pause_clears_actual_hz" assertions="2" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.144866" >
+      </testcase>
+      <testcase name="test_tick_resume_resets_slow_scale" assertions="2" status="pass" classname="test/circuit/test_robot_runtime.gd" time="0.145319" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_robot_scene.gd" tests="70" failures="2" skipped="0" time="17.407232" >
+      <testcase name="test_scene_boots_with_entity_layer" assertions="7" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.207251" >
+      </testcase>
+      <testcase name="test_beat_tick_wired_to_entity_system" assertions="5" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.208906" >
+      </testcase>
+      <testcase name="test_high_clk_keeps_visual_in_sync" assertions="10" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.22139" >
+      </testcase>
+      <testcase name="test_hud_has_robot_tool_and_scene_switch" assertions="8" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.201175" >
+      </testcase>
+      <testcase name="test_robot_tool_goes_into_hold" assertions="6" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.201867" >
+      </testcase>
+      <testcase name="test_box_tool_spawns_box" assertions="9" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.221871" >
+      </testcase>
+      <testcase name="test_rotated_hold_applies_template_offset_and_dir" assertions="11" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.206978" >
+      </testcase>
+      <testcase name="test_hold_idle_builds_spawns_robot" assertions="9" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.238328" >
+      </testcase>
+      <testcase name="test_hold_remove_builds_erases_robot" assertions="4" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.203988" >
+      </testcase>
+      <testcase name="test_real_click_places_robot" assertions="5" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.196835" >
+      </testcase>
+      <testcase name="test_entity_chunk_builds_visible_instance" assertions="3" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.19805" >
+      </testcase>
+      <testcase name="test_click_robot_opens_bind_panel" assertions="11" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.250502" >
+      </testcase>
+      <testcase name="test_bind_panel_lists_files_and_disables_unusable" assertions="12" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.233193" >
+      </testcase>
+      <testcase name="test_partial_circuit_can_bind_and_tick" assertions="8" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.215998" >
+      </testcase>
+      <testcase name="test_multi_circuit_file_runs_all_circuits" assertions="8" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.21149" >
+      </testcase>
+      <testcase name="test_panel_select_binds_and_beat_moves" assertions="12" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.236034" >
+      </testcase>
+      <testcase name="test_unbind_button_clears_bundle" assertions="9" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.257077" >
+      </testcase>
+      <testcase name="test_unbind_between_phases_does_not_crash" assertions="8" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.214832" >
+      </testcase>
+      <testcase name="test_removing_selected_robot_hides_panel" assertions="6" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.216502" >
+      </testcase>
+      <testcase name="test_ctrl_drag_box_selects_robots_in_rect" assertions="15" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.217868" >
+      </testcase>
+      <testcase name="test_ctrl_right_drag_deselects_without_erasing" assertions="15" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.244223" >
+      </testcase>
+      <testcase name="test_subtract_all_clears_selection" assertions="15" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.219497" >
+      </testcase>
+      <testcase name="test_box_select_ignores_boxes" assertions="12" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.223276" >
+      </testcase>
+      <testcase name="test_click_after_box_select_keeps_single" assertions="10" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.253696" >
+      </testcase>
+      <testcase name="test_box_select_gate_blocks_while_holding_tool" assertions="4" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.226798" >
+      </testcase>
+      <testcase name="test_batch_bind_from_box_selection" assertions="18" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.25446" >
+      </testcase>
+      <testcase name="test_ctrl_right_press_does_not_erase_robot" assertions="6" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.223147" >
+      </testcase>
+      <testcase name="test_deleting_box_selected_robot_updates_selection" assertions="10" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.33974" >
+      </testcase>
+      <testcase name="test_bind_panel_has_edit_circuit_button" assertions="5" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.271017" >
+      </testcase>
+      <testcase name="test_edit_circuit_prepares_pending_save" assertions="7" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.251485" >
+      </testcase>
+      <testcase name="test_edit_circuit_without_target_does_nothing" assertions="4" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.243977" >
+      </testcase>
+      <testcase name="test_timing_panel_collects_beats" assertions="15" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.297476" >
+      </testcase>
+      <testcase name="test_timing_lists_circuit_inputs_and_outputs" assertions="17" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.277653" >
+      </testcase>
+      <testcase name="test_timing_extra_track_follows_signal" assertions="11" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.225938" >
+      </testcase>
+      <testcase name="test_timing_footer_shows_total_beats" assertions="9" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.238934" >
+      </testcase>
+      <testcase name="test_timing_scope_uses_global_beat_phase" assertions="4" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.253323" >
+      </testcase>
+      <testcase name="test_timing_scope_reads_low_clk_phase" assertions="10" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.230993" >
+      </testcase>
+      <testcase name="test_timing_scope_marks_clk_edges" assertions="11" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.214947" >
+      </testcase>
+      <testcase name="test_timing_scope_marks_edge_at_window_start" assertions="3" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.224142" >
+      </testcase>
+      <testcase name="test_timing_scope_cursor_stays_put_while_wave_flows" assertions="11" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.241209" >
+      </testcase>
+      <testcase name="test_timing_scope_shows_extra_output_tracks" assertions="12" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.236399" >
+      </testcase>
+      <testcase name="test_timing_panel_has_signal_picker" assertions="16" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.224555" >
+      </testcase>
+      <testcase name="test_timing_signal_menu_multi_select" assertions="26" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.262401" >
+      </testcase>
+      <testcase name="test_timing_panel_has_tick_control_buttons" assertions="12" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.231944" >
+      </testcase>
+      <testcase name="test_tick_buttons_control_robot_tick" assertions="13" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.222245" >
+      </testcase>
+      <testcase name="test_move_slides_even_when_not_selected" assertions="24" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.222923" >
+      </testcase>
+      <testcase name="test_rotate_plays_angle_transition" assertions="13" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.240966" >
+      </testcase>
+      <testcase name="test_second_rotate_keeps_new_orientation" assertions="8" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.241793" >
+      </testcase>
+      <testcase name="test_instant_rotate_mid_anim_rebases_buffer" assertions="12" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.232744" >
+      </testcase>
+      <testcase name="test_removing_robot_mid_slide_is_safe" assertions="10" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.228655" >
+      </testcase>
+      <testcase name="test_selection_shows_animated_glow" assertions="14" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.252819" >
+      </testcase>
+      <testcase name="test_current_save_name_persists_in_session" assertions="2" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.247063" >
+      </testcase>
+      <testcase name="test_save_dialog_prefills_current_name" assertions="3" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.285097" >
+      </testcase>
+      <testcase name="test_scene_state_survives_roundtrip" assertions="14" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.254274" >
+      </testcase>
+      <testcase name="test_logic_scene_consumes_pending_save" assertions="3" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.458608" >
+      </testcase>
+      <testcase name="test_logic_scene_hud_has_robot_switch" assertions="10" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.300316" >
+      </testcase>
+      <testcase name="test_return_after_circuit_edit_reloads_latest_circuit" assertions="15" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.248323" >
+      </testcase>
+      <testcase name="test_return_without_edit_keeps_tick_state" assertions="5" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.257953" >
+      </testcase>
+      <testcase name="test_led_tool_places_led_and_tint_bakes" assertions="12" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.256409" >
+      </testcase>
+      <testcase name="test_mcu_tool_places_mcu" assertions="7" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.240022" >
+      </testcase>
+      <testcase name="test_io_timing_panel_collects_beats" assertions="19" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.286356" >
+      </testcase>
+      <testcase name="test_bind_panel_has_new_circuit_button" assertions="8" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.29922" >
+      </testcase>
+      <testcase name="test_new_circuit_prepares_pending_and_targets" assertions="13" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.257443" >
+      </testcase>
+      <testcase name="test_new_circuit_name_skips_taken" assertions="5" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.257208" >
+      </testcase>
+      <testcase name="test_timing_works_for_batched_robots" assertions="39" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.345926" >
+      </testcase>
+      <testcase name="test_mcu_extra_track_follows_clk_real_circuit" assertions="9" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.362418" >
+      </testcase>
+      <testcase name="test_dir_signal_reaches_east_neighbor" assertions="12" status="fail" classname="test/circuit/test_robot_scene.gd" time="0.357837" >
+      <failure message="failed"><![CDATA[[0] expected to equal [1]:  东邻没收到 output_east_0 的信号（电平进没进电路由 test_dir_input_drives_led 保证）
+            at line 1951]]></failure></testcase>
+      <testcase name="test_dir_signal_works_on_negative_coords" assertions="11" status="fail" classname="test/circuit/test_robot_scene.gd" time="0.258254" >
+      <failure message="failed"><![CDATA[[0] expected to equal [1]:  负坐标上的东邻没收到 output_east_0 的信号
+            at line 1985]]></failure></testcase>
+      <testcase name="test_dir_signal_carries_toggling_register" assertions="11" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.273379" >
+      </testcase>
+      <testcase name="test_dir_input_trace_aligns_with_sender" assertions="19" status="pass" classname="test/circuit/test_robot_scene.gd" time="0.247616" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_simplified_eval.gd" tests="3" failures="0" skipped="0" time="1.121198" >
+      <testcase name="test_simplified_eval_matches_raw" assertions="1338" status="pass" classname="test/circuit/test_simplified_eval.gd" time="0.40145" >
+      </testcase>
+      <testcase name="test_toggle_rebuilds_backends" assertions="10" status="pass" classname="test/circuit/test_simplified_eval.gd" time="0.365421" >
+      </testcase>
+      <testcase name="test_simplify_stats_are_sane" assertions="6" status="pass" classname="test/circuit/test_simplified_eval.gd" time="0.354327" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_split_scene.gd" tests="27" failures="27" skipped="0" time="9.228185" >
+      <testcase name="test_shell_hosts_both_scenes" assertions="14" status="pass" classname="test/circuit/test_split_scene.gd" time="0.70144" >
+      </testcase>
+      <testcase name="test_topbar_sits_in_left_pane_top_right" assertions="14" status="pass" classname="test/circuit/test_split_scene.gd" time="0.275546" >
+      </testcase>
+      <testcase name="test_split_keeps_hover_tips_visible" assertions="8" status="pass" classname="test/circuit/test_split_scene.gd" time="0.269678" >
+      </testcase>
+      <testcase name="test_groups_are_collected_per_scene" assertions="39" status="pass" classname="test/circuit/test_split_scene.gd" time="0.277805" >
+      </testcase>
+      <testcase name="test_duplicate_scene_buttons_are_hidden" assertions="4" status="pass" classname="test/circuit/test_split_scene.gd" time="0.27854" >
+      </testcase>
+      <testcase name="test_render_singletons_created_once" assertions="4" status="pass" classname="test/circuit/test_split_scene.gd" time="0.261648" >
+      </testcase>
+      <testcase name="test_clock_phase_lock_follows_robot_tick" assertions="7" status="pass" classname="test/circuit/test_split_scene.gd" time="0.271018" >
+      </testcase>
+      <testcase name="test_step_once_evaluates_right_circuit_per_phase" assertions="7" status="fail" classname="test/circuit/test_split_scene.gd" time="0.300132" >
+      <failure message="failed"><![CDATA[[3] expected to equal [2]:  机器人步进一拍，右侧应当各算高/低两个相位（实际 3 个）
+            at line 444]]></failure></testcase>
+      <testcase name="test_detect_bits_are_mirrored_to_right_circuit" assertions="11" status="pass" classname="test/circuit/test_split_scene.gd" time="0.314547" >
+      </testcase>
+      <testcase name="test_edit_pauses_left_and_apply_rebinds" assertions="17" status="fail" classname="test/circuit/test_split_scene.gd" time="0.481817" >
+      <failure message="failed"><![CDATA[应用到机器人后没按最新电路重绑
+            at line 540]]></failure></testcase>
+      <testcase name="test_toggle_switch_does_not_pause_but_reexports" assertions="16" status="pass" classname="test/circuit/test_split_scene.gd" time="0.303726" >
+      </testcase>
+      <testcase name="test_apply_without_exportable_circuit_keeps_paused" assertions="6" status="pass" classname="test/circuit/test_split_scene.gd" time="0.325476" >
+      </testcase>
+      <testcase name="test_exit_without_apply_exports_latest_structure" assertions="5" status="pass" classname="test/circuit/test_split_scene.gd" time="0.321542" >
+      </testcase>
+      <testcase name="test_edit_circuit_reuses_running_robot_scene" assertions="11" status="pass" classname="test/circuit/test_split_scene.gd" time="0.317006" >
+      </testcase>
+      <testcase name="test_split_intro_geometry" assertions="8" status="pass" classname="test/circuit/test_split_scene.gd" time="0.373594" >
+      </testcase>
+      <testcase name="test_back_returns_same_robot_scene" assertions="15" status="pass" classname="test/circuit/test_split_scene.gd" time="0.309251" >
+      </testcase>
+      <testcase name="test_new_circuit_applies_and_binds_back" assertions="17" status="fail" classname="test/circuit/test_split_scene.gd" time="0.4658" >
+      <failure message="failed"><![CDATA[[""] expected to equal ["新电路4"]:  应用后没绑上新电路
+            at line 832]]></failure></testcase>
+      <testcase name="test_click_robot_switches_right_circuit" assertions="12" status="fail" classname="test/circuit/test_split_scene.gd" time="0.4616" >
+      <failure message="failed"><![CDATA[[""] expected to equal ["_split_scene"]:  点已绑电路的台，右屏没切到那条电路
+            at line 867]]></failure></testcase>
+      <testcase name="test_new_circuit_in_split_swaps_right_to_blank" assertions="11" status="fail" classname="test/circuit/test_split_scene.gd" time="0.37953" >
+      <failure message="failed"><![CDATA[[""] expected to equal ["_split_scene"]:  前置条件：右屏应当是 A
+            at line 903]]></failure></testcase>
+      <testcase name="test_right_lamp_follows_left_signal" assertions="11" status="fail" classname="test/circuit/test_split_scene.gd" time="0.448559" >
+      <failure message="failed"><![CDATA[[""] expected to equal ["_split_scene_led"]:  右屏没切到灯珠那条电路
+            at line 969]]></failure></testcase>
+      <testcase name="test_disabled_subviewport_drops_mouse_and_keys" assertions="2" status="pass" classname="test/circuit/test_split_scene.gd" time="0.221345" >
+      </testcase>
+      <testcase name="test_active_pane_follows_last_click" assertions="2" status="fail" classname="test/circuit/test_split_scene.gd" time="0.26994" >
+      <failure message="failed"><![CDATA[Unexpected Errors:
+      [1] <engine-2>Invalid call. Nonexistent function 'get_active_pane (via call)' in base 'Node (SWSplitScene)'.
+            at line 1040]]></failure></testcase>
+      <testcase name="test_marker_tracks_active_pane" assertions="2" status="fail" classname="test/circuit/test_split_scene.gd" time="0.324624" >
+      <failure message="failed"><![CDATA[Unexpected Errors:
+      [1] <engine-2>Trying to assign value of type 'Nil' to a variable of type 'Array'.
+            at line 1081]]></failure></testcase>
+      <testcase name="test_pane_probe_receives_before_containers" assertions="3" status="fail" classname="test/circuit/test_split_scene.gd" time="0.294337" >
+      <failure message="failed"><![CDATA[Expected [<null>] to be anything but NULL:  没有激活探针
+            at line 1104]]></failure></testcase>
+      <testcase name="test_camera_keyboard_gate_follows_active_pane" assertions="6" status="fail" classname="test/circuit/test_split_scene.gd" time="0.291419" >
+      <failure message="failed"><![CDATA[非激活侧相机不该吃方向键
+            at line 1135]]></failure></testcase>
+      <testcase name="test_right_output_ports_mirror_entity" assertions="6" status="fail" classname="test/circuit/test_split_scene.gd" time="0.376108" >
+      <failure message="failed"><![CDATA[Unexpected Errors:
+      [1] <engine-2>Invalid call. Nonexistent function 'apply_output_levels (via call)' in base 'RefCounted (SWBuildLayerSystem)'.
+            at line 1165]]></failure></testcase>
+      <testcase name="test_collect_entity_outputs" assertions="4" status="fail" classname="test/circuit/test_split_scene.gd" time="0.312157" >
+      <failure message="failed"><![CDATA[Unexpected Errors:
+      [1] <engine-2>Invalid call. Nonexistent function '_collect_entity_outputs (via call)' in base 'Node (SWSplitScene)'.
+            at line 1195]]></failure></testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_style_texture_frames.gd" tests="6" failures="0" skipped="0" time="1.175674" >
+      <testcase name="test_static_reg_after_frame_keeps_on_row" assertions="4" status="pass" classname="test/circuit/test_style_texture_frames.gd" time="0.193526" >
+      </testcase>
+      <testcase name="test_static_reg_before_frame_keeps_on_row" assertions="3" status="pass" classname="test/circuit/test_style_texture_frames.gd" time="0.201272" >
+      </testcase>
+      <testcase name="test_repeated_register_is_idempotent" assertions="301" status="pass" classname="test/circuit/test_style_texture_frames.gd" time="0.202072" >
+      </testcase>
+      <testcase name="test_same_off_different_on_gets_distinct_ids" assertions="3" status="pass" classname="test/circuit/test_style_texture_frames.gd" time="0.194162" >
+      </testcase>
+      <testcase name="test_empty_rect_not_registered" assertions="4" status="pass" classname="test/circuit/test_style_texture_frames.gd" time="0.192993" >
+      </testcase>
+      <testcase name="test_texture_exists_before_any_style_registered" assertions="4" status="pass" classname="test/circuit/test_style_texture_frames.gd" time="0.191649" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_swcir_bundle.gd" tests="11" failures="0" skipped="0" time="2.30526" >
+      <testcase name="test_export_writes_single_circuit_file" assertions="17" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.200628" >
+      </testcase>
+      <testcase name="test_plain_save_creates_no_file" assertions="2" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.21712" >
+      </testcase>
+      <testcase name="test_export_over_old_file_removes_it" assertions="5" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.203578" >
+      </testcase>
+      <testcase name="test_netlist_survives_json_roundtrip" assertions="23" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.203514" >
+      </testcase>
+      <testcase name="test_loaded_bundle_matches_live_circuit" assertions="23" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.209653" >
+      </testcase>
+      <testcase name="test_export_keeps_source_levels" assertions="6" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.213212" >
+      </testcase>
+      <testcase name="test_source_off_exports_zero" assertions="4" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.208588" >
+      </testcase>
+      <testcase name="test_two_circuits_file_is_usable_and_runs_all" assertions="13" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.21064" >
+      </testcase>
+      <testcase name="test_combo_circuit_without_clk_also_runs" assertions="8" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.211516" >
+      </testcase>
+      <testcase name="test_missing_outputs_is_still_usable" assertions="7" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.223743" >
+      </testcase>
+      <testcase name="test_list_files_sees_exported_circuits" assertions="4" status="pass" classname="test/circuit/test_swcir_bundle.gd" time="0.203068" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_t18_backend_diag.gd" tests="1" failures="1" skipped="0" time="10.369513" >
+      <testcase name="test_t18_backend_probe" assertions="1" status="fail" classname="test/circuit/test_t18_backend_diag.gd" time="10.369513" >
+      <failure message="failed"><![CDATA[Unexpected Errors:
+      [1] <engine-2>Trying to assign value of type 'Object' to a variable of type 'Dictionary'.
+            at line 47]]></failure></testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tc_budget.gd" tests="8" failures="0" skipped="0" time="1.64528" >
+      <testcase name="test_budget_does_not_change_result" assertions="6" status="pass" classname="test/circuit/test_tc_budget.gd" time="0.215588" >
+      </testcase>
+      <testcase name="test_speed_granularity_invariant" assertions="4" status="pass" classname="test/circuit/test_tc_budget.gd" time="0.203974" >
+      </testcase>
+      <testcase name="test_single_step_to_edge" assertions="7" status="pass" classname="test/circuit/test_tc_budget.gd" time="0.202224" >
+      </testcase>
+      <testcase name="test_event_budget_caps_prefix" assertions="4" status="pass" classname="test/circuit/test_tc_budget.gd" time="0.218784" >
+      </testcase>
+      <testcase name="test_ms_budget_caps" assertions="2" status="pass" classname="test/circuit/test_tc_budget.gd" time="0.198755" >
+      </testcase>
+      <testcase name="test_idle_time_flows" assertions="3" status="pass" classname="test/circuit/test_tc_budget.gd" time="0.197783" >
+      </testcase>
+      <testcase name="test_step_frame_speed_mapping" assertions="2" status="pass" classname="test/circuit/test_tc_budget.gd" time="0.203453" >
+      </testcase>
+      <testcase name="test_deterministic_across_budgets" assertions="3" status="pass" classname="test/circuit/test_tc_budget.gd" time="0.204719" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tc_bundle_parity.gd" tests="12" failures="0" skipped="0" time="2.451577" >
+      <testcase name="test_bundle_comb_truth_table" assertions="34" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.200298" >
+      </testcase>
+      <testcase name="test_bundle_ripple_waveform" assertions="208" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.209001" >
+      </testcase>
+      <testcase name="test_bundle_toggle_waveform" assertions="112" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.202097" >
+      </testcase>
+      <testcase name="test_bundle_shift2_waveform" assertions="160" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.203074" >
+      </testcase>
+      <testcase name="test_bundle_tick_result_parity" assertions="30" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.212758" >
+      </testcase>
+      <testcase name="test_bundle_reg_state_transfer" assertions="80" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.201409" >
+      </testcase>
+      <testcase name="test_bundle_reset_parity" assertions="35" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.199559" >
+      </testcase>
+      <testcase name="test_bundle_write_input_bits_parity" assertions="32" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.199726" >
+      </testcase>
+      <testcase name="test_flag_setup_routing" assertions="3" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.211084" >
+      </testcase>
+      <testcase name="test_flag_lazy_sync_mid_run" assertions="75" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.201152" >
+      </testcase>
+      <testcase name="test_explicit_override_not_reverted" assertions="3" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.211915" >
+      </testcase>
+      <testcase name="test_beat_fallback_under_tc" assertions="3" status="pass" classname="test/circuit/test_tc_bundle_parity.gd" time="0.199504" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tc_counter.gd" tests="6" failures="0" skipped="0" time="1.288489" >
+      <testcase name="test_counter_0_to_255_takes_255_edges" assertions="262" status="pass" classname="test/circuit/test_tc_counter.gd" time="0.264306" >
+      </testcase>
+      <testcase name="test_counter_period_budget" assertions="3" status="pass" classname="test/circuit/test_tc_counter.gd" time="0.204029" >
+      </testcase>
+      <testcase name="test_step_jump_is_one_cycle" assertions="6" status="pass" classname="test/circuit/test_tc_counter.gd" time="0.214223" >
+      </testcase>
+      <testcase name="test_step_counter_enable_hold" assertions="4" status="pass" classname="test/circuit/test_tc_counter.gd" time="0.210575" >
+      </testcase>
+      <testcase name="test_ripple_up_counter_not_coupled" assertions="21" status="pass" classname="test/circuit/test_tc_counter.gd" time="0.19892" >
+      </testcase>
+      <testcase name="test_ripple_up_delay_chain" assertions="6" status="pass" classname="test/circuit/test_tc_counter.gd" time="0.196436" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tc_hud_report.gd" tests="7" failures="0" skipped="0" time="1.421773" >
+      <testcase name="test_report_shows_critical_path_green" assertions="5" status="pass" classname="test/circuit/test_tc_hud_report.gd" time="0.206428" >
+      </testcase>
+      <testcase name="test_report_hidden_when_tc_off" assertions="2" status="pass" classname="test/circuit/test_tc_hud_report.gd" time="0.215076" >
+      </testcase>
+      <testcase name="test_report_hidden_without_bundle" assertions="1" status="pass" classname="test/circuit/test_tc_hud_report.gd" time="0.199913" >
+      </testcase>
+      <testcase name="test_report_ring_frequency" assertions="4" status="pass" classname="test/circuit/test_tc_hud_report.gd" time="0.198035" >
+      </testcase>
+      <testcase name="test_report_no_register_path" assertions="2" status="pass" classname="test/circuit/test_tc_hud_report.gd" time="0.196421" >
+      </testcase>
+      <testcase name="test_report_cache_key_set" assertions="2" status="pass" classname="test/circuit/test_tc_hud_report.gd" time="0.198958" >
+      </testcase>
+      <testcase name="test_report_red_violation" assertions="4" status="pass" classname="test/circuit/test_tc_hud_report.gd" time="0.206942" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tc_kernel.gd" tests="22" failures="0" skipped="0" time="4.436081" >
+      <testcase name="test_heap_orders_by_time_then_seq" assertions="9" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.208005" >
+      </testcase>
+      <testcase name="test_heap_peek_does_not_remove" assertions="3" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.208448" >
+      </testcase>
+      <testcase name="test_power_on_seed_settles_combinational" assertions="5" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.198176" >
+      </testcase>
+      <testcase name="test_gate_output_has_unit_delay" assertions="2" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.208247" >
+      </testcase>
+      <testcase name="test_floating_net_is_low" assertions="1" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.19962" >
+      </testcase>
+      <testcase name="test_wired_and_resolution" assertions="4" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.199351" >
+      </testcase>
+      <testcase name="test_not_ring_oscillates_period_2" assertions="4" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.217072" >
+      </testcase>
+      <testcase name="test_ring3_period_6" assertions="4" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.19682" >
+      </testcase>
+      <testcase name="test_register_keeps_old_value_before_edge" assertions="2" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.200667" >
+      </testcase>
+      <testcase name="test_register_samples_on_edge" assertions="2" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.197667" >
+      </testcase>
+      <testcase name="test_register_ignores_falling_edge" assertions="2" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.19786" >
+      </testcase>
+      <testcase name="test_same_edge_no_through" assertions="3" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.198367" >
+      </testcase>
+      <testcase name="test_toggle_flips_each_edge" assertions="6" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.20073" >
+      </testcase>
+      <testcase name="test_ripple_4bit_one_edge" assertions="4" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.201019" >
+      </testcase>
+      <testcase name="test_glitch_suppressed_same_time" assertions="2" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.217167" >
+      </testcase>
+      <testcase name="test_glitch_suppressed_short_pulse" assertions="2" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.196869" >
+      </testcase>
+      <testcase name="test_deterministic_across_runs" assertions="1" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.197791" >
+      </testcase>
+      <testcase name="test_deterministic_across_step_granularity" assertions="1" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.199738" >
+      </testcase>
+      <testcase name="test_snapshot_restore_replays" assertions="3" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.196996" >
+      </testcase>
+      <testcase name="test_led_or_inputs" assertions="4" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.19547" >
+      </testcase>
+      <testcase name="test_clock_pre_scheduled_edges" assertions="5" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.200355" >
+      </testcase>
+      <testcase name="test_settle_stops_at_next_clock_edge" assertions="7" status="pass" classname="test/circuit/test_tc_kernel.gd" time="0.199646" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tc_parity.gd" tests="7" failures="0" skipped="0" time="1.474045" >
+      <testcase name="test_parity_comb_truth_table" assertions="45" status="pass" classname="test/circuit/test_tc_parity.gd" time="0.199958" >
+      </testcase>
+      <testcase name="test_parity_wired_and" assertions="4" status="pass" classname="test/circuit/test_tc_parity.gd" time="0.196904" >
+      </testcase>
+      <testcase name="test_parity_ripple4_waveform" assertions="130" status="pass" classname="test/circuit/test_tc_parity.gd" time="0.207929" >
+      </testcase>
+      <testcase name="test_parity_toggle_waveform" assertions="68" status="pass" classname="test/circuit/test_tc_parity.gd" time="0.198821" >
+      </testcase>
+      <testcase name="test_parity_shift2_waveform" assertions="102" status="pass" classname="test/circuit/test_tc_parity.gd" time="0.200694" >
+      </testcase>
+      <testcase name="test_parity_led_or" assertions="12" status="pass" classname="test/circuit/test_tc_parity.gd" time="0.195547" >
+      </testcase>
+      <testcase name="test_parity_random_dag_batch" assertions="1134" status="pass" classname="test/circuit/test_tc_parity.gd" time="0.274192" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tc_perf.gd" tests="4" failures="0" skipped="0" time="1.837549" >
+      <testcase name="test_pruning_and_merge_effective" assertions="6" status="pass" classname="test/circuit/test_tc_perf.gd" time="0.231234" >
+      </testcase>
+      <testcase name="test_benchmark_tc_vs_old_ripple" assertions="3" status="pass" classname="test/circuit/test_tc_perf.gd" time="0.255367" >
+      </testcase>
+      <testcase name="test_benchmark_sparse_scaling" assertions="3" status="pass" classname="test/circuit/test_tc_perf.gd" time="0.261422" >
+      </testcase>
+      <testcase name="test_benchmark_ring_oscillator" assertions="3" status="pass" classname="test/circuit/test_tc_perf.gd" time="1.089526" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tc_timing.gd" tests="12" failures="0" skipped="0" time="2.471898" >
+      <testcase name="test_known_not_chain_delay" assertions="6" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.209415" >
+      </testcase>
+      <testcase name="test_shift_direct_zero_delay" assertions="3" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.198293" >
+      </testcase>
+      <testcase name="test_branch_takes_longest" assertions="3" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.201486" >
+      </testcase>
+      <testcase name="test_d_net_fanout_continues" assertions="3" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.203914" >
+      </testcase>
+      <testcase name="test_setup_green_yellow_red" assertions="27" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.202269" >
+      </testcase>
+      <testcase name="test_setup_explicit_period_override" assertions="2" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.258201" >
+      </testcase>
+      <testcase name="test_external_clock_status" assertions="2" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.197769" >
+      </testcase>
+      <testcase name="test_ring3_cycle_and_frequency" assertions="6" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.204917" >
+      </testcase>
+      <testcase name="test_ring1_frequency_100mhz" assertions="5" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.195576" >
+      </testcase>
+      <testcase name="test_bare_input_path" assertions="8" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.197246" >
+      </testcase>
+      <testcase name="test_sync_counter8_critical_path" assertions="8" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.199942" >
+      </testcase>
+      <testcase name="test_deterministic_across_runs" assertions="2" status="pass" classname="test/circuit/test_tc_timing.gd" time="0.20287" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_tunnel_net_pins.gd" tests="3" failures="0" skipped="0" time="0.596126" >
+      <testcase name="test_set_net_fills_both_physical_pins" assertions="12" status="pass" classname="test/circuit/test_tunnel_net_pins.gd" time="0.201749" >
+      </testcase>
+      <testcase name="test_set_net_replaces_both_pins" assertions="2" status="pass" classname="test/circuit/test_tunnel_net_pins.gd" time="0.195768" >
+      </testcase>
+      <testcase name="test_reset_port_state_clears_both_pins" assertions="3" status="pass" classname="test/circuit/test_tunnel_net_pins.gd" time="0.198609" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_view_cull.gd" tests="4" failures="0" skipped="0" time="2.634545" >
+      <testcase name="test_offview_registers_still_compute_while_wires_stay_still" assertions="13" status="pass" classname="test/circuit/test_view_cull.gd" time="0.815681" >
+      </testcase>
+      <testcase name="test_partial_view_only_refreshes_visible_elements" assertions="158" status="pass" classname="test/circuit/test_view_cull.gd" time="0.767852" >
+      </testcase>
+      <testcase name="test_wired_view_rect_and_full_view_keeps_full_refresh" assertions="6" status="pass" classname="test/circuit/test_view_cull.gd" time="0.772631" >
+      </testcase>
+      <testcase name="test_offview_stateless_circuit_is_skipped" assertions="9" status="pass" classname="test/circuit/test_view_cull.gd" time="0.278381" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_virtual_real_hz.gd" tests="5" failures="0" skipped="0" time="1.831492" >
+      <testcase name="test_no_ff_real_equals_virtual" assertions="3" status="pass" classname="test/circuit/test_virtual_real_hz.gd" time="0.477809" >
+      </testcase>
+      <testcase name="test_ff_virtual_exceeds_real" assertions="4" status="pass" classname="test/circuit/test_virtual_real_hz.gd" time="0.210919" >
+      </testcase>
+      <testcase name="test_real_never_exceeds_virtual" assertions="2" status="pass" classname="test/circuit/test_virtual_real_hz.gd" time="0.478429" >
+      </testcase>
+      <testcase name="test_pause_clears_both" assertions="3" status="pass" classname="test/circuit/test_virtual_real_hz.gd" time="0.204142" >
+      </testcase>
+      <testcase name="test_virtual_alias_matches_actual" assertions="1" status="pass" classname="test/circuit/test_virtual_real_hz.gd" time="0.460193" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_wire_drag_place.gd" tests="10" failures="0" skipped="0" time="2.694274" >
+      <testcase name="test_release_places_the_whole_previewed_line" assertions="12" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.291411" >
+      </testcase>
+      <testcase name="test_drag_jumps_blocking_build_with_paired_tunnel" assertions="16" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.284385" >
+      </testcase>
+      <testcase name="test_long_blocked_turns_preview_red_and_places_nothing" assertions="14" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.251578" >
+      </testcase>
+      <testcase name="test_passing_through_corner_locks_it_for_the_whole_drag" assertions="12" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.258389" >
+      </testcase>
+      <testcase name="test_later_visited_corner_overrides_the_earlier_one" assertions="7" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.274592" >
+      </testcase>
+      <testcase name="test_replace_builds_over_an_existing_one" assertions="11" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.262767" >
+      </testcase>
+      <testcase name="test_ctrl_drag_replaces_blocking_build" assertions="13" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.263537" >
+      </testcase>
+      <testcase name="test_drag_across_existing_wire_makes_a_bridge" assertions="17" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.27426" >
+      </testcase>
+      <testcase name="test_corner_on_existing_wire_turns_preview_red" assertions="10" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.260292" >
+      </testcase>
+      <testcase name="test_escape_cancels_the_preview" assertions="14" status="pass" classname="test/circuit/test_wire_drag_place.gd" time="0.273063" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_wire_drag_plan.gd" tests="27" failures="0" skipped="0" time="5.562957" >
+      <testcase name="test_straight_drag_places_wire_on_every_cell" assertions="10" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204725" >
+      </testcase>
+      <testcase name="test_l_path_turns_exactly_once" assertions="7" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.210865" >
+      </testcase>
+      <testcase name="test_single_blocked_cell_jumps_with_tunnel_pair" assertions="10" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.220931" >
+      </testcase>
+      <testcase name="test_blocked_span_at_max_is_valid" assertions="4" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.20607" >
+      </testcase>
+      <testcase name="test_blocked_span_over_max_is_invalid" assertions="3" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.203119" >
+      </testcase>
+      <testcase name="test_occupied_endpoint_is_invalid" assertions="4" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.20474" >
+      </testcase>
+      <testcase name="test_same_wire_cells_are_kept" assertions="3" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204" >
+      </testcase>
+      <testcase name="test_same_wire_before_blocked_run_has_no_room" assertions="2" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204033" >
+      </testcase>
+      <testcase name="test_two_jumps_sharing_one_cell_is_invalid" assertions="2" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204408" >
+      </testcase>
+      <testcase name="test_blocked_run_across_corner_is_invalid" assertions="2" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.201788" >
+      </testcase>
+      <testcase name="test_cell_world_roundtrip" assertions="5" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.214113" >
+      </testcase>
+      <testcase name="test_without_probe_everything_is_free" assertions="2" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.202815" >
+      </testcase>
+      <testcase name="test_locked_corner_mode_overrides_auto" assertions="4" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.203355" >
+      </testcase>
+      <testcase name="test_corner_lock_gesture" assertions="5" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.206753" >
+      </testcase>
+      <testcase name="test_later_visited_corner_wins" assertions="3" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.209511" >
+      </testcase>
+      <testcase name="test_line_cells_fills_gaps" assertions="3" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204521" >
+      </testcase>
+      <testcase name="test_perpendicular_wire_becomes_bridge" assertions="6" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204571" >
+      </testcase>
+      <testcase name="test_other_wire_type_crossing_also_bridges" assertions="2" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204515" >
+      </testcase>
+      <testcase name="test_straight_drag_endpoint_on_perpendicular_wire_bridges" assertions="2" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.201395" >
+      </testcase>
+      <testcase name="test_same_axis_and_double_axis_are_not_bridged" assertions="2" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.205649" >
+      </testcase>
+      <testcase name="test_corner_cell_must_be_empty" assertions="7" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.206503" >
+      </testcase>
+      <testcase name="test_corner_cell_is_never_bridged" assertions="9" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.207363" >
+      </testcase>
+      <testcase name="test_is_crossing_rules" assertions="8" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.206443" >
+      </testcase>
+      <testcase name="test_replace_mode_overrides_blocked_buildings" assertions="12" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204147" >
+      </testcase>
+      <testcase name="test_replace_mode_still_prefers_bridge" assertions="2" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.207031" >
+      </testcase>
+      <testcase name="test_blocked_run_up_to_crossing_end_is_invalid" assertions="3" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.20552" >
+      </testcase>
+      <testcase name="test_crossing_wire_stops_the_tunnel_span" assertions="3" status="pass" classname="test/circuit/test_wire_drag_plan.gd" time="0.204073" >
+      </testcase>
+  </testsuite>
+  <testsuite name="test/circuit/test_wire_tooltip_signal.gd" tests="3" failures="0" skipped="0" time="2.576759" >
+      <testcase name="test_wire_tooltip_follows_net_level" assertions="4402" status="pass" classname="test/circuit/test_wire_tooltip_signal.gd" time="0.888877" >
+      </testcase>
+      <testcase name="test_unconnected_wire_text" assertions="3" status="pass" classname="test/circuit/test_wire_tooltip_signal.gd" time="0.85442" >
+      </testcase>
+      <testcase name="test_non_wire_keeps_signal_state_text" assertions="2" status="pass" classname="test/circuit/test_wire_tooltip_signal.gd" time="0.833462" >
+      </testcase>
+  </testsuite>
+</testsuites>

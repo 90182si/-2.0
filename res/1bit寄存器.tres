@@ -36,6 +36,12 @@ pin_dir = 3
 pin_define = 1
 metadata/_custom_type_script = "uid://bxtyohrrnlxyw"
 
+[sub_resource type="Resource" id="Resource_reset"]
+script = ExtResource("1_5o3bi")
+pin_dir = 2
+pin_define = 1
+metadata/_custom_type_script = "uid://bxtyohrrnlxyw"
+
 [resource]
 script = ExtResource("2_d076v")
 atlasIcon = SubResource("AtlasTexture_antmo")
@@ -43,5 +49,5 @@ atlasTextureOn = SubResource("AtlasTexture_65sou")
 atlasTextureOff = SubResource("AtlasTexture_gahbv")
 buildName = "1bit寄存器"
 circuit_component_type = 12
-build_pin = Array[ExtResource("1_5o3bi")]([SubResource("Resource_antmo"), SubResource("Resource_65sou"), SubResource("Resource_gahbv")])
+build_pin = Array[ExtResource("1_5o3bi")]([SubResource("Resource_antmo"), SubResource("Resource_65sou"), SubResource("Resource_gahbv"), SubResource("Resource_reset")])
 metadata/_custom_type_script = "uid://c2bw70ox58gp4"

@@ -71,6 +71,10 @@ func _is_frame_build() -> bool:
 # 由建筑在 _sub_init 里置 self_tint = true（默认 false，其余元件行为完全不变）。
 var self_tint: bool = false
 var _self_tint_net: SWNet = null
+# 最近一次收到的电平。槽位是**懒分配**的（要等这个元件第一次烘实例块才拿得到 netId），
+# 所以电平必须自己记住：分配槽位时立刻按它补写一次，否则首烘之前写的那次会静默丢掉，
+# 之后同值刷新又被「变了才写」挡住 —— 表现就是接口主体颜色一直停在旧电平/上一个元件的残值
+var _self_tint_high: bool = false
 
 # 帧状态写入信号纹理帧槽（shader 据此选图集帧 on/off）。烘焙前调用只记录状态，
 # 首次烘焙分配帧槽后立即补写，防首帧显示旧电平。
@@ -206,12 +210,17 @@ func _bakeSimplified(_lod: int) -> void:
 func _applyColors(maskColor: Color) -> void:
 	var inLoop: bool = buildRef.in_loop
 	var loopColor: Color = SwCommon.GetLoopColor() if inLoop else Color()
+	# 元件自带的颜色（LED 的 8 色就走这里）。默认白 = 不影响任何现有元件
+	var own: Color = buildRef.tint_color
+	var hasOwn: bool = own != Color(1.0, 1.0, 1.0, 1.0)
 	var i: int = 8
 	var n: int = _partCount()
 	for j in n:
 		var c: Color = maskColor
 		if inLoop and _partLoopTint[j] != 0:
 			c = maskColor * loopColor
+		if hasOwn:
+			c = Color(c.r * own.r, c.g * own.g, c.b * own.b, c.a * own.a)
 		_instanceBlock[i + 0] = c.r
 		_instanceBlock[i + 1] = c.g
 		_instanceBlock[i + 2] = c.b
@@ -382,11 +391,17 @@ func _atlas_sample_net() -> SWNet:
 	_self_tint_net.netId = tex.alloc_frame_slot()
 	# 颜色口径与默认线别一致：低=暗绿、高=亮绿（SwCommon.GetWireColor）
 	_self_tint_net.paletteId = SWSignalTexture.palette_id_for("")
+	# 槽位是刚分配的：槽里现在还是 0（或回收前的残值），把已知电平立刻补写进去，
+	# 别等下一次「电平变了」—— 静态为 1 的口永远不会再有下一次（见 _self_tint_high 注释）
+	if _self_tint_net.netId >= 0:
+		tex.set_level(_self_tint_net.netId, _self_tint_high)
 	return _self_tint_net
 
 # 把当前电平写进自采样槽。调用方（build 层每拍）已经做过「变了才写」的比对：
-# set_level 会整张信号纹理标脏，没必要重复写同一个值
+# set_level 会整张信号纹理标脏，没必要重复写同一个值。
+# 槽位还没分配（元件还没烘过实例块）时先记在 _self_tint_high，等 _atlas_sample_net 分配时补写
 func setSelfTintLevel(high: bool) -> void:
+	_self_tint_high = high
 	if _self_tint_net == null or _self_tint_net.netId < 0:
 		return
 	var tex: SWSignalTexture = SWSignalTexture.instance

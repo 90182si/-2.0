@@ -55,6 +55,37 @@ const SIG_DIR_COUNT: int = 3
 const ITEM_NONE: int = 0
 const ITEM_ROBOT: int = 0b00001
 const ITEM_BOX: int = 0b00010
+# 数据链物品（不跟机器人动作表、也不推进位置，只跑自己的电路）
+const ITEM_LED: int = 0b00011
+const ITEM_MCU: int = 0b00100
+
+# ===== 数据链物品：LED 的 8 色 =====
+# led_out_0..2 拼成 3 位下标，编号小的在左（与 detect_sig 同一套口径）：
+#   led_out_0 = 权重 4、led_out_1 = 2、led_out_2 = 1
+# 下标 -> 颜色，直接查下表。0 是「灭」，不是黑色：灯泡不亮时留一点暗色底
+const LED_OUT_NAMES: Array[String] = ["led_out_0", "led_out_1", "led_out_2"]
+const LED_COLORS: Array[Color] = [
+	Color(0.18, 0.20, 0.25), # 0 灭
+	Color(0.92, 0.16, 0.16), # 1 红
+	Color(0.20, 0.85, 0.28), # 2 绿
+	Color(0.22, 0.38, 0.95), # 3 蓝
+	Color(0.95, 0.85, 0.20), # 4 黄
+	Color(0.18, 0.85, 0.86), # 5 青
+	Color(0.90, 0.26, 0.85), # 6 品红
+	Color(0.96, 0.96, 0.96), # 7 白
+]
+# 数据线接口名：LED 的输入在左，LED/MCU 的输出在右
+const LED_IN_NAME: String = "led_in"
+const DATA_OUT_NAME: String = "data_out"
+# 3 位电平位图 -> 颜色下标（bit0 = led_out_0 = 权重 4）
+static func led_color_index(bits: int) -> int:
+	return ((bits & 1) << 2) | (bits & 2) | ((bits & 4) >> 2)
+
+# 颜色下标 -> 显示色；越界退回 0（灭）
+static func led_color(index: int) -> Color:
+	if index < 0 or index >= LED_COLORS.size():
+		return LED_COLORS[0]
+	return LED_COLORS[index]
 
 const SIG_PREFIX: String = "detect_sig_"
 const RES_PREFIX: String = "detect_res_"
@@ -219,6 +250,10 @@ static func code_text(code: int, robot_dir: int = -1) -> String:
 		item_name = "机器人"
 	elif item == ITEM_BOX:
 		item_name = "箱子"
+	elif item == ITEM_LED:
+		item_name = "LED"
+	elif item == ITEM_MCU:
+		item_name = "主控"
 	elif item != ITEM_NONE:
 		item_name = "物品%d" % item
 	return "%s/%s(0b%s)" % [dir_name, item_name, _bin8(code)]

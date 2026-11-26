@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" uid="uid://b3texpl6mxocj" path="res://atlas/atlasTexture/SWtexture2D.tres" id="2_ampn7"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ampn7"]
+resource_local_to_scene = true
 shader = ExtResource("1_ki1jd")
 shader_parameter/srcImg = ExtResource("2_ampn7")
 

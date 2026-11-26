@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://djiicae11bx17"
+
+[deps]
+
+files=["res://test/data/perf_out/mcu8led_perf.周期数.translation", "res://test/data/perf_out/mcu8led_perf.阶段.translation", "res://test/data/perf_out/mcu8led_perf.微秒.translation", "res://test/data/perf_out/mcu8led_perf.每周期微秒.translation"]
+
+source_file="res://test/data/perf_out/mcu8led_perf.csv"
+dest_files=["res://test/data/perf_out/mcu8led_perf.周期数.translation", "res://test/data/perf_out/mcu8led_perf.阶段.translation", "res://test/data/perf_out/mcu8led_perf.微秒.translation", "res://test/data/perf_out/mcu8led_perf.每周期微秒.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

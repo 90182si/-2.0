@@ -2,7 +2,7 @@ extends GutTest
 # T1.10 方案 A 验证：CPU 数据驱动求值（SWSignalEvalCPU）语义与 GPU 路径一致。
 # 输入/期望与 test_circuit_led（GPU 路径 12/12 全过）完全相同，这里强制 gpu_backend_enabled=false
 # 走 CPU 数据驱动一轮，断言灯泡状态符合同一期望（4 LOW + 1 HIGH）。
-# 输出 _cpu_probe.txt
+# 输出 _cpu_probe.txt（user://，不写死盘符：项目位置一变就写不进去，断言会跟着跑不到）
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const SAVE_NAME := "加法器3"
@@ -33,7 +33,7 @@ func test_cpu_fastpath_matches_gpu() -> void:
 	var states: Array = []
 	for pos in LEDS:
 		states.append(harness.get_signal_state(pos))
-	var f := FileAccess.open("j:/godot/无限地图/_cpu_probe.txt", FileAccess.WRITE)
+	var f := FileAccess.open("user://_cpu_probe.txt", FileAccess.WRITE)
 	for i in LEDS.size():
 		var match_exp: bool = states[i] == LED_EXPECT[i]
 		f.store_line("led[%s] cpu=%d expect=%d match=%s" % [

@@ -2,9 +2,6 @@ extends Node
 
 ## 可切换的图集列表：要加皮肤时，把图片路径追加进来即可
 const ATLAS_PATHS: Array[String] = [
-	"res://atlas/图集.png",
-	"res://atlas/图集2.png",
-	"res://atlas/图集3.png",
 	"res://atlas/图集4.png"
 ]
 
@@ -12,9 +9,12 @@ const ATLAS_PATHS: Array[String] = [
 ## 布局必须与全分辨率图集完全一致（整图等比缩小，不能重新排版），
 ## 这样实例里的 rect 只需按尺寸比例缩放，不用重建任何区块。
 const ATLAS_LOD_PATHS: Dictionary = {
-	3: [
+	# 键必须等于 reload()  clamp 之后的 atlas_index：ATLAS_PATHS 只剩一张图时
+	# 有效下标是 0，键还写 3 会查空表 ⇒ lod_textures 为空 ⇒ set_lod 永远 clamp 回 0，
+	# 任何缩放档都不换 LOD（2026-11-24 修复）
+	0: [
 		"res://atlas/图集4LOD1.png",
-		"res://atlas/图集8LOD2.png",
+		"res://atlas/图集5LOD2.png",
 	],
 }
 
@@ -24,18 +24,53 @@ const MESH_GROUP := "SWAtlasMesh"
 ## 从该档位起连图集帧（灯泡/开关/寄存器）也不再更新：降到最远档位时整屏完全静止
 const LOD_FREEZE_FRAMES_LEVEL := 2
 
+## LOD1↔LOD2 交叉淡化时长（秒）：过渡期间 shader 按 fade_mix 混合旧/新两档图集，
+## 实例缓冲零改动；0↔1 仍瞬切（只有两个降级档之间做淡入淡出）
+const LOD_FADE_DURATION := 0.25
+
 ## 【运行前改这里】选择用第几张图：0=图集.png，1=图集2.png，2=图集3.png
-var atlas_index: int = 3
+var atlas_index: int = 0
 
 ## 启动时按 atlas_index 载入好的纹理，全项目统一从这里取
 var current: Texture2D = null
 
-## 0 = 全分辨率，1..N = 第 N 级 LOD（数值越大越模糊）
-var lod_level: int = 0
 ## 各级低分辨率图集，按档位顺序排列（[0] 即 LOD1）
 var lod_textures: Array[Texture2D] = []
-## 实例 rect 是全分辨率像素，换 LOD 后要除以该缩放
-var lod_scale: float = 1.0
+
+## 每视口一份 LOD 状态（分屏左右互不影响）：键 = viewport instance_id。
+## 全局只保留皮肤/纹理资源；档位与淡化状态都在 SwAtlasLod 里
+const LOD_CTX := preload("res://atlas/sw_atlas_lod.gd")
+var _lods: Dictionary = {}
+
+## 取（必要时创建）某视口的 LOD 上下文；null 视口退到根视口（全屏/测试口径）
+func lod_for(vp: Viewport):
+	if vp == null:
+		vp = get_tree().root if is_inside_tree() else null
+	if vp == null:
+		return null
+	var id: int = vp.get_instance_id()
+	if not _lods.has(id):
+		var ctx = LOD_CTX.new()
+		ctx.viewport = vp
+		_lods[id] = ctx
+	return _lods[id]
+
+func _root_lod():
+	return lod_for(get_tree().root if is_inside_tree() else null)
+
+## 兼容旧全局口径（全屏场景/测试/监视器默认根视口）：委托根视口上下文
+var lod_level: int:
+	get:
+		var c = _root_lod()
+		return c.level if c != null else 0
+var lod_scale: float:
+	get:
+		var c = _root_lod()
+		return c.scale if c != null else 1.0
+var _fade_active: bool:
+	get:
+		var c = _root_lod()
+		return c._fade_active if c != null else false
 
 func _ready() -> void:
 	# 也支持在「项目设置」里加 atlas/index 覆盖，不改代码就能切换
@@ -57,78 +92,62 @@ func reload() -> void:
 		if lod_tex == null:
 			push_error("[SwAtlas] LOD 图集加载失败: " + lod_path)
 		lod_textures.append(lod_tex)
-	lod_level = 0
-	lod_scale = 1.0
-	_apply_to_meshes()
-	# 换图集时若之前在 LOD 档位，颜色是冻结的：回全分辨率后要补齐
-	if is_inside_tree():
-		get_tree().call_group("DrawManager", "on_atlas_lod_changed", 0)
+	# 换图集时若之前在 LOD 档位，颜色是冻结的：各视口回全分辨率后补齐
+	for ctx in _lods.values():
+		ctx.reset()
+		ctx.apply()
+		ctx._notify_draw_managers()
 
 ## 已加载的 LOD 档数（LOD1 到 LOD N）
 func get_lod_count() -> int:
 	return lod_textures.size()
 
-func _lod_texture_at(level: int) -> Texture2D:
-	if level <= 0 or level > lod_textures.size():
-		return null
-	return lod_textures[level - 1]
-
+## 以下全局口径均委托根视口上下文（全屏场景/测试）；分屏各侧请走 lod_for(视口)
 func get_texture() -> Texture2D:
-	var lod_tex: Texture2D = _lod_texture_at(lod_level)
-	return lod_tex if lod_tex != null else current
+	var c = _root_lod()
+	return c.get_texture() if c != null else current
 
 func get_rect_scale() -> float:
-	return lod_scale if is_lod_active() else 1.0
+	var c = _root_lod()
+	return c.get_rect_scale() if c != null else 1.0
+
+func get_visual_texture() -> Texture2D:
+	var c = _root_lod()
+	return c.get_visual_texture() if c != null else current
+
+func get_visual_scale() -> float:
+	var c = _root_lod()
+	return c.get_visual_scale() if c != null else 1.0
+
+func get_fade_texture() -> Texture2D:
+	var c = _root_lod()
+	return c.get_fade_texture() if c != null else null
+
+func get_fade_scale() -> float:
+	var c = _root_lod()
+	return c.get_fade_scale() if c != null else 1.0
+
+func get_fade_mix() -> float:
+	var c = _root_lod()
+	return c.get_fade_mix() if c != null else 0.0
 
 ## 是否处于低分辨率档：此时内容层只更新图集帧（灯泡/开关/寄存器），
 ## 不跟随电路电平换色，省掉高频电路在缩小视角下的颜色回写与上传
 func is_lod_active() -> bool:
-	return _lod_texture_at(lod_level) != null
+	var c = _root_lod()
+	return c.is_lod_active() if c != null else false
 
 ## 冻结整屏：从 LOD_FREEZE_FRAMES_LEVEL 起，连图集帧（灯泡/开关/寄存器）
 ## 也不再随电路更新，新区块/结构性变更仍按当前状态整块构建
 func is_frame_updates_frozen() -> bool:
-	return is_lod_active() and lod_level >= LOD_FREEZE_FRAMES_LEVEL
+	var c = _root_lod()
+	return c.is_frame_updates_frozen() if c != null else false
 
-## 切换 LOD：只改材质参数，不动实例缓冲，所以建筑不会重绘。
-## 档位上限为已加载的 LOD 图集数量，缺图时退到能用的最高一级。
 func set_lod(level: int) -> void:
-	var want: int = clampi(level, 0, lod_textures.size())
-	while want > 0 and _lod_texture_at(want) == null:
-		want -= 1
-	if want == lod_level:
-		return
-	lod_level = want
-	lod_scale = 1.0
-	var lod_tex: Texture2D = _lod_texture_at(lod_level)
-	if lod_tex != null and current != null:
-		var w0: int = current.get_width()
-		var w1: int = lod_tex.get_width()
-		if w0 > 0 and w1 > 0:
-			lod_scale = float(w0) / float(w1)
-	_apply_to_meshes()
-	# 通知各绘制层：降级期间冻结颜色补丁，回到全分辨率时把冻结期间的颜色一次性补齐
-	if is_inside_tree():
-		get_tree().call_group("DrawManager", "on_atlas_lod_changed", lod_level)
+	var c = _root_lod()
+	if c != null:
+		c.set_lod(level)
 
-func _apply_to_meshes() -> void:
-	if not is_inside_tree():
-		return
-	var tex: Texture2D = get_texture()
-	var sc: float = get_rect_scale()
-	# LOD 冻结：降级档位下连线统一 HIGH 色（等价旧「连线不随电路换色」语义），
-	# 由 shader 采样侧按 signalFrozen 强制 level=1，实例缓冲零改动
-	var frozen: float = 1.0 if is_lod_active() else 0.0
-	for node in get_tree().get_nodes_in_group(MESH_GROUP):
-		var ci := node as CanvasItem
-		if ci == null:
-			continue
-		var mat := ci.material as ShaderMaterial
-		if mat == null:
-			continue
-		if tex != null and mat.get_shader_parameter("srcImg") != tex:
-			mat.set_shader_parameter("srcImg", tex)
-		if mat.get_shader_parameter("atlas_scale") != sc:
-			mat.set_shader_parameter("atlas_scale", sc)
-		if mat.get_shader_parameter("signalFrozen") != frozen:
-			mat.set_shader_parameter("signalFrozen", frozen)
+func _process(delta: float) -> void:
+	for ctx in _lods.values():
+		ctx.tick(delta)

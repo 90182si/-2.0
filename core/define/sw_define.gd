@@ -4,9 +4,9 @@ const CHUNK_SIZE = 16
 const VIEW_MAX_LEVEL = 4
 const VIEW_MIN_LEVEL = -30-15
 # 视口缩放级别 <= 该值时改用低分辨率 LOD 图集（级别越小越远）
-const VIEW_LOD_LEVEL = -32
+const VIEW_LOD_LEVEL = -21
 # 再远一级：LOD 图集尺寸每级减半，阈值按「缩放再减半」递进（1.1^-32 ≈ 0.0475，减半 ≈ -39）
-const VIEW_LOD2_LEVEL = -39
+const VIEW_LOD2_LEVEL = -30
 const VIEW_NEXT_LEVEL = -14
 const GRID_SIZE = Vector2i(128,128)
 const MAX_RENDER_PARTS:int = 6
@@ -75,6 +75,12 @@ enum CircuitSignal{
 	LOW,
 	HIGH
 }
+
+# TC 风格门级事件驱动内核（circuit/sim/tc/）灰度开关：
+# true 时新建的 SWCircuitBundle 走 SWTCSim（整数时间 / 门延迟 / 两相 DFF / 单 pending 惯性延迟），
+# false（默认）走旧 SWLogicRuntime 逐拍内核。已建好的 bundle 不受影响（开关在 setup 时读取），
+# 也可对单个 bundle 调 enable_tc(true/false) 即时切换。对拍基准见 test/circuit/test_tc_parity.gd。
+var tc_sim_enabled: bool = false
 
 #电路元件类型枚举
 #注意：枚举值以整数形式序列化到 res/*.tres 中，新增类型只能追加到末尾，

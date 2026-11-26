@@ -43,8 +43,13 @@ func _on_zoomCom_zoom(vec:Vector2, instant:bool = false) -> void:
 	var lv: float = pow(1.1,view_scale_level)
 	var new_zoom := Vector2(lv,lv)
 	# 支点：滚轮那一刻鼠标在屏幕上的位置（相对视口中心）。
-	# 过渡期间每帧都要用它补位移，才能保证鼠标下的世界坐标点一直不动
-	_zoom_pivot = get_viewport().get_mouse_position() - get_viewport_rect().position
+	# 过渡期间每帧都要用它补位移，才能保证鼠标下的世界坐标点一直不动。
+	# 分屏壳里右屏刚 instantiate、还没挂进树时 get_viewport() 是 null（电路场景
+	# _init_camera_view 是 call_deferred 调的，可能早于壳把它 add_child），
+	# 那样这里会抛 "Cannot call method 'get_mouse_position' on a null value"；
+	# 拿不到鼠标就退回视口中心（支点 0 = 以中心缩放），比报错中断强
+	var vp: Viewport = get_viewport()
+	_zoom_pivot = (vp.get_mouse_position() - get_viewport_rect().position) if vp != null else Vector2.ZERO
 	# 挂起的位移作废：下面的补位是按当前 zoom 现算的
 	_view_pending = false
 	_pending_view_speed = Vector2.ZERO
@@ -230,14 +235,18 @@ func set_view(pos:Vector2, zoom_vec:Vector2, level:int) -> void:
 	_update_atlas_lod()
 	view_rect_changed()
 
-# 缩到阈值以外换低分辨率图集：只换纹理，不触发区块重绘
+# 缩到阈值以外换低分辨率图集：只换纹理，不触发区块重绘。
+# 按本相机所在视口切档：分屏左右各持一份 LOD 状态，互不影响
 func _update_atlas_lod() -> void:
+	var lod = SwAtlas.lod_for(get_viewport())
+	if lod == null:
+		return
 	if view_scale_level <= SwDefine.VIEW_LOD2_LEVEL:
-		SwAtlas.set_lod(2)
+		lod.set_lod(2)
 	elif view_scale_level <= SwDefine.VIEW_LOD_LEVEL:
-		SwAtlas.set_lod(1)
+		lod.set_lod(1)
 	else:
-		SwAtlas.set_lod(0)
+		lod.set_lod(0)
 
 # ===== 画面移动状态（供电路 tick 等系统做「移动中暂停」）=====
 # 只有真实玩家输入（中键拖动 / 方向键 / 滚轮缩放）才会打这个时间戳。

@@ -20,6 +20,9 @@ class_name SWRobotScene extends Node
 const SESSION := preload("res://core/manager/sw_session.gd")
 #分屏壳（HUD「修改电路」进）：正常路径是把**本实例**交给它，不重新加载
 const SPLIT_SCENE_PATH: String = "res://scene/sw_split_scene.tscn"
+#机器人视野（缩放档+偏移）落盘处：切出/关游戏时写（_exit_tree），回来重载时恢复。
+#与实体摆位存档分开：视野是相机的事，实体系统不该知道相机
+const VIEW_STATE_PATH: String = "user://saves/_robot_view.json"
 
 var system_manager: SWSystemManager = null
 var camera_system: SWCameraSystem = null
@@ -87,6 +90,9 @@ func _wire_entity_layer() -> void:
 		hold_system.rect_select_enabled = false
 		#手上拿着机器人/箱子时那一笔是拿去放置的，不该变成框选
 		entity_system.set_box_select_gate(Callable(hold_system, "is_hold_empty"))
+		#复制/粘贴：还原出的模板装进手持预览；手持清空时丢掉携带的绑定电路残值
+		entity_system.hold_system = hold_system
+		hold_system.hold_cleared.connect(Callable(entity_system, "_on_hold_cleared"))
 	if sw_robot_tick != null:
 		sw_robot_tick.call("bind_entity_system", entity_system)
 	_wire_bind_panel()
@@ -99,7 +105,7 @@ func _wire_bind_panel() -> void:
 	var hud: SWLayer = sw_layer_manager.hudLayer
 	if hud == null or not hud.has_method("show_bind_panel"):
 		return
-	entity_system.entity_selected.connect(Callable(hud, "show_bind_panel"))
+	entity_system.entity_selected.connect(Callable(self, "_on_entity_selected").bind(hud))
 	entity_system.selection_cleared.connect(Callable(hud, "hide_bind_panel"))
 	entity_system.selection_multi_changed.connect(Callable(hud, "show_bind_panel_multi"))
 	#用字符串 connect：hud 的静态类型是 SWLayer，子类自定义信号在静态检查下看不到
@@ -112,6 +118,21 @@ func _on_circuit_bind_requested(entity, file_name: String, target_system) -> voi
 	if target_system == null:
 		return
 	target_system.bind_circuit(entity, file_name)
+
+
+# 单击某台：先弹绑定面板（保持原行为），分屏时再让右半屏切到它绑的电路。
+# 没绑电路就不切 —— 右屏保持原样，玩家在面板上用「新建电路」开一张新的
+func _on_entity_selected(e, hud) -> void:
+	if hud != null and hud.has_method("show_bind_panel"):
+		hud.call("show_bind_panel", e)
+	if not SESSION.split_mode or e == null:
+		return
+	if _split_shell == null or not is_instance_valid(_split_shell):
+		return
+	if not _split_shell.has_method("show_circuit"):
+		return
+	#把实体一起传过去：右侧相位锁要按**这台**的电路输入口镜像电平
+	_split_shell.call("show_circuit", str(e.circuit_file), e)
 
 #框选批量绑定：逐台绑（同一个文件走同一套共享网表，第二台起只是分配一个 bit）
 func _on_circuit_bind_multi_requested(entities: Array, file_name: String, target_system) -> void:
@@ -204,9 +225,51 @@ func _refresh_camera_after_move() -> void:
 #region 场景状态（切出记录 / 返回重载）
 #摆位、朝向、绑的电路都存在实体系统自己身上，这里只负责在切场景的时机把它落盘
 func _save_scene_state() -> void:
-	if entity_system == null or not entity_system.has_method("save_state"):
+	if entity_system != null and entity_system.has_method("save_state"):
+		entity_system.save_state()
+	_save_camera_view()
+
+#视野落盘：缩放档 + zoom + 连续逻辑偏移（吸附前的精确位置）。
+#切场景（change_scene_to_file 释放本场景）与关游戏（树拆解）都走 _exit_tree ⇒ 都存
+func _save_camera_view() -> void:
+	if sw_camera_2d == null:
 		return
-	entity_system.save_state()
+	var d: Dictionary = {
+		"version": 1,
+		"level": sw_camera_2d.view_scale_level,
+		"zoom": [sw_camera_2d.zoom.x, sw_camera_2d.zoom.y],
+		"pos": [sw_camera_2d._logic_pos.x, sw_camera_2d._logic_pos.y],
+	}
+	var f: FileAccess = FileAccess.open(VIEW_STATE_PATH, FileAccess.WRITE)
+	if f == null:
+		push_warning("[RobotScene] 视野存档写不了: " + VIEW_STATE_PATH)
+		return
+	f.store_string(JSON.stringify(d))
+	f.close()
+
+#读回视野：格式不对/文件不在就返回 false，走默认开局视野
+func _restore_camera_view() -> bool:
+	if sw_camera_2d == null or not FileAccess.file_exists(VIEW_STATE_PATH):
+		return false
+	var f: FileAccess = FileAccess.open(VIEW_STATE_PATH, FileAccess.READ)
+	if f == null:
+		return false
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (parsed is Dictionary):
+		return false
+	var pos: Variant = parsed.get("pos", null)
+	var zm: Variant = parsed.get("zoom", null)
+	var lv: Variant = parsed.get("level", null)
+	if not (pos is Array) or pos.size() != 2 or not (zm is Array) or zm.size() != 2:
+		return false
+	if not (lv is float or lv is int):
+		return false
+	for v in pos + zm:
+		if not (v is float or v is int):
+			return false
+	sw_camera_2d.set_view(Vector2(pos[0], pos[1]), Vector2(zm[0], zm[1]), int(lv))
+	return true
 
 func _restore_scene_state() -> void:
 	if entity_system == null or not entity_system.has_method("load_state"):
@@ -234,8 +297,14 @@ func _process(delta: float) -> void:
 		system_manager.frame(delta)
 
 func _init_camera_view() -> void:
-	#与电路场景一致：视口尺寸稳定后触发一次完整视野刷新（开局立即到位，不跑过渡）
-	sw_camera_2d._on_zoomCom_zoom(Vector2(0,-1), true)
+	#上次切出/关游戏时的视野优先：set_view 自带完整视野刷新（区块+LOD），恢复成功就不走默认开局
+	if not _restore_camera_view():
+		#与电路场景一致：视口尺寸稳定后触发一次完整视野刷新（开局立即到位，不跑过渡）
+		sw_camera_2d._on_zoomCom_zoom(Vector2(0,-1), true)
+	#开局兜底：读档的脏区块可能在视口生效前被离屏推迟，这里按最终视野补刷一次，
+	#保证重开游戏立刻看到上次摆的机器人/箱子/灯，不用缩放一下才出来
+	if entity_system != null and entity_system.has_method("refresh_all_render"):
+		entity_system.refresh_all_render()
 
 func _exit_tree() -> void:
 	#场景树内部搬迁（进分屏 / 退回全屏）：节点没死，不能存盘也不能清共享池。

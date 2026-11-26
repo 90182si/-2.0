@@ -11,6 +11,9 @@ signal place_drag_ended()
 signal erase_drag_ended()
 #鼠标悬浮到的元件变了（null = 离开了）：HUD 拿它显示这个元件的求值表达式
 signal hover_build_changed(build:SWBuildItemDefine)
+#手持被清空（换工具 / 右键清 / ESC / 准备阶段收旧手持）：
+#机器人场景拿它丢掉粘贴携带的绑定电路残值，避免换回普通工具后误绑
+signal hold_cleared()
 #endregion
 
 #region 成员变量
@@ -171,7 +174,8 @@ func _clear_hold() -> void:
 		v.set_hold_visible(true)
 	_hold_builds.clear()
 	sel_tunnel=false
-	_hold_pos_inited = false	
+	_hold_pos_inited = false
+	hold_cleared.emit()
 func _paint_between(from_world_pos: Vector2, to_world_pos: Vector2) -> void:
 	if _hold_builds.is_empty() and _left_mouse_pressed:
 		return
@@ -410,6 +414,11 @@ func _emit_wire_plan(plan:Dictionary) -> int:
 #endregion
 
 #region 外部输入事件
+# 连续放置（单模板按住左键连刷）是否仍在按住：建筑层据此把电路求值推迟到松手，
+# 避免边刷边求解造成卡顿。电线拖拽松手才落子，天然不在此列。
+func is_place_drag_active() -> bool:
+	return _left_mouse_pressed
+
 func _on_left_pressed(v:SWHoldLayer) -> bool:
 	# 复制/剪切准备期间既不能放置也不能开始框选
 	if not _can_place_now():
@@ -521,10 +530,12 @@ func _handle_mouse_button(event:InputEventMouseButton) -> bool:
 	return false
 func _handle_mouse_motion(_event:InputEventMouseMotion) -> bool:
 	var v = _get_view()
+	# 电线拖拽优先：_ctrl_pressed 可能是「拿电线之前」按 Ctrl 留下的旧状态，
+	# 不能让它把拖拽预览吞掉（否则 Ctrl 拖电线预览不动、松手只落起点一格）
+	if _wire_dragging:
+		update_wire_drag(_mouse_cell(v))
+		return false
 	if not _ctrl_pressed:
-		if _wire_dragging:
-			update_wire_drag(_mouse_cell(v))
-			return false
 		if _left_mouse_pressed:
 			var saved_last = _last_world_pos
 			var anchor_pos = v.get_anchor_pos(v.get_mouse_world_pos())
@@ -603,6 +614,8 @@ func set_hold_tool(build_define:SWBuildDefine) -> void:
 	if build_define == null:
 		_clear_hold()
 		return
+	#换工具=丢掉当前手持内容：粘贴携带的绑定电路等残值跟着清（_clear_hold 同口径）
+	hold_cleared.emit()
 	var drawData:SWDrawData = SWDrawData.new()
 	drawData.addOneDrawBuildDefine(Vector2i(0,0),build_define)
 	set_hold_draw_data(drawData)

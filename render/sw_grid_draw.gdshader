@@ -13,7 +13,50 @@ uniform int signalCols = 4096;   // 必须与 SWSignalTexture.TEX_COLS 逐字一
 // LOD 冻结开关：1.0 时连线统一 HIGH 色（等价旧 LOD 冻结语义，由 SwAtlas 按 is_lod_active 设置）。
 // 仅作用于非帧分支（连线/端子信号色）；帧建筑（LED/寄存器/非门/按钮）不冻结，任何 LOD 下显示最新电平。
 uniform float signalFrozen = 0.0;
+// LOD 淡入淡出：fade_mix>0 时把 srcImg（旧档）与 fadeImg（新档）按 mix 混合。
+// 两档各自用自己的 atlas 缩放（fade_scale），rect 仍是全分辨率像素坐标。
+uniform sampler2D fadeImg;
+uniform float fade_scale = 1.0;
+uniform float fade_mix : hint_range(0.0, 1.0) = 0.0;
+// 图集里格子之间的空隙（全分辨率像素）：等于「格子间距 - 格子边长」的那圈透明边。
+// 采样贴住 rect 边界时夹到空隙里的一半，既不留缝也不采到隔壁格。
+// 不随 LOD 档缩放（LOD 图的空隙按同一比例已缩到 1/sc）。
+uniform float atlas_gutter_px = 1.0;
+// 设备像素吸附：全分辨率图集 1 像素在屏幕上占多少设备像素（相机 zoom × 图集缩放）。
+// >0 时把图集 rect 边界吸附到设备像素上，格子边界不压在亚像素上被削掉半像素。
+// 0 = 不吸附（拿不到视口时）。
+uniform float atlas_snap_px = 0.0;
 varying vec4 custom_data;
+
+// 按给定图集/缩放把实例 rect 换算成采样 uv（含防缝夹取），LOD 交叉淡化两档共用。
+// 旧做法是把采样框按 0.5*sc 像素往里缩：缩得越多格子画得越小，LOD 档边缘像被削掉一圈。
+// 现在采样贴住 rect 边界，只在贴边 uv 落到图集空隙上时夹回空隙内侧半个 texel。
+vec2 atlas_uv(sampler2D tex, float sc, vec4 rect, vec2 uv) {
+	float beginX = rect.x / sc;
+	float beginY = rect.y / sc;
+	float width = rect.z / sc;
+	float height = rect.w / sc;
+	// 吸附到设备像素：边界先乘「图集像素/设备像素」取整再还原，避免格边落在半个设备像素上
+	if (atlas_snap_px > 0.0) {
+		float unit = atlas_snap_px / sc;
+		beginX = floor(beginX * unit + 0.5) / unit;
+		beginY = floor(beginY * unit + 0.5) / unit;
+	}
+	vec2 texSize = vec2(textureSize(tex, 0));
+	// 贴边采样最多前进半个 texel，保证落在 rect 内而不是隔壁格
+	float inset = 0.5 / max(max(width, height), 1.0);
+	vec2 u = clamp(uv, vec2(inset), vec2(1.0 - inset));
+	vec2 o;
+	o.x = mix(beginX, beginX + width, u.x) / texSize.x;
+	o.y = mix(beginY, beginY + height, u.y) / texSize.y;
+	// 夹进本格内部的图集空隙（全分辨率像素换算到本档）：只防采到邻格，
+	// 不按 uv 推，所以格子照样画满整个 rect，不会被削小一圈
+	float gutter = max(min(atlas_gutter_px, min(width, height) * 0.4), 0.0) / sc;
+	vec2 lo = vec2(beginX, beginY) / texSize + vec2(gutter) / texSize;
+	vec2 hi = vec2(beginX + width, beginY + height) / texSize - vec2(gutter) / texSize;
+	o = clamp(o, min(lo, hi), max(lo, hi));
+	return o;
+}
 
 void vertex() {
 	custom_data = INSTANCE_CUSTOM;
@@ -55,32 +98,12 @@ void fragment() {
 				color = sig * COLOR;
 			}
 		}
-		float beginX = rect.x / atlas_scale;
-		float beginY = rect.y / atlas_scale;
-		float width = rect.z / atlas_scale;
-		float height = rect.w / atlas_scale;
-		float textureWidth = float(textureSize(srcImg, 0).x);
-		float textureHeight = float(textureSize(srcImg, 0).y);
-
-		// Avoid sampling bleeding from neighboring tiles (atlas seams):
-		// shrink the sampling rect by a small padding (in pixels) on all sides.
-		// 0.5 px is usually enough for linear filtering; increase to 1.0~2.0 if needed.
-		float pad_px = 0.5 * atlas_scale;
-
-		// Clamp padding so it never inverts the rect.
-		float pad_x = min(pad_px, max(0.0, (width  * 0.5) - 0.001));
-		float pad_y = min(pad_px, max(0.0, (height * 0.5) - 0.001));
-
-		float beginPreX = (beginX + pad_x) / textureWidth;
-		float beginPreY = (beginY + pad_y) / textureHeight;
-		float endPreX = (beginX + width  - pad_x) / textureWidth;
-		float endPreY = (beginY + height - pad_y) / textureHeight;
-
-		vec2 my_uv = UV;
-		my_uv.x = mix(beginPreX, endPreX, my_uv.x);
-		my_uv.y = mix(beginPreY, endPreY, my_uv.y);
-
-		vec4 srcColor = texture(srcImg, my_uv);
+		vec4 srcColor = texture(srcImg, atlas_uv(srcImg, atlas_scale, rect, UV));
+		// LOD1↔LOD2 过渡：旧档→新档交叉淡化（SwAtlas 在 FADE 期间驱动 fade_mix）
+		if (fade_mix > 0.0) {
+			vec4 fadeColor = texture(fadeImg, atlas_uv(fadeImg, fade_scale, rect, UV));
+			srcColor = mix(srcColor, fadeColor, fade_mix);
+		}
 		srcColor.rgb = srcColor.rgb*color.rgb;
 		srcColor.a = srcColor.a*color.a;
 		COLOR = srcColor;

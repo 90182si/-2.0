@@ -17,6 +17,8 @@ class_name SWPerformanceMonitor extends CanvasLayer
 @onready var build_info_label_box: HBoxContainer = $HBoxContainer
 @onready var crash_log_viewer: Node = $CrashLogViewer
 @onready var button: Button = $StatsContainer/StatsDisplay/Button
+# 统计条目整列：收起态藏起来，只留展开按钮（expandMonitor 统一开关）
+@onready var stats_display: Control = $StatsContainer/StatsDisplay
 
 ## 非 FPS 的统计刷新间隔（秒），降低每帧更新开销
 const STATS_UPDATE_INTERVAL: float = 0.2
@@ -45,18 +47,49 @@ var _follow_check: CheckButton = null
 # 电路时钟开关「电路时钟 tick」（对应 SWBuildLayerSystem.tick_enabled）：
 # 关掉后每拍时钟推进整条链不执行，用来分离「电路 tick 吃帧」与「渲染吃帧」。
 var _tick_check: CheckButton = null
-# 面板可能比 SWLayerManager 先 ready（此时 buildSystem 还是 null）：
-# 勾选意图先存着，等系统就绪后在 _process 里落地。-1 = 没有待落地意图
-var _tick_pending: int = -1
 # LOD 级别一行：图集精度档（SwAtlas）/ 内容简化档（区块烘培）/ 相机缩放档（触发源）
 var _lod_label: Label = null
 # 视口移动速度一行：世界单位/秒 + 屏幕像素/秒 + 低速通知阈值（每帧刷新，瞬时值即读数）
 var _speed_label: Label = null
-# 排障开关「打印电路输出」（对应 SWEntityLayerSystem.debug_print_circuit）：
-# 开着时机器人每拍把 clk / move / rotation / 寄存器 Q 打到控制台
-var _print_circuit_check: CheckButton = null
-# 同 _tick_pending：面板可能比 SWLayerManager 先 ready，勾选意图先存着。-1 = 无待落地意图
-var _print_circuit_pending: int = -1
+# 排障按钮「清空实体」：只清实体层自己的机器人/箱子（含批量平面与占格表），
+# 建筑、电路、寄存器网表一概不动。逻辑场景没有实体层，按钮点了也不做事
+var _clear_ents_btn: Button = null
+# 电路 clk 频率滑动条（Hz，完整周期/秒）：机器人场景写 SWRobotTick.period_sec，
+# 逻辑场景写 SWBuildLayerSystem.set_clock_hz。两侧都只改推进速度、不碰求值，
+# 所以调频不改变电路行为。
+# 上限 100kHz：滑动条位置用对数刻度铺开（见 hz_to_slider），
+# 线性铺的话 1~60Hz 只占 0.06% 行程，正常速度根本没法微调。
+var _clock_hz_slider: HSlider = null
+var _clock_hz_label: Label = null
+# 实际刷新率一行：节拍器窗口内真跑掉的拍数 / 真实时间。
+# 与左边 clk 设定值不同 —— 物理帧预算限速时它会低于设定值，
+# 这是「设定 7.6kHz 但实际只跑 3kHz」唯一能一眼看出来的地方
+var _actual_hz_label: Label = null
+# 这几个开关有的是「整个窗口」的事情（垂直同步、异步加载是 DisplayServer 与
+# 全局 DrawManager 的档位），有的是「本场景地图层」的事情（地图显示、建筑信息）。
+# 分屏里左右两面板各有一份，所以：
+#   - 开关意图按**场景归属**（机器人/电路）分别记在 _opt_state / _val_pending；
+#   - 真正生效时只落到本场景自己的对象上（窗口级的就是全窗口那一份）；
+#   - 状态回读时再用「属于本场景」的当前值刷新勾选态，不会被对面场景拨歪。
+const OPT_VSYNC := "vsync"
+const OPT_MAP := "map"
+const OPT_ASYNC := "async"
+const OPT_HOVER := "hover"
+const OPT_TICK := "tick"
+const OPT_FOLLOW := "follow"
+const OPT_CLOCK_HZ := "clock_hz"
+const OPT_SPLIT_PREFIX := "split:"
+## 目标值意图（系统/节拍器还没建好时先存着，_process 里补落地）
+var _val_pending: Dictionary = {}
+## 已经写进全局的唯一开关：只有「全局那一面板」的勾选变化会写它，避免左右两面板互相打架
+var _opt_state: Dictionary = {}
+# TC 事件内核开关：与时序面板的「TC 事件内核」共用全局旗标 SwDefine.tc_sim_enabled，
+# 各 bundle 下一拍懒同步换心。两处勾选态经旗标互相同步（见 _process）
+var _tc_kernel_check: CheckButton = null
+const CLOCK_HZ_MIN: float = 1.0
+# 机器人场景靠耦合链周期快进（入环后查表跳拍）可上 MHz：滑条顶放到 10MHz。
+# 逻辑场景内部仍 cap 100kHz（SWBuildLayerSystem.CLOCK_MAX_HZ），拉更高只会被它钳住。
+const CLOCK_HZ_MAX: float = 10000000.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -69,23 +102,31 @@ func _ready() -> void:
 	if map_switch != null:
 		map_switch.toggled.connect(_on_map_switch_toggled)
 		if _map_layer != null:
-			map_switch.button_pressed = _map_visible_default
-			_set_layer_visible_recursive(_map_layer, map_switch.button_pressed)
+			map_switch.set_pressed_no_signal(_map_visible_default)
 	if async_load_check != null:
 		async_load_check.toggled.connect(_on_async_load_toggled)
-		async_load_check.button_pressed = true  # 默认开启异步加载
+		async_load_check.set_pressed_no_signal(true)  # 默认开启异步加载
 	if hover_info_check != null:
 		hover_info_check.toggled.connect(_on_hover_info_toggled)
 	_build_follow_check()
 	_build_tick_check()
-	_build_print_circuit_check()
+	_build_clear_ents_btn()
 	_build_lod_label()
 	_build_speed_label()
+	_build_clock_hz_slider()
+	_build_actual_hz_label()
+	_build_tc_kernel_check()
+	# 面板可能先于父场景装配就绪：此刻 _scene_has_entities 可能是按半成品父节点判的，
+	# 场景装配完（分屏壳/测试设好归属）后必须重算一遍，否则电路场景里的实体条目会露出来
+	if _scene_has_entities == null:
+		call_deferred("_refresh_scene_categories")
 	if log_btn != null and crash_log_viewer != null:
 		log_btn.pressed.connect(_on_log_btn_pressed)
 		crash_log_viewer.visibility_changed.connect(_on_crash_log_viewer_visibility_changed)
 		
-	_on_button_pressed()
+	# 默认就是展开态：_expandMonitor 初值 true，这里不能调 _on_button_pressed()
+	# （它会取反 → 面板一启动就收起，只剩「→」按钮，看起来像「打开以后没有」）
+	expandMonitor(_expandMonitor)
 
 func _process(delta: float) -> void:
 	# FPS 与主循环每帧更新
@@ -101,6 +142,10 @@ func _process(delta: float) -> void:
 		fps, phys_fps_text, Engine.physics_ticks_per_second, process_ms, physics_ms]
 	_set_fps_label_color(fps_label, fps)
 	_update_speed_label()
+	_update_actual_hz_label()
+	# TC 开关也可能在时序面板被拨动：经全局旗标同步勾选态（同值赋值不触发 toggled）
+	if _tc_kernel_check != null and _tc_kernel_check.button_pressed != SwDefine.tc_sim_enabled:
+		_tc_kernel_check.set_pressed_no_signal(SwDefine.tc_sim_enabled)
 
 	# 内存 / 对象 / 渲染 按间隔更新，避免每帧读大量 Monitor
 	_stats_timer += delta
@@ -122,25 +167,240 @@ func _process(delta: float) -> void:
 			_update_build_tooltip()
 
 	# 时钟开关的待落地意图：SWLayerManager 建好 buildSystem 后补上
-	if _tick_pending >= 0:
+	if _val_pending.has(OPT_TICK):
 		var sys := _get_build_system()
 		if sys != null:
-			sys.tick_enabled = _tick_pending == 1
-			_tick_pending = -1
-	# 打印电路开关同理：实体层系统就绪后才落地
-	if _print_circuit_pending >= 0:
-		var esys = _get_entity_system()
-		if esys != null:
-			esys.debug_print_circuit = _print_circuit_pending == 1
-			_print_circuit_pending = -1
+			sys.tick_enabled = bool(_val_pending[OPT_TICK])
+			_val_pending.erase(OPT_TICK)
+	# 频率滑条的待落地值（系统/节拍器建好后再写）
+	if _val_pending.has(OPT_CLOCK_HZ):
+		_flush_clock_hz(float(_val_pending[OPT_CLOCK_HZ]))
+	_sync_clock_hz_ui()
+	# 地图/异步加载：本场景的 DrawManager 可能比面板晚就绪
+	if _val_pending.has(_opt_key(OPT_MAP)):
+		_set_scene_map_visible(bool(_val_pending[_opt_key(OPT_MAP)]))
+	if _val_pending.has(_opt_key(OPT_ASYNC)):
+		_set_scene_async_loading(bool(_val_pending[_opt_key(OPT_ASYNC)]))
+	# 跟随电平：电路控制可能比面板晚就绪，待落地意图在这里补上
+	if _val_pending.has(_opt_key(OPT_FOLLOW)):
+		var cc := _get_circuit_control()
+		if cc != null:
+			cc.set_backfill_enabled(bool(_val_pending[_opt_key(OPT_FOLLOW)]))
+			_val_pending.erase(_opt_key(OPT_FOLLOW))
+	# 开关勾选态按「属于本场景」的当前值回读刷新（系统建好之后才对得上）
+	_sync_option_states()
 
 
-## 分屏调试壳里右半屏用：右上角让给壳的顶栏，只收起统计面板本身。
-## 注意不能整块隐藏这个 CanvasLayer —— 跟随鼠标的建筑信息提示（HBoxContainer/BuildInfoLabel）
-## 是它的子节点，整块藏了「鼠标悬浮看元件信息」就彻底没了
+## 分屏调试壳里右半屏/右侧电路场景用。分两块，互不干扰：
+## 1) 场景归属：只收起「与电路场景无关」的条目（清空实体 / 实际刷新率 / clk 滑条）；
+## 2) 面板显隐：**默认展开**（分屏里要能直接看到电路侧性能），并往下让开壳的顶栏。
+## （早先把整个统计面板收掉了，等于分屏里根本看不到电路侧性能。）
 func set_split_mode(on: bool) -> void:
-	if stats_container != null:
-		stats_container.visible = not on
+	set_split_compact(on)
+	if on:
+		call_deferred("_apply_expanded_size")
+
+## 分屏调试壳里右侧（电路）场景用：统计面板照常显示，只把「与电路场景无关」的条目收起来。
+## 与 set_split_mode 的区别：那是整个收面板（旧行为），这里是面板留下、条目按场景过滤。
+## 无关条目 = 实体层专有：清空实体、电路时钟 tick 的机器人侧读数、实际刷新率（靠机器人节拍器）。
+## 隐藏靠 category 标记，_category_visible 把「展开状态」与「本场景是否有意义」分开记，
+## 否则收起再展开时 expandMonitor 会把无关条目又全部点亮。
+const CAT_ENTITY := "entity"
+const CAT_CIRCUIT := "circuit"
+
+## 本场景是否跑机器人实体层：null = 还没判定（按当前父节点现场查），
+## 分屏壳会显式 set_scene_kind 定死，避免面板 _ready 早于场景装配时判错
+var _scene_has_entities = null
+## 分屏右屏：实体层动作（清空实体）在电路场景里没意义，单独收起
+var _entity_actions_hidden: bool = false
+## 每个被分类条目「本来该不该显示」（只由 expandMonitor 改）
+var _cat_want: Dictionary = {}
+
+## 是否处于分屏调试壳右侧（电路场景）。与场景归属分开记：
+## 场景归属决定「哪些条目该显示」，这个决定「下次展开时要不要顺手展开」
+var _cat_split_compact: bool = false
+
+## 面板当前归属：true = 机器人场景（有实体层），false = 电路场景。
+## 只在场景归属明确后才有意义（_scene_has_entities == null 时按现场查）
+func _is_entity_scene() -> bool:
+	return _scene_has_entity_layer()
+
+
+## 面板按场景分开记的开关意图（分屏里左右两个面板各管各的场景）：
+## 没判出归属前根本不该落开关，所以归属未知时就按单场景（机器人）处理
+func _panel_scene_kind() -> String:
+	if _scene_has_entities == null:
+		return CAT_ENTITY
+	return CAT_ENTITY if _scene_has_entity_layer() else CAT_CIRCUIT
+
+## 分屏调试壳里右侧用：统计面板保留且展开，只收起与本场景无关的条目。
+## clear_entity_actions：电路场景里「清空实体」这类实体层动作也没意义，一并收起
+func set_split_compact(on: bool, clear_entity_actions: bool = true) -> void:
+	_cat_split_compact = on
+	if on:
+		_scene_has_entities = false
+		_entity_actions_hidden = clear_entity_actions
+	else:
+		_scene_has_entities = null
+		_entity_actions_hidden = false
+	if on and not _expandMonitor:
+		_on_button_pressed()
+	else:
+		_apply_category_visibility()
+		_sync_category_raw_visibility()
+
+## 面板归属哪种场景：带实体层（机器人场景）或纯电路场景（逻辑编辑器）
+func set_scene_kind(has_entities: bool) -> void:
+	_scene_has_entities = has_entities
+	# 归属一确定就把滑条初值换成「本场景自己」的频率（机器人节拍器 / 建筑层），
+	# 否则电路面板会先按机器人节拍器读一遍、显示成机器人侧的 clk
+	if _clock_hz_slider != null:
+		var hz: float = _read_clock_hz()
+		_clock_hz_slider.set_value_no_signal(hz_to_slider(hz))
+		_update_clock_hz_label(hz)
+	_apply_category_visibility()
+
+func _scene_has_entity_layer() -> bool:
+	if _scene_has_entities != null:
+		return bool(_scene_has_entities)
+	# 单场景（父节点即主场景根）拿不到实体层不算数：归属未知时按机器人场景处理，
+	# 判错了顶多多露两条开关，也好过把机器人场景的开关整组藏掉
+	return true
+
+## 条目在当前场景里是否显示：分类条目只有「本场景有意义」时才显示
+func _cat_ok(node: Control, want: bool, cat: String) -> bool:
+	_cat_want[node] = want
+	if cat == CAT_ENTITY and not _scene_has_entity_layer():
+		return false
+	return want
+
+## 按「展开状态 × 场景相关性」重算一遍分类条目显隐
+func _apply_category_visibility() -> void:
+	for node in _cat_want.keys():
+		var c := node as Control
+		if c == null or not is_instance_valid(c):
+			continue
+		var want: bool = bool(_cat_want[node])
+		var tag := _cat_tag_of(c)
+		if tag == CAT_ENTITY:
+			want = want and _scene_has_entity_layer()
+		elif tag == CAT_CIRCUIT:
+			# 电路场景专有：机器人场景里没有连线可回填，收起
+			want = want and not _scene_has_entity_layer()
+		elif tag == CAT_ANY:
+			# 两侧各管各的地图与建筑信息：机器人场景要求有实体层，电路场景反过来
+			want = want and (_scene_has_entity_layer() == (not _cat_split_compact))
+		if _entity_actions_hidden and _clear_ents_btn != null and c == _clear_ents_btn:
+			want = false
+		# StatsDisplay 是所有分类条的共同父容器：以行为单位改可见时绝不能动它，
+		# 否则勾一下「清空实体」的显隐就会把整列统计藏掉（面板看起来「消失」）
+		if c != stats_display and c.get_parent() == stats_display:
+			want = want and stats_display.visible
+		# 以「容器行」为单位设 visible：节点在 HBox/VBox 里时，隐藏整行
+		#（与 expandMonitor 的可见性口径一致，隐藏子节点不会留出空行）
+		# 但 StatsDisplay 自己那列不在这里动——它由 expandMonitor 统一开关，
+		# 分类过滤只管它下面的行，否则会把整块面板连人带按钮一起藏掉
+		var target: Control = c
+		var parent := c.get_parent()
+		if parent is HBoxContainer or parent is VBoxContainer:
+			if parent == stats_display:
+				# 直接挂在一列统计里的行（如 ClockHzRow / 实际刷新率）：
+				# 藏行就是藏它自己，绝不碰父列
+				target = c
+			else:
+				target = parent as Control
+		if target.visible != want:
+			target.visible = want
+		if target != c and c.visible != want:
+			c.visible = want
+
+
+## 分类条目显隐变化会改统计容器的尺寸：展开状态下重算一遍面板大小，
+## 否则收起几条后会留一块空白（或反过来把内容挤出去）
+func _sync_category_raw_visibility() -> void:
+	if stats_container == null:
+		return
+	stats_container.custom_minimum_size = Vector2.ZERO
+	if _expandMonitor:
+		call_deferred("_apply_expanded_size")
+	else:
+		call_deferred("_apply_collapsed_size")
+
+## 分类成员（实体层专有）：清空实体、实际刷新率（靠机器人节拍器）、clk 滑条行
+## （逻辑场景的频率走建筑层自己的 set_clock_hz，这里拉滑条会误改机器人侧节拍）
+func _cat_members() -> Array:
+	var out: Array = []
+	if _clear_ents_btn != null:
+		out.append(_clear_ents_btn)
+	if _actual_hz_label != null:
+		out.append(_actual_hz_label)
+	if _clock_hz_slider != null and _clock_hz_slider.get_parent() is Control:
+		var row := _clock_hz_slider.get_parent() as Control
+		if row != _actual_hz_label and row != _tc_kernel_check:
+			out.append(row)
+	return out
+
+
+## 场景专有条目（垂直同步/异步加载/地图显示/建筑信息/跟随电平）：
+## 分屏时按场景收，单场景常显。各自的归属见 _scene_only_tag
+func _scene_only_members() -> Array:
+	var out: Array = []
+	if vsync_check != null:
+		out.append(vsync_check)
+	if async_load_check != null:
+		out.append(async_load_check)
+	if map_switch != null:
+		out.append(map_switch)
+	if hover_info_check != null:
+		out.append(hover_info_check)
+	if _follow_check != null:
+		out.append(_follow_check)
+	return out
+
+func _cat_tag_of(node: Control) -> String:
+	# 先认场景专有条目：clk 滑条行既进了实体层分类表，也可能是场景专有项
+	for m in _scene_only_members():
+		if m == node:
+			return _scene_only_tag(m)
+	# 再认频率滑条行：本场景自己的推进速度。
+	#   单场景（机器人界面 / 单独打开的电路界面）都显示，滑条写的就是这个场景自己的时钟；
+	#   分屏里的**电路那半边不显示** —— 分屏时电路由左边的机器人节拍驱动推进，
+	#   右屏没有自己的 clk 可调，摆一条拖了也没用的滑条只会误导（用户口径 m04891）。
+	if node != null and _clock_hz_slider != null and node == _clock_hz_slider.get_parent():
+		if _cat_split_compact and not _scene_has_entity_layer():
+			return CAT_ENTITY
+		return ""
+	for m in _cat_members():
+		if m == node:
+			return CAT_ENTITY
+	return ""
+
+
+## 场景专有条目的归属：
+##   垂直同步 / 异步加载 —— 只有机器人场景用（电路场景没有地图流式加载，垂直同步在机器人侧调）
+##   地图显示 / 建筑信息 —— 两侧都有各自的地图层，各显示各的（CAT_ANY）
+##   电线/非门跟随电平 —— 只有电路场景用（机器人场景没有连线回填）
+const CAT_ANY := "any"
+
+func _scene_only_tag(node: Control) -> String:
+	if node == _follow_check:
+		return CAT_CIRCUIT
+	if node == vsync_check or node == async_load_check:
+		return CAT_ENTITY
+	if node == map_switch or node == hover_info_check:
+		return CAT_ANY
+	return ""
+
+
+## 场景装配完成后重逢一次归属：父节点现在才是完整的半屏场景。
+## 单场景下父节点是主场景根、拿不到实体层，**不能**据此判成电路场景
+## （否则机器人场景里垂直同步/异步加载会被整组收起）；判不出来就按机器人场景处理。
+## 已有明确归属（分屏壳显式设过）时只按它重算一遍。
+func _refresh_scene_categories() -> void:
+	if _scene_has_entities == null:
+		_scene_has_entities = true
+	_apply_category_visibility()
+
 
 ## 分屏壳的顶栏占住了半屏顶部那一条：统计面板整体下移让开。
 ## stats_container 锚在左上角，改 offset_top 就能整体下滑，面板自己按 min size 往下长
@@ -249,7 +509,9 @@ func _update_lod_label() -> void:
 	var cam := get_viewport().get_camera_2d() as SWCamera2D
 	if cam != null:
 		scale_text = str(cam.view_scale_level)
-	_lod_label.text = "LOD: 图集 %d  内容 %d  缩放档 %s" % [SwAtlas.lod_level, content, scale_text]
+	var lod = SwAtlas.lod_for(get_viewport())
+	var atlas_lod: int = lod.level if lod != null else 0
+	_lod_label.text = "LOD: 图集 %d  内容 %d  缩放档 %s" % [atlas_lod, content, scale_text]
 
 
 func _format_memory(bytes: float) -> String:
@@ -302,31 +564,172 @@ func _is_vsync_enabled() -> bool:
 	return mode == DisplayServer.VSYNC_ENABLED or mode == DisplayServer.VSYNC_ADAPTIVE
 
 
+## 面板开关的选项键：先按场景分开存（分屏里左右两个面板各管各的场景），
+## 面板还没判出场景归属时退回通用键
+func _opt_key(base: String) -> String:
+	return OPT_SPLIT_PREFIX + base if _cat_split_compact else base
+
+
+## 唯一生效值：已写进后台的以 _opt_state 为准，否则看真实对象
+func _opt_value(base: String) -> bool:
+	var key := _opt_key(base)
+	if _opt_state.has(key):
+		return bool(_opt_state[key])
+	match base:
+		OPT_VSYNC:
+			return _is_vsync_enabled()
+		OPT_ASYNC:
+			return _async_loading_now()
+		OPT_FOLLOW:
+			var cc := _get_circuit_control()
+			return true if cc == null else cc.backfill_net_signal
+	return true
+
+
+## 记录一次开关变化并立即落到本场景；返回是否真的改到了对象上
+func _apply_opt(base: String, on: bool) -> void:
+	_opt_state[_opt_key(base)] = on
+	_val_pending[_opt_key(base)] = on
+	_flush_option(base, on)
+
+
+func _flush_option(base: String, on: bool) -> void:
+	match base:
+		OPT_VSYNC:
+			DisplayServer.window_set_vsync_mode(
+				DisplayServer.VSYNC_ENABLED if on else DisplayServer.VSYNC_DISABLED,
+				_get_window_id())
+			_val_pending.erase(_opt_key(OPT_VSYNC))
+		OPT_MAP:
+			_set_scene_map_visible(on)
+		OPT_ASYNC:
+			_set_scene_async_loading(on)
+		OPT_HOVER:
+			_apply_tooltip_enabled(on)
+		OPT_TICK:
+			var sys := _get_build_system()
+			if sys != null:
+				sys.tick_enabled = on
+				_val_pending.erase(_opt_key(OPT_TICK))
+		OPT_FOLLOW:
+			var cc := _get_circuit_control()
+			if cc != null:
+				cc.set_backfill_enabled(on)
+				_val_pending.erase(_opt_key(OPT_FOLLOW))
+
+
+## 每帧把勾选态刷成「属于本场景」的当前值（系统建好后才读得到，分屏里也不被对面场景拨歪）
+func _sync_option_states() -> void:
+	if vsync_check != null:
+		var on: bool = _opt_value(OPT_VSYNC)
+		if vsync_check.button_pressed != on:
+			vsync_check.set_pressed_no_signal(on)
+	if async_load_check != null:
+		var on_async: bool = _opt_value(OPT_ASYNC)
+		if _val_pending.has(_opt_key(OPT_ASYNC)):
+			on_async = bool(_val_pending[_opt_key(OPT_ASYNC)])
+		if async_load_check.button_pressed != on_async:
+			async_load_check.set_pressed_no_signal(on_async)
+	if map_switch != null:
+		var on_map: bool = _opt_value(OPT_MAP)
+		if _val_pending.has(_opt_key(OPT_MAP)):
+			on_map = bool(_val_pending[_opt_key(OPT_MAP)])
+		if map_switch.button_pressed != on_map:
+			map_switch.set_pressed_no_signal(on_map)
+	if _tick_check != null:
+		var sys := _get_build_system()
+		var on_tick: bool = bool(sys.tick_enabled) if sys != null else true
+		if _val_pending.has(_opt_key(OPT_TICK)):
+			on_tick = bool(_val_pending[_opt_key(OPT_TICK)])
+		if _tick_check.button_pressed != on_tick:
+			_tick_check.set_pressed_no_signal(on_tick)
+	if _follow_check != null:
+		var on_follow: bool = _opt_value(OPT_FOLLOW)
+		if _val_pending.has(_opt_key(OPT_FOLLOW)):
+			on_follow = bool(_val_pending[_opt_key(OPT_FOLLOW)])
+		if _follow_check.button_pressed != on_follow:
+			_follow_check.set_pressed_no_signal(on_follow)
+
+
+## 本场景的地图层（分屏里左右各有一份，绝不能用 get_tree 的全局组去扫）
+func _get_map_layer() -> SWMapLayer:
+	if _map_layer == null:
+		var lm := get_parent().get_node_or_null("SWLayerManager")
+		if lm != null:
+			_map_layer = lm.get_node_or_null("SWMapLayer") as SWMapLayer
+	return _map_layer
+
+
+func _set_scene_map_visible(on: bool) -> bool:
+	var ml := _get_map_layer()
+	if ml == null:
+		return false
+	# 新旧两套渲染都按各自入口切，切哪套由地图层自己的旗标决定（同 SWMapLayer.on_view_rect_changed）
+	if ml.use_new_render_system:
+		_set_layer_visible_recursive(ml.sw_render_node, on)
+	else:
+		var dm: SWDrawManager = ml.get_node_or_null("SWDrawManager") as SWDrawManager
+		if dm != null:
+			dm.set_visible(on)
+		else:
+			_set_layer_visible_recursive(ml, on)
+	_val_pending.erase(_opt_key(OPT_MAP))
+	return true
+
+
+func _draw_managers_of_scene() -> Array:
+	var out: Array = []
+	var ml := _get_map_layer()
+	if ml != null:
+		var dm: SWDrawManager = ml.get_node_or_null("SWDrawManager") as SWDrawManager
+		if dm != null:
+			out.append(dm)
+	# 本场景内其它 DrawManager（挂在 LayerManager 下的）
+	var lm := get_parent().get_node_or_null("SWLayerManager")
+	if lm != null:
+		for n in lm.find_children("*", "SWDrawManager", true, false):
+			if not out.has(n):
+				out.append(n)
+	return out
+
+
+func _async_loading_now() -> bool:
+	for dm in _draw_managers_of_scene():
+		if dm.has_method("is_async_loading"):
+			return bool(dm.call("is_async_loading"))
+		if dm.get("async_loading") != null:
+			return bool(dm.get("async_loading"))
+	return true
+
+
+func _set_scene_async_loading(on: bool) -> bool:
+	var any: bool = false
+	for dm in _draw_managers_of_scene():
+		if dm.has_method("set_async_loading"):
+			dm.call("set_async_loading", on)
+			any = true
+	if any:
+		_val_pending.erase(_opt_key(OPT_ASYNC))
+	return any
+
+
 func _on_vsync_toggled(toggled_on: bool) -> void:
-	DisplayServer.window_set_vsync_mode(
-		DisplayServer.VSYNC_ENABLED if toggled_on else DisplayServer.VSYNC_DISABLED,
-		_get_window_id()
-	)
+	_apply_opt(OPT_VSYNC, toggled_on)
 
 
 func _on_map_switch_toggled(toggled_on: bool) -> void:
-	#if _map_layer != null:
-		#_set_layer_visible_recursive(_map_layer, toggled_on)
-	var draw_managers = get_tree().get_nodes_in_group("DrawManager")
-	for dm in draw_managers:
-		if dm.get_name() == "mapDrawManager":
-			var dmr = dm as SWDrawManager
-			dmr.set_visible(toggled_on)
+	_apply_opt(OPT_MAP, toggled_on)
+
 
 func _on_async_load_toggled(toggled_on: bool) -> void:
-	# 通知所有 DrawManager 切换异步加载模式
-	var draw_managers = get_tree().get_nodes_in_group("DrawManager")
-	for dm in draw_managers:
-		if dm.has_method("set_async_loading"):
-			dm.set_async_loading(toggled_on)
+	_apply_opt(OPT_ASYNC, toggled_on)
 
 
 func _on_hover_info_toggled(toggled_on: bool) -> void:
+	_apply_opt(OPT_HOVER, toggled_on)
+
+
+func _apply_tooltip_enabled(toggled_on: bool) -> void:
 	_tooltip_enabled = toggled_on
 	if not toggled_on and build_info_label != null:
 		build_info_label.visible = false
@@ -379,17 +782,9 @@ func _build_follow_check() -> void:
 
 
 func _on_follow_toggled(toggled_on: bool) -> void:
-	var cc: SWCircuitControl = _get_circuit_control()
-	if cc == null:
-		return
-	cc.backfill_net_signal = toggled_on
-	cc.backfill_gate_display = toggled_on
-	# 关掉跟随 = 压测档：玩家看不见每级门在动，求值改走化简表达式（双非门抵消等）。
-	# 打开时恢复未简化表达式，每一级门都真算一遍。
-	cc.set_use_simplified_eval(not toggled_on)
-	if toggled_on:
-		#重新打开：清后端缓存，下一拍走首轮全刷，把冻结住的连线颜色与非门档位补齐
-		cc.clear_cpu_backends()
+	# 统一入口（_flush_option 的 OPT_FOLLOW 分支）：写两个回填旗标 + 联动简化求值；
+	# 打开时重置显示缓存并清后端，下一拍走首轮全刷，把冻结期间攒下的差补画出来。
+	_apply_opt(OPT_FOLLOW, toggled_on)
 
 
 ## 面板上的「电路时钟 tick」：直接开关 SWBuildLayerSystem.tick 是否执行。
@@ -409,39 +804,7 @@ func _build_tick_check() -> void:
 	box.add_child(_tick_check)
 
 func _on_tick_toggled(toggled_on: bool) -> void:
-	var sys := _get_build_system()
-	if sys == null:
-		# 系统还没建好：先记下意图，等 _process 里能拿到系统再落地
-		_tick_pending = 1 if toggled_on else 0
-		return
-	sys.tick_enabled = toggled_on
-	_tick_pending = -1
-
-
-## 面板上的「打印电路输出」：机器人每拍把 clk / move / rotation / 寄存器 Q 打到控制台。
-## 只影响日志，不改求值结果；关掉后 zero 开销（step_beat 里只多一次 bool 判断）。
-func _build_print_circuit_check() -> void:
-	var box := get_node_or_null("StatsContainer/StatsDisplay")
-	if box == null:
-		return
-	_print_circuit_check = CheckButton.new()
-	_print_circuit_check.text = "打印电路输出"
-	_print_circuit_check.tooltip_text = "机器人每拍在控制台打一行：电路名 / clk / move / rotation / 寄存器 Q"
-	_print_circuit_check.mouse_filter = Control.MOUSE_FILTER_PASS
-	var esys = _get_entity_system()
-	_print_circuit_check.set_pressed_no_signal(
-			false if esys == null else bool(esys.debug_print_circuit))
-	_print_circuit_check.toggled.connect(_on_print_circuit_toggled)
-	box.add_child(_print_circuit_check)
-
-func _on_print_circuit_toggled(toggled_on: bool) -> void:
-	var esys = _get_entity_system()
-	if esys == null:
-		# 系统还没建好（或本场景没有实体层）：先记下意图，等 _process 里能拿到系统再落地
-		_print_circuit_pending = 1 if toggled_on else 0
-		return
-	esys.debug_print_circuit = toggled_on
-	_print_circuit_pending = -1
+	_apply_opt(OPT_TICK, toggled_on)
 
 
 # 实体层系统（机器人场景才有；逻辑场景返回 null）
@@ -450,6 +813,35 @@ func _get_entity_system():
 	if lm == null:
 		return null
 	return lm.get_layer_system("SWEntityLayer")
+
+
+## 面板上的「清空实体」：一键把实体层的机器人/箱子清场。
+## 压测与排障用——放了一堆机器人后想从头再摆，不必逐个擦除或重进场景。
+## 只动实体层自己的表（_entities / 占格 / 批量平面），建筑与电路网表不受影响；
+## 视觉层先停动画再清，避免清完还去 attach 一个已删实体。
+func _build_clear_ents_btn() -> void:
+	var box := get_node_or_null("StatsContainer/StatsDisplay")
+	if box == null:
+		return
+	_clear_ents_btn = Button.new()
+	_clear_ents_btn.text = "清空实体"
+	_clear_ents_btn.tooltip_text = "清掉实体层所有机器人/箱子（含批量平面与占格表）。建筑、电路不受影响；切场景时存档会记住清空后的状态"
+	_clear_ents_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	_clear_ents_btn.pressed.connect(_on_clear_ents_pressed)
+	box.add_child(_clear_ents_btn)
+
+
+func _on_clear_ents_pressed() -> void:
+	var esys = _get_entity_system()
+	if esys == null or not esys.has_method("clear_entities"):
+		# 逻辑场景没有实体层：按下去没有可清的东西，不要静默失败到让人以为按钮坏了
+		print("[PerfMonitor] 本场景没有实体层，清空实体跳过")
+		return
+	var n: int = 0
+	if esys.has_method("get_entity_count"):
+		n = int(esys.get_entity_count())
+	esys.call("clear_entities")
+	print("[PerfMonitor] 已清空实体: %d" % n)
 
 
 ## 面板上的 LOD 一行：图集档 / 内容档 / 相机缩放档
@@ -500,6 +892,245 @@ func _update_speed_label() -> void:
 			"  已跳过" if below else ""]
 
 
+## 电路 clk 频率滑动条：拖一下就改推进速度，不重编电路、不重建网表。
+## 机器人场景写 SWRobotTick.period_sec（一拍 = 一个完整 clk 周期）；
+## 逻辑场景写 SWBuildLayerSystem.set_clock_hz（≤30Hz 逐相位推进；更高时系统自己攒成
+## 一次批量推进：3000Hz = 每秒 30 次 × 每次 100 拍，具体拍数看 tooltip）。
+##
+## 刻度用对数：线性铺到 100kHz 的话 1~60Hz 只占 0.06% 行程，正常速度根本没法微调。
+func _build_clock_hz_slider() -> void:
+	var box := get_node_or_null("StatsContainer/StatsDisplay")
+	if box == null:
+		return
+	var row := HBoxContainer.new()
+	row.name = "ClockHzRow"
+	_clock_hz_slider = HSlider.new()
+	_clock_hz_slider.min_value = 0.0
+	_clock_hz_slider.max_value = 1.0
+	_clock_hz_slider.step = 0.001
+	_clock_hz_slider.custom_minimum_size = Vector2(110, 0)
+	_clock_hz_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_clock_hz_slider.tooltip_text = "每秒跑多少个完整时钟周期（clk 低+高算一个）。只改推进速度，不改电路行为"
+	_clock_hz_label = Label.new()
+	_clock_hz_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	# 固定宽度 + 超长裁切：数字位数一变（1Hz → 100kHz）标签就会变宽，把滑动条挤得左右跳
+	_clock_hz_label.custom_minimum_size = Vector2(92, 0)
+	_clock_hz_label.clip_text = true
+	row.add_child(_clock_hz_label)
+	row.add_child(_clock_hz_slider)
+	box.add_child(row)
+	# 先接信号再赋初值：反过来时首帧那一下 _on_clock_hz_changed 会在连接前丢掉
+	_clock_hz_slider.value_changed.connect(_on_clock_hz_changed)
+	var hz0: float = _read_clock_hz()
+	_clock_hz_slider.set_value_no_signal(hz_to_slider(hz0))
+	_update_clock_hz_label(hz0)
+
+## 滑动条位置(0..1) ↔ 频率(Hz) 的对数换算。面板与用例共用同一份公式，避免两边各写一套。
+func hz_to_slider(hz: float) -> float:
+	return log(clampf(hz, CLOCK_HZ_MIN, CLOCK_HZ_MAX) / CLOCK_HZ_MIN) \
+			/ log(CLOCK_HZ_MAX / CLOCK_HZ_MIN)
+
+func slider_to_hz(t: float) -> float:
+	return CLOCK_HZ_MIN * pow(CLOCK_HZ_MAX / CLOCK_HZ_MIN, clampf(t, 0.0, 1.0))
+
+
+func _on_clock_hz_changed(t: float) -> void:
+	var hz: float = slider_to_hz(t)
+	_val_pending[OPT_CLOCK_HZ] = hz
+	_flush_clock_hz(hz)
+	# 标签必须在这里直接刷新：_flush 只有真写进对象时才会清掉待落地值，
+	# 系统还没就绪时标签会一直停在旧频率（看起来「拖了没反应」）
+	_update_clock_hz_label(hz)
+
+
+## 每帧保底：任何路径把频率改了（节拍器自己改周期、建筑层被别处 set_clock_hz、
+## 或者待落地值刚生效），滑动条位置与文字都要跟着走，不能只在拖动时更新一次
+func _sync_clock_hz_ui() -> void:
+	if _clock_hz_slider == null:
+		return
+	var hz: float
+	if _val_pending.has(OPT_CLOCK_HZ):
+		hz = float(_val_pending[OPT_CLOCK_HZ])
+		_flush_clock_hz(hz)
+		# 落地了就以真值为准（可能被系统钳住上限）
+		if not _val_pending.has(OPT_CLOCK_HZ):
+			hz = _read_clock_hz()
+	else:
+		hz = _read_clock_hz()
+	var t: float = hz_to_slider(hz)
+	if absf(_clock_hz_slider.value - t) > 0.0005:
+		_clock_hz_slider.set_value_no_signal(t)
+	_update_clock_hz_label(hz)
+
+
+## 频率落地：机器人场景写节拍器，其它场景写建筑层。**按场景归属分流**，
+## 不能「有节拍器就写节拍器」—— 分屏里右屏电路面板也得能调自己的 clk
+func _flush_clock_hz(hz: float) -> void:
+	if _is_entity_scene():
+		var tick = _get_robot_tick()
+		if tick != null:
+			tick.call("set_period", 1.0 / maxf(hz, CLOCK_HZ_MIN))
+			_val_pending.erase(OPT_CLOCK_HZ)
+			return
+	var sys := _get_build_system()
+	if sys != null and sys.has_method("set_clock_hz"):
+		sys.set_clock_hz(hz)
+		_val_pending.erase(OPT_CLOCK_HZ)
+
+
+## 当前生效的 clk 频率（Hz）：机器人节拍器优先，否则建筑层系统。读不到时给 30（逻辑场景默认）。
+func _read_clock_hz() -> float:
+	# 机器人场景读节拍器，其它场景读建筑层：与 _flush_clock_hz 同一套分流口径
+	if _is_entity_scene():
+		var tick = _get_robot_tick()
+		if tick != null:
+			var p: float = float(tick.get("period_sec"))
+			if p <= 0.0:
+				return CLOCK_HZ_MIN
+			return clampf(1.0 / p, CLOCK_HZ_MIN, CLOCK_HZ_MAX)
+	var sys := _get_build_system()
+	if sys != null and sys.has_method("get_clock_hz"):
+		var hz: float = clampf(sys.get_clock_hz(), CLOCK_HZ_MIN, CLOCK_HZ_MAX)
+		if hz > 0.0:
+			return hz
+	return 30.0
+
+
+## 标签只写频率：后面的「N 拍/次」「帧率上限」会把这一行撑宽、把滑块挤歪，
+## 拍数信息在 tooltip 里看（或看 FPS 行）就够了。
+func _update_clock_hz_label(hz: float) -> void:
+	if _clock_hz_label == null:
+		return
+	# 上千赫换单位：100000 Hz 这个长度会把这一行撑出去；MHz/GHz 档复用 _format_hz
+	_clock_hz_label.text = "clk " + _format_hz(hz)
+	#「一次跑几拍」这种信息挤在标签里会把行宽撑变、滑块来回跳，改放 tooltip
+	if _clock_hz_slider != null:
+		var tip := "每秒跑多少个完整时钟周期（clk 低+高算一个）。只改推进速度，不改电路行为"
+		var sys := _get_build_system()
+		if _get_robot_tick() == null and sys != null and sys.has_method("get_cycles_per_step"):
+			var n: int = int(sys.get_cycles_per_step())
+			if n > 1:
+				tip += "\n当前一次推进 %d 个完整周期" % n
+		_clock_hz_slider.tooltip_text = tip
+
+
+## 面板上的「TC 事件内核」开关：与时序面板的同名开关共用全局旗标 SwDefine.tc_sim_enabled。
+## 各 bundle 下一拍懒同步换心（寄存器状态搬运、不倒带）；两处勾选态经旗标互相同步。
+## 放在 clk 滑条正下方：调频与换内核都是「电路怎么推进」的设置，找的速度快。
+func _build_tc_kernel_check() -> void:
+	var box := get_node_or_null("StatsContainer/StatsDisplay")
+	if box == null:
+		return
+	_tc_kernel_check = CheckButton.new()
+	_tc_kernel_check.name = "TcKernelCheck"
+	_tc_kernel_check.text = "TC 事件内核（门级离散事件）"
+	_tc_kernel_check.tooltip_text = (
+			"把电路仿真内核换成 TC 门级离散事件（真门延迟 / 两相寄存器 / 时序分析 / 如实环振）。"
+			+ "\n下一拍生效，寄存器状态搬运不倒带；取消勾选回旧逐拍内核。与时序面板里是同一个开关。")
+	_tc_kernel_check.mouse_filter = Control.MOUSE_FILTER_PASS
+	_tc_kernel_check.set_pressed_no_signal(SwDefine.tc_sim_enabled)
+	_tc_kernel_check.toggled.connect(_on_tc_kernel_toggled)
+	box.add_child(_tc_kernel_check)
+	#紧跟 clk 滑条那一行下面（实际刷新率行被顺次挤到再下一行）
+	var row := box.get_node_or_null("ClockHzRow")
+	if row != null:
+		box.move_child(_tc_kernel_check, row.get_index() + 1)
+
+
+func _on_tc_kernel_toggled(toggled_on: bool) -> void:
+	SwDefine.tc_sim_enabled = toggled_on
+
+
+## 面板上的「实际刷新率」：节拍器窗口内真跑掉的拍数 / 真实时间。
+## 为什么单独一行而不是接在 clk 标签后面：那一行有滑块，标签变宽会把滑块挤得左右跳。
+## 与 clk 设定值对齐看：两者相等说明没限速，实际值偏低说明触发了物理帧预算，
+## 且降频倍率会标出来。
+func _build_actual_hz_label() -> void:
+	var box := get_node_or_null("StatsContainer/StatsDisplay")
+	if box == null:
+		return
+	_actual_hz_label = Label.new()
+	_actual_hz_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_actual_hz_label.tooltip_text = (
+			"虚拟 = 逻辑上推进的拍率（含快进跳过的拍）；实算 = CPU 真正逐相位算出的拍率。"
+			+ "没快进时两者相等。低于 clk 设定值 = 触发物理帧预算限速（慢的是求值，不是设定值错）")
+	_actual_hz_label.text = "实际刷新率: -"
+	#固定宽度 + 裁切：数字位数变化（1Hz ↔ 3.8GHz）不该把整行挤得左右跳
+	_actual_hz_label.custom_minimum_size = Vector2(320, 0)
+	_actual_hz_label.clip_text = true
+	box.add_child(_actual_hz_label)
+	#紧跟在 clk 滑块那一行下面：两者是对照关系
+	var row := box.get_node_or_null("ClockHzRow")
+	if row != null:
+		box.move_child(_actual_hz_label, row.get_index() + 1)
+
+
+## 实际刷新率刷新。机器人场景才有节拍器；逻辑场景（建筑层）不跑这一行，直接隐藏
+func _update_actual_hz_label() -> void:
+	if _actual_hz_label == null:
+		return
+	var tick = _get_robot_tick()
+	if tick == null or not tick.has_method("get_actual_hz"):
+		_actual_hz_label.visible = false
+		return
+	_actual_hz_label.visible = true
+	var hz: float = float(tick.call("get_actual_hz"))
+	var scale: float = 1.0
+	if tick.has_method("get_slow_scale"):
+		scale = float(tick.call("get_slow_scale"))
+	#1.02 而不是 1.0：恢复过程里 slow_scale 会停在 1.0001 这种尾数上，不该标成「限速」
+	var limited: bool = scale > 1.02
+	if limited:
+		_actual_hz_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+	else:
+		_actual_hz_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	# P6 双口径：虚拟（逻辑拍率，含快进跳拍）/ 实算（CPU 真算的拍率）。
+	# 没快进时两者相等，只显示一个；快进生效时虚拟≫实算，并列显示让玩家看懂
+	# 「逻辑上跑了多快」与「CPU 实际算了多快」的区别。
+	var real_hz: float = hz
+	if tick.has_method("get_real_hz"):
+		real_hz = float(tick.call("get_real_hz"))
+	var txt: String
+	if hz > real_hz * 1.05 + 0.01:
+		txt = "虚拟 %s / 实算 %s" % [_format_hz(hz), _format_hz(real_hz)]
+	else:
+		txt = "实际刷新率: %s" % _format_hz(hz)
+	_actual_hz_label.text = txt + (("  限速 ×%.1f" % scale) if limited else "")
+
+
+## 频率文本：上千赫换单位，否则 100000.0 Hz 这个长度会把这一行撑出去。
+## P6：快进虚拟频率可达 MHz/GHz（短周期闭环跳 10⁶ 拍），补 MHz/GHz 档。
+func _format_hz(hz: float) -> String:
+	if hz <= 0.01:
+		return "0"
+	if hz >= 1000000000.0:
+		return "%.2f GHz" % (hz / 1000000000.0)
+	if hz >= 1000000.0:
+		return "%.2f MHz" % (hz / 1000000.0)
+	if hz >= 1000.0:
+		return "%.2f kHz" % (hz / 1000.0)
+	return "%.1f Hz" % hz
+
+
+## 机器人节拍器（机器人场景才有；逻辑场景返回 null）。按方法名认，不依赖具体类型
+##
+## 先看**同层兄弟**（本面板是场景根的子节点，SWRobotTick 也在根下）：
+## 用 get_tree().current_scene 取不到时（面板被单独实例化、测试里直接 add_child 场景）
+## 会静默失败——拉滑动条看起来一点反应都没有。current_scene 只做兜底。
+func _get_robot_tick():
+	var parent := get_parent()
+	if parent != null:
+		var n := parent.get_node_or_null("SWRobotTick")
+		if n != null and n.has_method("set_period"):
+			return n
+	var root := get_tree().current_scene if is_inside_tree() else null
+	if root != null:
+		var n2 := root.get_node_or_null("SWRobotTick")
+		if n2 != null and n2.has_method("set_period"):
+			return n2
+	return null
+
+
 ## 手持为空且鼠标悬停在建筑物上时，显示建筑物基本信息
 func _update_build_tooltip() -> void:
 	if build_info_label == null:
@@ -508,8 +1139,14 @@ func _update_build_tooltip() -> void:
 	var mouse_view_pos := viewport.get_mouse_position()
 	var show := false
 	# 鼠标在统计面板上、正在按住鼠标操作、或手持物品不为空时不显示
+	# 收起后 StatsContainer 只有 24x31，但里面那列 StatsDisplay（含按钮）保留整列尺寸，
+	# PanelContainer 的鼠标矩形仍是整列：那样鼠标在左上角大片空白里就被当「在面板上」，
+	# 地图拖动/建筑悬停全被吃掉。收起时改成只放行按钮那一小块。
+	var panel_rect: Rect2 = stats_container.get_global_rect()
+	if not _expandMonitor and button != null:
+		panel_rect = button.get_global_rect()
 	if stats_container != null and stats_container.visible \
-			and stats_container.get_global_rect().has_point(mouse_view_pos):
+			and panel_rect.has_point(mouse_view_pos):
 		show = false
 	elif Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
 			or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
@@ -538,11 +1175,23 @@ func _format_build_info(build: SWBuildItemDefine) -> String:
 	if _ct == SwDefine.CircuitComponentType.EXTERNAL_INPUT \
 			or _ct == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		lines.append("接口名: %s" % str(build.get("io_name")))
+		lines.append(_port_wiring_text(build))
 	lines.append("ID: %d" % build.id)
 	lines.append("位置: (%d, %d)" % [build.buildAxisPos.x, build.buildAxisPos.y])
 	lines.append("朝向: %s" % _dir_to_text(build.rotation))
 	lines.append("类型: %s" % _comp_type_to_text(build.buildDefine.circuit_component_type))
-	lines.append("信号: %s" % _signal_to_text(build.signal_state))
+	lines.append("信号: %s" % _build_signal_text(build))
+	#输出接口在分屏里会被「实体镜像」接管（live_level >= 0 时 outputLevel() 直接返回镜像值），
+	#而上面「端子」那行读的是本电路 net 的本地电平。两份仿真一旦不同步，同一个框里就会
+	#出现「端子: net X (高)」+「信号: 输入低电平」这种自相矛盾 —— 这里把两份值摊开写明来源
+	if _ct == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+		var live = build.get("live_level")
+		if live != null and int(live) >= 0:
+			var comp = build.getCircuitCompoent()
+			var local_lv: int = -1
+			if comp != null and comp.has_method("readLevel"):
+				local_lv = int(comp.call("readLevel"))
+			lines.append("电平来源: 实体镜像 %d / 本地 %d" % [int(live), local_lv])
 	#灯泡：悬空引脚与「接在低电平线上」在 signal_state 上是同一个 LOW，光看「信号」
 	#分不出是没接上还是真接到了低电平，这里补一行引脚摘要（悬空方向 + 驱动数）
 	if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.LED:
@@ -596,6 +1245,26 @@ func _format_pin_summary(build: SWBuildItemDefine) -> String:
 	return text
 
 
+## 接口元件的接线自检：端子朝哪面、接的是哪根 net、那根 net 现在什么电平。
+## 「信号」只说明读到的值；读成低的时候必须能区分「端子悬空」和「真的接在低电平线上」，
+## 否则玩家会把接线问题当成电路问题（端子朝左、线却从上下进来，就是这种）
+func _port_wiring_text(build: SWBuildItemDefine) -> String:
+	var pins = build.buildDefine.build_pin if build.buildDefine != null else null
+	if pins == null or pins.is_empty():
+		return "端子: -"
+	var pin: SWBuildPinDefine = pins[0]
+	#元件里的 pin_dir 是本地朝向，世界方向要加上旋转
+	var world_dir: int = posmod(int(pin.pin_dir) + int(build.rotation), 4)
+	var comp = build.getCircuitCompoent()
+	var net: SWNet = null
+	if comp != null and comp.pinNetMap != null:
+		net = comp.pinNetMap.get(world_dir, null)
+	if net == null:
+		return "端子: %s  线: 悬空（这一面没有线）" % _dir_to_text(world_dir)
+	return "端子: %s  线: net %d (%s)" % [_dir_to_text(world_dir), net.netId,
+			"高" if net.curSignal == SwDefine.CircuitSignal.HIGH else "低"]
+
+
 func _dir_to_text(dir: int) -> String:
 	match dir:
 		SwDefine.SW_Dir.UP: return "上"
@@ -630,6 +1299,31 @@ func _signal_to_text(signal_value: int) -> String:
 		SwDefine.CircuitSignal.HIGH: return "输入高电平"
 	return "输入无信号"
 
+
+## 电线类元件的「信号」不能读 signal_state：仿真只把电平写进 net.curSignal
+## （CPU/GPU 两内核都维护，连线颜色同口径），电线组件的 setValue 无人调用，
+## signal_state 恒为 NONE —— 直接读就是「悬浮电线永远显示输入无信号」。
+## 桥梁有竖/横两根独立 net，摊开写；其余元件仍走 signal_state。
+func _build_signal_text(build: SWBuildItemDefine) -> String:
+	var comp := build.getCircuitCompoent()
+	if comp is SWBuildCompoentCircuitWireCross:
+		var cross := comp as SWBuildCompoentCircuitWireCross
+		return "竖 %s / 横 %s" % [_net_signal_text(cross.v_net), _net_signal_text(cross.h_net)]
+	if comp is SWBuildCompoentCircuitTunnel:
+		return _net_signal_text((comp as SWBuildCompoentCircuitTunnel).net)
+	if comp is SWBuildCompoentCircuitWire:
+		return _net_signal_text((comp as SWBuildCompoentCircuitWire).net)
+	return _signal_to_text(build.signal_state)
+
+
+func _net_signal_text(net: SWNet) -> String:
+	if net == null:
+		return "无信号（未连网）"
+	match net.curSignal:
+		SwDefine.CircuitSignal.HIGH: return "高电平"
+		SwDefine.CircuitSignal.LOW: return "低电平"
+	return "无信号（无驱动）"
+
 func _circuit_to_text(circuit: SwDefine.SWCircuitData) -> String:
 	if circuit:
 		return str(circuit.circuitID)
@@ -663,7 +1357,17 @@ func _set_layer_visible_recursive(node: Node, is_visible: bool) -> void:
 			_set_layer_visible_recursive(child, is_visible)
 
 
+# 收起态的面板尺寸（只留展开按钮那一块）。
+# 为什么不是 24x31：PanelContainer 的 stylebox 是二十来像素的边距，
+# 24 宽会把按钮整个挤到面板外（面板看起来只剩一条空条、没有「→」）。
+const COLLAPSED_SIZE := Vector2(52, 34)
+
+
 func expandMonitor(expand: bool) -> void:
+	# 收起态只留「→」小按钮：StatsDisplay 整列要跟着一起藏，
+	# 否则收起后只剩按钮、展开后按钮与条目一起消失（面板等于看不见）
+	if stats_display != null:
+		stats_display.visible = expand
 	fps_label.visible = expand
 	memory_label.visible = expand
 	object_label.visible = expand
@@ -675,18 +1379,29 @@ func expandMonitor(expand: bool) -> void:
 	if redraw_chunk_label != null:
 		redraw_chunk_label.visible = expand
 	log_btn.visible = expand
-	if vsync_check != null:
-		vsync_check.visible = expand
-	if map_switch != null:
-		map_switch.visible = expand
-	if async_load_check != null:
-		async_load_check.visible = expand
-	if hover_info_check != null:
-		hover_info_check.visible = expand
+	# 场景专有开关（垂直同步/异步加载/地图显示/建筑信息/跟随电平）：同样记「想要」，
+	# 由分类过滤决定本场景是否显示，而不是无脑跟着展开全亮
+	for node in _scene_only_members():
+		var c := node as Control
+		if c != null:
+			_cat_ok(c, expand, "")
+	# 分类条目（实体层专有）记「想要」而不是直接写 visible：
+	# 纯电路场景里它们必须始终藏着，收起再展开也不能被点亮
+	if _clear_ents_btn != null:
+		_cat_ok(_clear_ents_btn, expand, CAT_ENTITY)
+	if _actual_hz_label != null:
+		_cat_ok(_actual_hz_label, expand, CAT_ENTITY)
+	# clk 滑条行：单场景里两侧各管各的推进速度（机器人写 SWRobotTick，电路写建筑层
+	# set_clock_hz）都显示；分屏里电路那半边由机器人节拍驱动，没有自己的 clk（见 _cat_tag_of）
+	if _clock_hz_slider != null and _clock_hz_slider.get_parent() is Control:
+		_cat_ok(_clock_hz_slider.get_parent() as Control, expand, "")
 	if not expand and build_info_label != null:
 		build_info_label.visible = false
 	if _speed_label != null:
 		_speed_label.visible = expand
+	if _tc_kernel_check != null:
+		_tc_kernel_check.visible = expand
+	_apply_category_visibility()
 	if stats_container != null:
 		stats_container.custom_minimum_size = Vector2.ZERO
 		if expand:
@@ -695,19 +1410,67 @@ func expandMonitor(expand: bool) -> void:
 			call_deferred("_apply_collapsed_size")
 	if button != null:
 		button.text = "→" if not expand else "←"
+		# 收起态：那一列统计整体不显示，按钮若还按整列宽去排，会被排到屏幕右侧看不见；
+		# 这里把按钮压成按钮自身尺寸（godot 的 Button 会按文字重算最小尺寸）
+		button.custom_minimum_size = Vector2.ZERO
+		if not expand and button.size_flags_horizontal != Control.SIZE_SHRINK_END:
+			button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		if expand and button.size_flags_horizontal != Control.SIZE_SHRINK_BEGIN:
+			button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
 
 func _apply_collapsed_size() -> void:
-	if stats_container == null or button == null or _expandMonitor:
+	if stats_container == null:
 		return
-	var pad := Vector2(0, 0)
-	stats_container.size = button.get_combined_minimum_size() + pad
+	# 只收容器、不收内容：整列统计仍然全部布局（按钮排在它平常那一行），
+	# 容器用 clip_contents 只露出左上角那一块。
+	# 为什么不能收内容：这列是 VBox，Item 关闭可见性后不占槽位，
+	# 按钮会被排到最顶上、又整颗被 stylebox 边距/角标裁掉 —— 面板看起来「没有了」
+	stats_container.clip_contents = true
+	stats_container.offset_right = stats_container.offset_left + COLLAPSED_SIZE.x
+	stats_container.offset_bottom = stats_container.offset_top + COLLAPSED_SIZE.y
+	stats_container.size = COLLAPSED_SIZE
+	# PanelContainer 只按最小尺寸撑开子节点、不会帮它收缩回容器大小，
+	# 而子节点一旦自己被改小，PanelContainer 下一帧又会按它的最小尺寸重新撑回去。
+	# 所以这里不动布局，只把内容整体挪到左上角、统一 clip：
+	# 按钮原本排在整列最右边那颗圆角角标上（会被裁掉），挪到 0,0 才看得见
+	if stats_display != null:
+		stats_display.position = Vector2.ZERO
+		# 整列保持隐藏（它一显示，VBox 就会按可见条目把按钮排到列尾）
+	if button != null:
+		# 但 VBox 里的子节点一旦不可见就不画，所以按钮在这里临时脱离这一列：
+		# 直接由 StatsContainer 排到左上角，收起态才有那颗「→」可点。
+		# 展开时再挂回列里（见 _apply_expanded_size）
+		if button.get_parent() == stats_display:
+			stats_display.remove_child(button)
+			stats_container.add_child(button)
+		button.visible = true
+		button.custom_minimum_size = COLLAPSED_SIZE
+		button.size = COLLAPSED_SIZE
+		button.position = Vector2.ZERO
 
 
 func _apply_expanded_size() -> void:
 	if stats_container == null or not _expandMonitor:
 		return
-	stats_container.size = stats_container.get_combined_minimum_size()
+	stats_container.clip_contents = false
+	# 收起态按钮临时挂到容器上当「→」用，展开时挂回统计列的最上面
+	if button != null and stats_display != null and button.get_parent() == stats_container:
+		stats_container.remove_child(button)
+		stats_display.add_child(button)
+		stats_display.move_child(button, 0)
+		button.custom_minimum_size = Vector2.ZERO
+	# 统计行是分批挂上来的（clk 滑条 / TC 开关 / 实际刷新率都在统计列建好之后才加）：
+	# 子列的最小尺寸缓存不刷新的话，面板会停在「只有前几行」那次的高度，
+	# 后加的行就画到面板外面（被底部工具栏盖住，看起来像丢了）
+	if stats_display != null:
+		stats_display.update_minimum_size()
+	var want: Vector2 = stats_container.get_combined_minimum_size()
+	# 锚左上角的 Control 改尺寸必须连带改 offset_right/offset_bottom：
+	# 只写 size 的话，容器下一帧布局会按旧 offset 把它裁回去（面板只剩第一行）
+	stats_container.offset_right = stats_container.offset_left + want.x
+	stats_container.offset_bottom = stats_container.offset_top + want.y
+	stats_container.size = want
 
 
 func _on_button_pressed() -> void:

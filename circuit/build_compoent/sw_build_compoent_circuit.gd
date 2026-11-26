@@ -277,9 +277,12 @@ func netBit(dir:SwDefine.SW_Dir) -> int:
 	var net:SWNet = inNets[dir]
 	if net == null:
 		return 0
-	#本轮已解析过就直接读缓存，热点里省掉 signalNow → resolveNetSignal 两次脚本调用
+	#本轮已解析过就直接读缓存，热点里省掉 signalNow → resolveNetSignal 两次脚本调用。
+	#「跟随电平」关掉时（backfill_net_signal=false）后端照算但不回填 net，sigEpoch 永远落后；
+	#此时若还走 resolveNetSignal 会掉回旧组件链重求值并标脏 _dirtyNets，电线纹理照样变色——
+	#所以冻结期直接读 curSignal（最后一次回填值），不触发求值、不标脏。
 	var cc:SWCircuitControl = net.circuit
-	if cc != null and net.sigEpoch != cc._curEpoch:
+	if cc != null and cc.backfill_net_signal and net.sigEpoch != cc._curEpoch:
 		cc.resolveNetSignal(net)
 	return 1 if net.curSignal == SwDefine.CircuitSignal.HIGH else 0
 

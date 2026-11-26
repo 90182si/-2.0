@@ -123,42 +123,75 @@ func _wire_systems() -> void:
 		hudSystem.load_requested.connect(_on_load_requested)
 		
 func _on_save_requested() -> void:
+	_prompt_save_dialog(Callable())
+
+#真正写盘：建筑表 + 同名 .swcir，并把名字记成「当前存档」。
+#返回值 = 写成功了没有（headless 里 user:// 写不进去时是 false，但不拦后续绑定流程）
+func save_circuit_now(name: String) -> bool:
+	if name.is_empty():
+		return false
+	if buildSystem == null:
+		push_error("[Save] buildSystem 为 null!")
+		return false
+	var builds = buildSystem.build_manager.getAllBuilds()
+	#缩略图抓本层所在的视口：单场景时它就是根视口；分屏时本层在子视口里，
+	#抓根视口会把右边的电路场景一起拍进去
+	var vp = get_viewport()
+	var ok = SWSaveManager.save_builds(name, builds, vp, {})
+	if not ok:
+		push_warning("[Save] 存档失败: " + name)
+		return false
+	current_save_name = name
+	#电路单独存同名 .swcir（机器人场景靠它加载）；没有接口电路时不生成文件
+	var cir_path: String = CIR_MANAGER.export_all(name, builds)
+	if cir_path != "":
+		print("[Save] 电路文件: ", cir_path)
+	#刚存过，文件已经是最新结构：退出时不用再整表导出一遍
+	if SESSION.edited_save == name:
+		SESSION.edited_save = ""
+	print("[Save] 存档成功: ", name)
+	return true
+
+#「先存盘再绑定」的统一入口：有名字就直接存，没名字才弹保存框（存完再回调）。
+#默认名取本次打开电路时用的那个（current_save_name），没有才回落到会话名
+func prompt_save_circuit(on_saved: Callable) -> void:
 	if buildSystem != null and buildSystem.is_job_running():
 		buildSystem.notify_job_busy("任务进行中，请稍候再保存")
 		return
+	var name: String = current_save_name
+	if name.is_empty():
+		name = SESSION.current_save_name
+	if not name.is_empty():
+		#存档失败（磁盘/权限）也继续往下走：绑定用的是导出物，别让玩家卡在这里
+		save_circuit_now(name)
+		_notify_saved(on_saved, name)
+		return
+	#无界面（自动测试）里没人能点保存框：直接往下走，别把流程挂在这里
+	if DisplayServer.get_name() == "headless":
+		_notify_saved(on_saved, "")
+		return
+	_prompt_save_dialog(on_saved)
+
+func _notify_saved(on_saved: Callable, name: String) -> void:
+	if on_saved.is_valid():
+		on_saved.call(name)
+
+#弹保存框；on_saved 在存成功后回调（「应用到机器人」靠它接着往下走）
+func _prompt_save_dialog(on_saved: Callable) -> void:
 	var dialog = preload("res://ui/sw_save_dialog.tscn").instantiate()
 	#回填当前存档名：覆盖保存不用每次重新敲一遍
 	dialog.call("set_default_name", current_save_name)
 	dialog.save_confirmed.connect(func (name: String):
 		print("[Save] 开始保存: ", name)
-		if buildSystem == null:
-			push_error("[Save] buildSystem 为 null!")
-			return
-		# 先隐藏对话框再截图
+		#先隐藏对话框再截图，否则缩略图里会有弹框
 		dialog.visible = false
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		var builds = buildSystem.build_manager.getAllBuilds()
-		print("[Save] 获取到建筑物: ", builds.size())
-		#缩略图抓本层所在的视口：单场景时它就是根视口；分屏调试时本层在子视口里，
-		#抓根视口会把右边的电路场景一起拍进去
-		var vp = get_viewport()
-		print("[Save] viewport: ", vp)
-		var ok = SWSaveManager.save_builds(name, builds, vp, {})
-		if ok:
-			print("[Save] 存档成功: ", name)
-			#存过一次就是当前存档，下次再存直接覆盖这个名字
-			current_save_name = name
-			#电路单独存同名 .swcir（机器人场景靠它加载）；没有接口电路时不生成文件
-			var cir_path: String = CIR_MANAGER.export_all(name, builds)
-			if cir_path != "":
-				print("[Save] 电路文件: ", cir_path)
-			#刚存过，文件已经是最新结构：退出时不用再整表导出一遍
-			#（上万元件跑一趟网表生成不便宜，而这个标记只为「没存就退出」兜底）
-			if SESSION.edited_save == name:
-				SESSION.edited_save = ""
+		if save_circuit_now(name):
+			_notify_saved(on_saved, name)
 		else:
-			push_warning("[Save] 存档失败: " + name)
+			#存不下（磁盘/权限）也别把人卡住：绑定用的导出物已经在新结构上了
+			_notify_saved(on_saved, name)
 	)
 	get_tree().paused = true
 	get_tree().root.add_child(dialog)

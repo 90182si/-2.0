@@ -1,0 +1,207 @@
+﻿
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:85)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:95)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:99)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:114)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:121)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:134)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:139)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:154)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+     at: GDScript::reload (res://test/circuit/test_robot_dir_io.gd:157)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  ERROR: Failed to load script "res://test/circuit/test_robot_dir_io.gd" with error "Parse error".
+     at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+     GDScript backtrace (most recent call first):
+         [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+         [1] _parse_script (res://addons/gut/test_collector.gd:76)
+         [2] add_script (res://addons/gut/test_collector.gd:128)
+         [3] add_script (res://addons/gut/gut.gd:1070)
+         [4] add_directory (res://addons/gut/gut.gd:1093)
+         [5] _apply_options (res://addons/gut/gut_config.gd:136)
+         [6] apply_options (res://addons/gut/gut_config.gd:207)
+>        [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+>        [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+         [9] main (res://addons/gut/cli/gut_cli.gd:297)
+         [10] _init (res://addons/gut/gut_cmdln.gd:39)
+  [33m[GUT WARNING]:  [0mIgnoring script res://test/circuit/test_robot_dir_io.gd because it does not extend GutTest
+  [4m
+  
+  res://test/circuit/test_affine_chain_ff.gd
+  [0m* test_matrix_power_matches_iteration
+  * test_matrix_power_homomorphism_and_large_jump
+  * test_mat_mul_associative
+  * test_guard_rejects_nonaffine_real_chain
+  * test_robot_falls_back
+  * test_dim_limit_falls_back
+  [1m6/6 passed.
+  [0m[4m
+  
+  res://test/circuit/test_bench_16x.gd
+  [0m* test_bench_16x
+  [MEM]读档后 static=694.6MB obj=179760 orphan=120 builds=40896 circuits=0 prog(c/s/cpu/gpu)=16/0/16/0 nets=2992 neighbors
+=40896 chunks=0 idleCache=0 chunkBuf=0.0KB
+  [33m    120 Orphans[0m
+  [33m        * [SWMultiMeshInstance2D:<MultiMeshInstance2D#352170542964>(sw_multi_mesh_instance_2d.gd)]
+          * [@MultiMeshInstance2D@64:<MultiMeshInstance2D#352388648661>(sw_multi_mesh_instance_2d.gd)]
+          * [@MultiMeshInstance2D@65:<MultiMeshInstance2D#352472534746>(sw_multi_mesh_instance_2d.gd)]
+          * [@MultiMeshInstance2D@67:<MultiMeshInstance2D#352640306916>(sw_multi_mesh_instance_2d.gd)]
+          * [@MultiMeshInstance2D@69:<MultiMeshInstance2D#352808079086>(sw_multi_mesh_instance_2d.gd)]
+          * [@MultiMeshInstance2D@70:<MultiMeshInstance2D#352891965171>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#353479167766>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#353563053851>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#353646939936>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#353730826021>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#353814712106>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#353898598191>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#353982484276>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#354066370361>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#354150256446>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#354234142531>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#354318028616>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#354401914701>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#354485800786>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#354569686871>(sw_multi_mesh_instance_2d.gd)]
+          * [SWMultiMeshInstance2D:<MultiMeshInstance2D#354653572956>(sw_multi_mesh_instance_2d.gd)]
+> Tests               612
+> Passing Tests       583
+> Failing Tests        29
+> Asserts           96306/96356
+  Orphans           27473
+  Time              582.746s
+  
+  
+> [31m---- 29 failing tests ----
+  [0m
+  ERROR: 1 RID allocations of type 'N13RendererDummy15MaterialStorage13DummyMaterialE' were leaked at exit.
+  ERROR: 1 RID allocations of type 'N13RendererDummy15MaterialStorage11DummyShaderE' were leaked at exit.
+  ERROR: 27299 RID allocations of type 'N13RendererDummy11MeshStorage14DummyMultiMeshE' were leaked at exit.
+  ERROR: 27299 RID allocations of type 'N13RendererDummy9DummyMeshE' were leaked at exit.
+  ERROR: 5 RID allocations of type 'PN13RendererDummy14TextureStorage12DummyTextureE' were leaked at exit.
+  WARNING: 27299 RIDs of type "CanvasItem" were leaked.
+     at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2735)
+  WARNING: 6857667 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+     at: cleanup (core/object/object.cpp:2536)
+  ERROR: 154 resources still in use at exit (run with --verbose for details).
+     at: clear (core/io/resource.cpp:822)
+
+

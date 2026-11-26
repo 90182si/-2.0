@@ -81,7 +81,7 @@ func test_panel_checkbox_controls_system_tick() -> void:
 
 	mon._tick_check.button_pressed = false
 	assert_false(sys.tick_enabled, "取消勾选要直接停掉 system 的 tick")
-	assert_eq(mon._tick_pending, -1, "系统已就绪时不该留待落地意图")
+	assert_false(mon._val_pending.has(mon._opt_key(mon.OPT_TICK)), "系统已就绪时不该留待落地意图")
 
 	mon._tick_check.button_pressed = true
 	assert_true(sys.tick_enabled, "重新勾上要恢复 tick")
@@ -95,4 +95,5 @@ func test_panel_defers_when_system_missing() -> void:
 	assert_not_null(mon._tick_check, "面板要生成勾选框")
 	assert_null(mon._get_build_system(), "这个位置拿不到建筑层系统")
 	mon._tick_check.button_pressed = false
-	assert_eq(mon._tick_pending, 0, "意图要挂起等系统就绪，而不是丢掉")
+	assert_true(mon._val_pending.has(mon._opt_key(mon.OPT_TICK)), "意图要挂起等系统就绪，而不是丢掉")
+	assert_false(bool(mon._val_pending[mon._opt_key(mon.OPT_TICK)]), "挂起的意图应记住「关掉」")

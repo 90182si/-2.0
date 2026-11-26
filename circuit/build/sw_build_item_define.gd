@@ -4,6 +4,10 @@ class_name SWBuildItemDefine extends RefCounted
 var dirty:bool = true
 var buildState:SwDefine.SWBuildState = null
 var id:int
+#接口自动编号的次序键（只有输入/输出接口用；-1 = 不知道，退回按几何位置排）。
+#放置时取 id（= 创建顺序）；存档里存下来，读档后原样沿用 —— 否则「保存 → 关掉电路
+#界面 → 重新打开」编号会按存档里的建筑顺序重排一遍（玩家看到名字整体错位）。
+var port_order:int = -1
 var buildAxisPos:Vector2i
 var buildDefine:SWBuildDefine
 var rotation:SwDefine.SW_Dir = 0:
@@ -72,6 +76,10 @@ func rotOnce() -> void:
 	
 var signal_state:int = SwDefine.CircuitSignal.NONE
 var circuit_on:bool = false
+# 元件自带的 tint（默认白 = 不影响外观）。给「一个图集帧显示多种颜色」的元件用：
+# 图集帧画成中性色，颜色靠渲染时 texture × tint 得到（见 SWEntityVisual._make_tpl）。
+# 目前只有 LED 用它显示 8 色；改完要调 markColorDirty() + 重铺实例才生效
+var tint_color: Color = Color(1.0, 1.0, 1.0, 1.0)
 #var tunnel_pair_id:int = -1
 #var tunnel_extra_data:int = 0
 var in_loop:bool = false

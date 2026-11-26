@@ -21,8 +21,14 @@ const BUNDLE := preload("res://circuit/sim/sw_circuit_bundle.gd")
 # 多电路文件的复合 bundle（接口与 SWCircuitBundle 同名，实体层不用区分）
 const CIRCUIT_SET := preload("res://circuit/sim/sw_circuit_set.gd")
 
-const DIR_PATH := "user://saves"
 const FILE_EXT := ".swcir"
+
+# 电路文件与存档同目录：读 DSH_TEST_SAVE_DIR（单元测试沙箱）的逻辑复用存档管理器，
+# 避免两处各写一份、测试里一半走沙箱一半走真实存档。
+static var DIR_PATH: String:
+	get:
+		return SWSaveManager._get_save_dir()
+
 const VERSION := 1
 
 
@@ -110,7 +116,26 @@ static func _export_circuit(members: Array, index: int) -> Dictionary:
 	ins.sort_custom(func(a, b) -> bool: return str(a["name"]) < str(b["name"]))
 	outs.sort_custom(func(a, b) -> bool: return str(a["name"]) < str(b["name"]))
 	return {"index": index, "inputs": ins, "outputs": outs, "sources": sources,
-			"netlist": nl.to_dict()}
+			"regs": _regs_of(members, ex, nl), "netlist": nl.to_dict()}
+
+
+#寄存器现值：机器人侧读档后要能「接着上次那一刻」跑，而不是从 0 重来。
+#下标用 netlist 元件序（与 inputs/outputs/sources 同一套 dev 编号），按 dev 升序保证
+#同一存档导出两次逐字节相同
+static func _regs_of(members: Array, ex, nl: SWNetlist) -> Array:
+	var out: Array = []
+	for b in members:
+		if b == null or b.buildDefine == null:
+			continue
+		if b.buildDefine.circuit_component_type != SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+			continue
+		var dev: int = ex.dev_builds.find(b)
+		if dev < 0:
+			continue
+		var st: Dictionary = b.call("save_state") if b.has_method("save_state") else {}
+		out.append({"dev": dev, "q": int(st.get("q", 0)), "clk": int(st.get("clk", 0))})
+	out.sort_custom(func(a, b) -> bool: return int(a["dev"]) < int(b["dev"]))
+	return out
 
 
 #源元件当前电平（导出到 .swcir 的 sources 段）
@@ -235,6 +260,9 @@ static func build_bundle(circuit: Dictionary):
 	#依赖「开关当常量 1」的电路会因此整片恒 0，提示重新保存一次存档
 	if not circuit.has("sources") and not nl.src_devs.is_empty():
 		push_warning("[SWCirManager] 第 %s 条电路是旧版文件（无源电平），内部开关/按钮按 0 处理；重新保存一次存档即可修复" % str(circuit.get("index", 0)))
+	#寄存器现值：有 regs 段就按它续跑（旧文件没有这段，保持上电初值）
+	if circuit.has("regs"):
+		bundle.call("apply_regs", circuit.get("regs", []))
 	return bundle
 
 

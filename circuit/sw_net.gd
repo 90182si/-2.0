@@ -50,9 +50,11 @@ var _loadComps:Array[SWBuildCompoentCircuit] = []
 func _init() -> void:
 	wireGroup = SwDefine.SWWireGroup.new()
 
-#取本轮的最终电平：有电路控制时按源输入解析，否则退回上一轮发布值
+#取本轮的最终电平：有电路控制时按源输入解析，否则退回上一轮发布值。
+#「跟随电平」关掉时（backfill_net_signal=false）不触发求值，直接读最后一次回填值——
+#否则寄存器/reset 清零段经 netValue→signalNow 会掉回旧组件链重求值并标脏，电线照样变色。
 func signalNow() -> SwDefine.CircuitSignal:
-	if circuit != null and is_instance_valid(circuit):
+	if circuit != null and is_instance_valid(circuit) and circuit.backfill_net_signal:
 		return circuit.resolveNetSignal(self)
 	return curSignal
 

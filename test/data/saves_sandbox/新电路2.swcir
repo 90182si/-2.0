@@ -1,0 +1,96 @@
+{
+	"circuits": [
+		{
+			"index": 0,
+			"inputs": [
+				{
+					"dev": 0,
+					"name": "input_west_0",
+					"net_id": 1,
+					"nets": [
+						1
+					]
+				}
+			],
+			"netlist": {
+				"dev_clk_net": [
+					-1,
+					-1
+				],
+				"dev_d_net": [
+					-1,
+					-1
+				],
+				"dev_in_mask": [
+					0,
+					8
+				],
+				"dev_kind": [
+					1,
+					3
+				],
+				"dev_label": [
+					0,
+					1
+				],
+				"dev_out_mask": [
+					2,
+					0
+				],
+				"dev_pins": [
+					-1,
+					1,
+					-1,
+					-1,
+					-1,
+					-1,
+					-1,
+					1
+				],
+				"dev_role": [
+					1,
+					2
+				],
+				"name_table": [
+					"input_west_0",
+					"move"
+				],
+				"net_driver_flat": [
+					0
+				],
+				"net_driver_offs": [
+					0,
+					1
+				],
+				"net_ids": [
+					1
+				],
+				"net_load_flat": [
+					1
+				],
+				"net_load_offs": [
+					0,
+					1
+				]
+			},
+			"outputs": [
+				{
+					"dev": 1,
+					"name": "move",
+					"net_id": 1,
+					"nets": [
+						1
+					]
+				}
+			],
+			"sources": [
+				{
+					"dev": 0,
+					"level": 0
+				}
+			]
+		}
+	],
+	"source_save": "新电路2",
+	"version": 1
+}

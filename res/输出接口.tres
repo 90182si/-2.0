@@ -24,24 +24,6 @@ script = ExtResource("2_pin")
 pin_define = 1
 metadata/_custom_type_script = "uid://bxtyohrrnlxyw"
 
-[sub_resource type="Resource" id="Pin_right"]
-script = ExtResource("2_pin")
-pin_dir = 1
-pin_define = 1
-metadata/_custom_type_script = "uid://bxtyohrrnlxyw"
-
-[sub_resource type="Resource" id="Pin_down"]
-script = ExtResource("2_pin")
-pin_dir = 2
-pin_define = 1
-metadata/_custom_type_script = "uid://bxtyohrrnlxyw"
-
-[sub_resource type="Resource" id="Pin_left"]
-script = ExtResource("2_pin")
-pin_dir = 3
-pin_define = 1
-metadata/_custom_type_script = "uid://bxtyohrrnlxyw"
-
 [resource]
 script = ExtResource("1_def")
 atlasIcon = SubResource("AtlasTexture_icon")
@@ -50,5 +32,5 @@ atlasTextureOff = SubResource("AtlasTexture_off")
 buildName = "输出接口"
 circuit_component_type = 14
 default_io_name = "move"
-build_pin = Array[ExtResource("2_pin")]([SubResource("Pin_up"), SubResource("Pin_right"), SubResource("Pin_down"), SubResource("Pin_left")])
+build_pin = Array[ExtResource("2_pin")]([SubResource("Pin_up")])
 metadata/_custom_type_script = "uid://c2bw70ox58gp4"

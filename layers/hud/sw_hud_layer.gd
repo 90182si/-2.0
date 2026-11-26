@@ -3,6 +3,10 @@ class_name SWHudLayer extends SWLayer
 signal selTool(buildDefine:SWBuildDefine)
 signal save_requested()
 signal load_requested()
+#接口元件改了名字：由场景根接到建筑层（改名只改建筑字段，电路要按新名字重建才生效）
+signal io_name_changed(build)
+#接口元件要旋转：同上，旋转会换接线面，必须重建电路
+signal io_rotate_requested(build)
 
 const selToolPath:String = "res://res/"
 const ROBOT_SCENE_PATH: String = "res://scene/sw_robot_scene.tscn"
@@ -262,8 +266,20 @@ var _io_panel: PanelContainer = null
 var _io_title: Label = null
 var _io_option: OptionButton = null
 var _io_build: SWBuildItemDefine = null
-# 当前面板正在展示的名称清单（与下拉项一一对应）
+#朝向 / 当前名 / 机器人界面朝哪边收发：接口名带方向之后，这三样是同一个东西的三面
+var _io_info: Label = null
+var _io_rot_btn: Button = null
+# 当前面板正在展示的名称清单（与下拉项一一对应；下拉第 0 项固定是「自动命名」）
 var _io_options: Array[String] = []
+# 自定义名管理：输入框 + 添加 / 删除按钮 + 反馈标签（维护 SWIOCatalog 全局叠加层）
+var _io_custom_edit: LineEdit = null
+var _io_add_btn: Button = null
+var _io_del_btn: Button = null
+var _io_custom_msg: Label = null
+
+# 下拉第 0 项：回到「按方向自动命名」。序号由建筑层按同类型 + 同方向重新排，
+# 所以这里只管把名字恢复成格式名，具体几号不归面板管
+const IO_AUTO_LABEL: String = "（按方向自动命名）"
 
 func _build_io_panel() -> void:
 	var panel := PanelContainer.new()
@@ -272,8 +288,8 @@ func _build_io_panel() -> void:
 	panel.anchor_right = 0.5
 	panel.anchor_top = 0.0
 	panel.anchor_bottom = 0.0
-	panel.offset_left = -110
-	panel.offset_right = 110
+	panel.offset_left = -150
+	panel.offset_right = 150
 	panel.offset_top = 96
 	panel.offset_bottom = 96
 	panel.grow_vertical = Control.GROW_DIRECTION_END
@@ -301,33 +317,186 @@ func _build_io_panel() -> void:
 	_io_option.item_selected.connect(_on_io_name_selected)
 	box.add_child(_io_option)
 
+	# 自定义名管理行：输入框 + 添加 + 删除。维护的是全局共享清单（SWIOCatalog
+	# 叠加层），添加后所有电路 / 存档的下拉框都能选到；系统名（clk / move…）锁定不可删
+	var custom_row := HBoxContainer.new()
+	custom_row.add_theme_constant_override("separation", 8)
+	box.add_child(custom_row)
+
+	_io_custom_edit = LineEdit.new()
+	_io_custom_edit.placeholder_text = "自定义新接口名"
+	_io_custom_edit.add_theme_font_size_override("font_size", 16)
+	_io_custom_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_io_custom_edit.tooltip_text = "仅字母 / 数字 / 下划线，不能以 output_ / input_ 开头；回车或点「添加」入清单"
+	_io_custom_edit.text_submitted.connect(_on_io_custom_add_submitted)
+	custom_row.add_child(_io_custom_edit)
+
+	_io_add_btn = Button.new()
+	_io_add_btn.text = "添加"
+	_io_add_btn.add_theme_font_size_override("font_size", 16)
+	_io_add_btn.tooltip_text = "把输入框里的名字加进本类接口的可选清单（全局共享，自动受保护不被重排），并应用到当前接口"
+	_io_add_btn.pressed.connect(_on_io_add_pressed)
+	custom_row.add_child(_io_add_btn)
+
+	_io_del_btn = Button.new()
+	_io_del_btn.text = "删除"
+	_io_del_btn.add_theme_font_size_override("font_size", 16)
+	_io_del_btn.tooltip_text = "从清单删除当前选中的自定义名（系统名 / 自动名不可删）"
+	_io_del_btn.pressed.connect(_on_io_del_pressed)
+	custom_row.add_child(_io_del_btn)
+
+	_io_custom_msg = Label.new()
+	_io_custom_msg.text = ""
+	_io_custom_msg.add_theme_font_size_override("font_size", 13)
+	_io_custom_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_io_custom_msg.modulate = Color(0.85, 0.85, 0.85, 0.9)
+	box.add_child(_io_custom_msg)
+
+	# 朝向与当前名：旋转之后这三行要立刻变，玩家才看得出「转一下名字就换了」
+	_io_info = Label.new()
+	_io_info.text = ""
+	_io_info.add_theme_font_size_override("font_size", 14)
+	box.add_child(_io_info)
+
+	#「旋转」与「关闭」共用一行
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+
+	_io_rot_btn = Button.new()
+	_io_rot_btn.text = "旋转 90°"
+	_io_rot_btn.add_theme_font_size_override("font_size", 16)
+	_io_rot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_io_rot_btn.tooltip_text = "转一圈换一个朝向：端子朝北就是向南收发（output_south / input_south）"
+	_io_rot_btn.pressed.connect(_on_io_rotate_pressed)
+	row.add_child(_io_rot_btn)
+
 	var close_btn := Button.new()
 	close_btn.text = "关闭"
 	close_btn.add_theme_font_size_override("font_size", 16)
+	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_btn.pressed.connect(hide_io_name_panel)
-	box.add_child(close_btn)
+	row.add_child(close_btn)
 	_io_panel = panel
 
 # 点开某个接口元件的名称面板：按元件类型重建下拉项，再定位到当前名。
-# 当前名不在清单里（老存档 / 别的存档加了名字）时落到第一项，但不改实例上的名字
+# 下拉第 0 项固定是「按方向自动命名」，之后才是系统名（clk / move / detect_* …）：
+#   当前名是系统名 -> 选中对应项
+#   当前名是自动名（output_south_3）-> 选中第 0 项
 func show_io_name_panel(build: SWBuildItemDefine) -> void:
 	if _io_panel == null or build == null:
 		return
 	_io_build = build
-	var comp_type: int = 0
-	if build.buildDefine != null:
-		comp_type = build.buildDefine.circuit_component_type
-	_io_options = IO_CATALOG.options_for(comp_type)
-	_io_option.clear()
-	for opt: String in _io_options:
-		_io_option.add_item(opt)
+	var comp_type: int = _io_comp_type()
 	if _io_title != null:
 		var kind: String = IO_CATALOG.kind_name(comp_type)
 		_io_title.text = ("接口名称（%s接口）" % kind) if not kind.is_empty() else "接口名称"
-	var current: String = str(build.get("io_name"))
-	var idx: int = _io_options.find(current)
-	_io_option.select(idx if idx >= 0 else 0)
+	_rebuild_io_options(str(build.get("io_name")))
+	if _io_custom_edit != null:
+		_io_custom_edit.text = ""
+	_io_set_custom_msg("")
+	_refresh_io_info()
 	_io_panel.visible = true
+
+# 当前面板元件的接口类型（非接口元件返回 0）
+func _io_comp_type() -> int:
+	if _io_build != null and _io_build.buildDefine != null:
+		return _io_build.buildDefine.circuit_component_type
+	return 0
+
+# 按元件类型重建下拉项（基础系统名 + 自定义名），再定位到 select_name。
+# select_name 为空时回退到当前元件的名；找不到（自动名）就选第 0 项「自动命名」。
+# 弹面板 / 添加 / 删除自定义名后都走它，保证下拉与清单一致
+func _rebuild_io_options(select_name: String) -> void:
+	if _io_option == null:
+		return
+	_io_options = IO_CATALOG.options_for(_io_comp_type())
+	_io_option.clear()
+	_io_option.add_item(IO_AUTO_LABEL)
+	for opt: String in _io_options:
+		_io_option.add_item(opt)
+	var current: String = select_name
+	if current.is_empty() and _io_build != null:
+		current = str(_io_build.get("io_name"))
+	var idx: int = _io_options.find(current)
+	_io_option.select(idx + 1 if idx >= 0 else 0)
+
+func _io_set_custom_msg(s: String) -> void:
+	if _io_custom_msg != null:
+		_io_custom_msg.text = s
+
+func _on_io_add_pressed() -> void:
+	_io_add_custom_name(_io_custom_edit.text if _io_custom_edit != null else "")
+
+func _on_io_custom_add_submitted(text: String) -> void:
+	_io_add_custom_name(text)
+
+# 添加自定义名：校验 → 入全局清单 → 应用到当前接口（重建电路）→ 刷新下拉
+func _io_add_custom_name(raw: String) -> void:
+	if _io_build == null:
+		return
+	var n: String = raw.strip_edges()
+	var ct: int = _io_comp_type()
+	if not IO_CATALOG.is_valid_custom_name(n):
+		_io_set_custom_msg("名字无效或已存在（仅字母/数字/下划线，不能 output_/input_ 开头）")
+		return
+	if not IO_CATALOG.add_custom_name(ct, n):
+		_io_set_custom_msg("添加失败")
+		return
+	if _io_custom_edit != null:
+		_io_custom_edit.text = ""
+	_io_build.set("io_name", n)
+	if not io_name_changed.get_connections().is_empty():
+		io_name_changed.emit(_io_build)
+	_rebuild_io_options(n)
+	_refresh_io_info()
+	_io_set_custom_msg("已添加：%s" % n)
+
+# 删除自定义名：优先删下拉选中的自定义名；选中「自动命名」时删当前名（若是自定义）。
+# 系统名 / 自动名不可删。若当前接口正用着被删的名，回到自动命名
+func _on_io_del_pressed() -> void:
+	if _io_build == null:
+		return
+	var ct: int = _io_comp_type()
+	var sel: int = _io_option.get_selected_id() if _io_option != null else 0
+	var target: String = ""
+	if sel > 0 and sel - 1 < _io_options.size():
+		target = _io_options[sel - 1]
+	else:
+		target = str(_io_build.get("io_name"))
+	if not IO_CATALOG.is_custom_name(target):
+		_io_set_custom_msg("只能删除自定义名（系统名 / 自动名不可删）")
+		return
+	if not IO_CATALOG.remove_custom_name(ct, target):
+		_io_set_custom_msg("删除失败")
+		return
+	if str(_io_build.get("io_name")) == target:
+		var is_out: bool = ct == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
+		_io_build.set("io_name", SWIODir.auto_name(is_out,
+				SWIODir.name_dir(int(_io_build.get("rotation"))), 0))
+		if not io_name_changed.get_connections().is_empty():
+			io_name_changed.emit(_io_build)
+	_rebuild_io_options("")
+	_refresh_io_info()
+	_io_set_custom_msg("已删除：%s" % target)
+
+# 刷新「朝向 / 当前名 / 机器人界面朝哪边」那一行。
+# 旋转与改名都会调它：玩家要能立刻看出「转一下方向词就换了」
+func _refresh_io_info() -> void:
+	if _io_info == null:
+		return
+	if _io_build == null:
+		_io_info.text = ""
+		return
+	var facing: int = int(_io_build.get("rotation"))
+	var name: String = str(_io_build.get("io_name"))
+	var world: String = SWIODir.dir_cn(SWIODir.name_dir(facing))
+	var io_kind: String = "输出"
+	if _io_build.buildDefine != null and \
+			_io_build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+		io_kind = "输入"
+	_io_info.text = "朝向：%s　机器人界面朝%s%s\n当前名：%s" % [
+			IO_CATALOG.dir_name(facing), world, io_kind, name]
 
 func hide_io_name_panel() -> void:
 	_io_build = null
@@ -344,10 +513,82 @@ func get_io_name_panel_build() -> SWBuildItemDefine:
 func get_io_name_options() -> Array[String]:
 	return _io_options.duplicate()
 
+# 下拉框里某个名字的下标：第 0 项固定是「自动命名」，所以系统名要 +1。
+# 外部（测试/脚本）要选中某一项时走它，别自己算这个偏移
+func find_io_option_index(name: String) -> int:
+	var k: int = _io_options.find(name)
+	return k + 1 if k >= 0 else -1
+
 func _on_io_name_selected(index: int) -> void:
-	if _io_build == null or index < 0 or index >= _io_options.size():
+	if _io_build == null or index < 0:
 		return
-	_io_build.set("io_name", _io_options[index])
+	var is_out: bool = true
+	if _io_build.buildDefine != null:
+		is_out = _io_build.buildDefine.circuit_component_type \
+				== SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
+	if index == 0:
+		# 自动命名：先按当前朝向填一个格式名，序号交给建筑层按同方向重排。
+		# 这里必须给个非系统名，否则建筑层的重排会把它当成「系统名」跳过
+		_io_build.set("io_name", SWIODir.auto_name(is_out,
+				SWIODir.name_dir(int(_io_build.get("rotation"))), 0))
+	else:
+		var pick: int = index - 1
+		if pick >= _io_options.size():
+			return
+		_io_build.set("io_name", _io_options[pick])
+	# 名字变了电路要按新名字重建（网表按名字索引接口），没接线时只改字段也够用
+	if not io_name_changed.get_connections().is_empty():
+		io_name_changed.emit(_io_build)
+	_refresh_io_info()
+
+
+# 「旋转 90°」：转完名字与朝向都要跟着变。
+# 旋转必须由建筑层做（要重建电路、重排同方向编号）：HUD 只发信号；
+# 没接线时（纯面板测试）退回本地 rotOnce，至少朝向字段是对的
+func _on_io_rotate_pressed() -> void:
+	if _io_build == null:
+		return
+	var build: SWBuildItemDefine = _io_build
+	if io_rotate_requested.get_connections().is_empty():
+		build.rotOnce()
+		# 名字也得跟着方向走，否则面板显示的名字与朝向不一致
+		if not SWIODir.is_system_name(str(build.get("io_name"))):
+			var is_out: bool = true
+			if build.buildDefine != null:
+				is_out = build.buildDefine.circuit_component_type \
+						== SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
+			build.set("io_name", SWIODir.auto_name(is_out,
+					SWIODir.name_dir(int(build.get("rotation"))), 0))
+	else:
+		io_rotate_requested.emit(build)
+	# 建筑层旋转是同步的（信号直接回调），这里刷新就能看到新朝向
+	_refresh_io_info()
+	if _io_option != null:
+		var current: String = str(build.get("io_name"))
+		var idx: int = _io_options.find(current)
+		_io_option.select(idx + 1 if idx >= 0 else 0)
+
+
+# 面板上的朝向说明（测试/排障）
+func get_io_info_label() -> Label:
+	return _io_info
+
+
+func get_io_rotate_button() -> Button:
+	return _io_rot_btn
+
+# 自定义名管理控件（测试 / 排障）
+func get_io_add_button() -> Button:
+	return _io_add_btn
+
+func get_io_delete_button() -> Button:
+	return _io_del_btn
+
+func get_io_custom_edit() -> LineEdit:
+	return _io_custom_edit
+
+func get_io_custom_msg() -> Label:
+	return _io_custom_msg
 
 func create_layer_system() -> SWLayerSystem:
 	return SWHudLayerSystem.new()

@@ -1,5 +1,7 @@
 class_name SWLogicRuntime extends RefCounted
 
+const SWFF = preload("res://circuit/sim/sw_fast_forward.gd")
+
 # ==========================================================================
 # 纯逻辑运行时（SimCore S1/S2 落地件）：prog + **自持状态** → 每拍一个结果事件。
 #
@@ -39,6 +41,14 @@ var _expr_vals := PackedInt32Array()
 var _prev_nets := PackedInt32Array()
 var _prev_groups := PackedInt32Array()
 var _prev_reg_q := PackedInt32Array()
+
+# ===== 稳态快速前进（opt-in）=====
+# run_ticks 单次调用期间输入本就冻结，与 SWFastForward 的「输入固定」前提天然等价。
+# 开启后对可亚线性求解的电路（计数器/仿射/小状态空间）直接跳 N 周期，不再逐拍循环。
+# 默认关闭以保持现有行为；由测试与上层按需开启。
+var fast_forward_enabled: bool = false
+var _ff = null
+var _ff_src := PackedInt32Array()
 
 
 # 建立运行时。use_dag = false 时退回原 gate 表引擎（对拍/回退用）。
@@ -96,6 +106,13 @@ func reset() -> void:
 
 func src_count() -> int:
 	return src_levels.size()
+
+
+# 当前是否走「表达式 DAG + 原生求值」这条路径。
+# 整拍下沉（SWRobotBeat）只能挂在这条上：另一条 gate 引擎的寄存器语义在
+# SWSignalEvalCPU 里，不去复刻第二套。
+func is_expr_active() -> bool:
+	return _expr_active and expr != null and expr.using_native
 
 
 # ===== 命令入口（边界层写输入，唯一改仿真的通道） =====
@@ -164,6 +181,95 @@ func tick_fast() -> void:
 		slot_vals = engine.readback()
 		reg_state = engine.read_reg_state()
 	tick_count += 1
+
+
+# 一次推进 n 个完整 clk 周期（批量推进入口）。
+# clk_src = src_levels 里 clk 的下标（-1 = 不驱动时钟，每周期只推一拍）。
+#
+# 原生表达式路径把整段循环留在 C++ 内部（含寄存器锁存），只在最后拉一次结果，
+# 所以 1000 拍就是 1 次跨语言，而不是 1000 次。原生不可用时逐拍回退，语义一致。
+func run_ticks(n: int, clk_src: int = -1) -> void:
+	if prog == null or n <= 0:
+		return
+	if _expr_active and expr != null and expr.using_native:
+		# 先把当前源电平全量灌进值数组（与 tick_fast 同口径）
+		var ev := _expr_vals
+		var ins := prog.input_slots
+		var cnt: int = mini(src_levels.size(), ins.size())
+		for i in cnt:
+			ev[ins[i]] = src_levels[i]
+		var clk_slot: int = -1
+		if clk_src >= 0 and clk_src < cnt:
+			clk_slot = ins[clk_src]
+		# 稳态快速前进：输入冻结 + 有寄存器 + 可亚线性求解时直接跳周期
+		if fast_forward_enabled and clk_slot >= 0 and _try_fast_forward(n, clk_src, clk_slot):
+			return
+		var out_ev := expr.run_ticks(ev, n, clk_slot)
+		if out_ev.size() > 0:
+			_expr_vals = out_ev
+			slot_vals = out_ev
+			reg_state = expr.lock_state
+			tick_count += n
+			return
+	# 回退：逐拍推进（tick_fast 内部已累加 tick_count）。
+	# 相位与 C++ 的 run_ticks 一致：第一次用 clk 当前电平，之后 0/1 交替，
+	# 否则原生/非原生两条路的末状态会差一个相位（计数器会多跳 1）。
+	var v0: int = 1 if (clk_src >= 0 and int(src_levels[clk_src]) != 0) else 0
+	for k in n:
+		if clk_src >= 0:
+			set_source(clk_src, v0)
+			tick_fast()
+			set_source(clk_src, 1 - v0)
+			tick_fast()
+		else:
+			tick_fast()
+
+
+# 稳态快速前进：把 n 个周期换算成上升沿数，交给 SWFastForward 亚线性求解。
+# 相位口径与 run_ticks 逐拍/C++ 完全一致：起始 clk=v0 时，n 周期产生 n-v0 个上升沿
+#（v0=1 的首周期只有下降沿），末相位=1-v0。返回 false 表示不适用，调用方走原路径。
+func _try_fast_forward(n: int, clk_src: int, clk_slot: int) -> bool:
+	if expr == null or expr.reg_count() == 0:
+		return false
+	# 输入变化则重建 ff（ff 的转移表/矩阵是针对固定输入的）
+	if _ff == null or _ff_src != src_levels:
+		var fixed := _expr_vals.duplicate()
+		fixed[clk_slot] = 0
+		_ff = SWFF.new()
+		_ff.setup(expr, fixed)
+		_ff_src = src_levels.duplicate()
+	if _ff.tier == 4:
+		return false
+	var v0: int = 1 if int(src_levels[clk_src]) != 0 else 0
+	var edges: int = n - v0
+	if edges <= 0:
+		return false
+	var k: int = expr.reg_count()
+	var cur: int = 0
+	for i in k:
+		if reg_state.size() > i * 2 and reg_state[i * 2] != 0:
+			cur |= (1 << i)
+	var s: int = _ff.state_after(cur, edges)
+	var q := PackedInt32Array()
+	var lc := PackedInt32Array()
+	q.resize(k)
+	lc.resize(k)
+	for i in k:
+		q[i] = (s >> i) & 1
+		lc[i] = 1 - v0
+	expr.set_lock_state(q, lc)
+	# 跳完用新 Q 重算一次组合，保证输出电平与逐拍路径末态一致
+	var ev := _expr_vals
+	var ins := prog.input_slots
+	for i in mini(src_levels.size(), ins.size()):
+		ev[ins[i]] = src_levels[i]
+	expr.apply_q(ev)
+	expr.evaluate(ev)
+	_expr_vals = ev
+	slot_vals = ev
+	reg_state = expr.lock_state
+	tick_count += n
+	return true
 
 
 # ===== 只读查询（表现层 / 测试用） =====

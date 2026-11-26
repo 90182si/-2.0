@@ -1,0 +1,1695 @@
+{
+	"builds": [
+		{
+			"circuit_on": false,
+			"comp_type": 12,
+			"def": "1bit寄存器",
+			"id": 120,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1152
+			},
+			"rot": 2,
+			"signal_state": 2,
+			"state": {
+				"clk": 0,
+				"q": 2
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 121,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1024
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 122,
+			"in_loop": false,
+			"pos": {
+				"x": 1664,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 123,
+			"in_loop": false,
+			"pos": {
+				"x": 1664,
+				"y": 1024
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 124,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 1024
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 125,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 126,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1408
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 127,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1280
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 128,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 1408
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "move"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 129,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1536
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "clk",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 130,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 768
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 131,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 768
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 12,
+			"def": "1bit寄存器",
+			"id": 132,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 896
+			},
+			"rot": 2,
+			"signal_state": 1,
+			"state": {
+				"clk": 0,
+				"q": 1
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 133,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 134,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 512
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 135,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 136,
+			"in_loop": false,
+			"pos": {
+				"x": 2048,
+				"y": 768
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 137,
+			"in_loop": false,
+			"pos": {
+				"x": 2048,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 138,
+			"in_loop": false,
+			"pos": {
+				"x": 2048,
+				"y": 512
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 12,
+			"def": "1bit寄存器",
+			"id": 139,
+			"in_loop": false,
+			"pos": {
+				"x": 2048,
+				"y": 640
+			},
+			"rot": 2,
+			"signal_state": 1,
+			"state": {
+				"clk": 0,
+				"q": 1
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 140,
+			"in_loop": false,
+			"pos": {
+				"x": 2176,
+				"y": 512
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 141,
+			"in_loop": false,
+			"pos": {
+				"x": 2176,
+				"y": 640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 142,
+			"in_loop": false,
+			"pos": {
+				"x": 2176,
+				"y": 256
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 143,
+			"in_loop": false,
+			"pos": {
+				"x": 2048,
+				"y": 256
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 12,
+			"def": "1bit寄存器",
+			"id": 144,
+			"in_loop": false,
+			"pos": {
+				"x": 2176,
+				"y": 384
+			},
+			"rot": 2,
+			"signal_state": 2,
+			"state": {
+				"clk": 0,
+				"q": 2
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 145,
+			"in_loop": false,
+			"pos": {
+				"x": 2048,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 146,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": 256
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 147,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 148,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": 640
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 149,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": 896
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 150,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": 1152
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 151,
+			"in_loop": false,
+			"pos": {
+				"x": 2048,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 152,
+			"in_loop": false,
+			"pos": {
+				"x": 2176,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 153,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 154,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 155,
+			"in_loop": false,
+			"pos": {
+				"x": 2176,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 156,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 157,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 158,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": 640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 159,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": 640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 160,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 161,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": 512
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 162,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": 640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 163,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": 768
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 164,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 165,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": 1024
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 166,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 167,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": 640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 168,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 169,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 170,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": 0
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 171,
+			"in_loop": false,
+			"pos": {
+				"x": 2176,
+				"y": 0
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 172,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": 0
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 173,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": 0
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 12,
+			"def": "1bit寄存器",
+			"id": 174,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": 128
+			},
+			"rot": 2,
+			"signal_state": 1,
+			"state": {
+				"clk": 0,
+				"q": 1
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 175,
+			"in_loop": false,
+			"pos": {
+				"x": 2176,
+				"y": 128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 176,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": 128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 177,
+			"in_loop": false,
+			"pos": {
+				"x": 3200,
+				"y": 128
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 178,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": 128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 179,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": 128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 180,
+			"in_loop": false,
+			"pos": {
+				"x": 2944,
+				"y": 128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 181,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": 128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 182,
+			"in_loop": false,
+			"pos": {
+				"x": 3072,
+				"y": 128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 183,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 184,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 187,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": 384
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 277,
+			"in_loop": false,
+			"pos": {
+				"x": 2944,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 278,
+			"in_loop": false,
+			"pos": {
+				"x": 3072,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 279,
+			"in_loop": false,
+			"pos": {
+				"x": 3200,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 280,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 281,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": 256
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 330,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": 128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 188,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": -256
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 189,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": -256
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 190,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": -512
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 191,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": -384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 192,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": -256
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 193,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": -512
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 12,
+			"def": "1bit寄存器",
+			"id": 194,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": -384
+			},
+			"rot": 2,
+			"signal_state": 1,
+			"state": {
+				"clk": 0,
+				"q": 1
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 195,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": -512
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 196,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": -384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 197,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": -768
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 198,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": -768
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 12,
+			"def": "1bit寄存器",
+			"id": 199,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": -640
+			},
+			"rot": 2,
+			"signal_state": 2,
+			"state": {
+				"clk": 0,
+				"q": 2
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 200,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": -640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 201,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": -768
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 202,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": -640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 203,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": -384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 204,
+			"in_loop": false,
+			"pos": {
+				"x": 2944,
+				"y": -384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 205,
+			"in_loop": false,
+			"pos": {
+				"x": 2944,
+				"y": -640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 12,
+			"def": "1bit寄存器",
+			"id": 206,
+			"in_loop": false,
+			"pos": {
+				"x": 2432,
+				"y": -128
+			},
+			"rot": 2,
+			"signal_state": 1,
+			"state": {
+				"clk": 0,
+				"q": 1
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 207,
+			"in_loop": false,
+			"pos": {
+				"x": 2304,
+				"y": -128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 208,
+			"in_loop": false,
+			"pos": {
+				"x": 2560,
+				"y": -128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 209,
+			"in_loop": false,
+			"pos": {
+				"x": 3200,
+				"y": -640
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 210,
+			"in_loop": false,
+			"pos": {
+				"x": 3200,
+				"y": -384
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 211,
+			"in_loop": false,
+			"pos": {
+				"x": 3200,
+				"y": -128
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 212,
+			"in_loop": false,
+			"pos": {
+				"x": 2688,
+				"y": -128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 213,
+			"in_loop": false,
+			"pos": {
+				"x": 2816,
+				"y": -128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 214,
+			"in_loop": false,
+			"pos": {
+				"x": 2944,
+				"y": -128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 215,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": -640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 216,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": -512
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 217,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": -384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 218,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": -256
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 219,
+			"in_loop": false,
+			"pos": {
+				"x": 3328,
+				"y": -128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 220,
+			"in_loop": false,
+			"pos": {
+				"x": 3072,
+				"y": -640
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 221,
+			"in_loop": false,
+			"pos": {
+				"x": 3072,
+				"y": -384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 222,
+			"in_loop": false,
+			"pos": {
+				"x": 3072,
+				"y": -128
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 223,
+			"in_loop": false,
+			"pos": {
+				"x": 3456,
+				"y": -640
+			},
+			"rot": 1,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 9,
+			"def": "非门",
+			"id": 224,
+			"in_loop": false,
+			"pos": {
+				"x": 3584,
+				"y": -640
+			},
+			"rot": 1,
+			"signal_state": 2,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 225,
+			"in_loop": false,
+			"pos": {
+				"x": 3712,
+				"y": -640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "rotation"
+			},
+			"tunnel_pair_id": -1
+		}
+	],
+	"save_name": "机器人测试3",
+	"timestamp": 1794812340.852,
+	"version": 1,
+	"viewport": {
+		"pos_x": 660.225341796875,
+		"pos_y": -1860.42065429688,
+		"view_scale_level": -9,
+		"zoom_x": 0.424097627401352,
+		"zoom_y": 0.424097627401352
+	}
+}

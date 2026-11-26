@@ -211,6 +211,8 @@ static func plan(from: Vector2i, to: Vector2i, probe: Callable,
 			return _invalid(REASON_SPAN_TOO_LONG, cells, line)
 		#端点已判过，这里近端一定存在（i>0）
 		var near_idx: int = out_cells.size() - 1
+		if near_idx == -1:
+			continue
 		var near: Vector2i = out_cells[near_idx]
 		if kinds[near_idx] != PlaceKind.WIRE:
 			#近端已经是上一跳的出口隧道：一格放不下两根隧道

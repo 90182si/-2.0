@@ -27,8 +27,12 @@ func _boot_pair() -> Array:
 	add_child_autofree(harness)
 	await harness.boot_game()
 	var data: Dictionary = {"builds": [
-		{"pos": {"x": 0, "y": GRID.y}, "def": "输入接口", "rot": 0, "state": {}},
-		{"pos": {"x": 0, "y": 0}, "def": "输出接口", "rot": 0,
+		#输入口显式叫 clk：默认名现在是按方向自动编号（input_south_0），
+		#这条用例验的是「clk 口才跟着方波翻」，所以名字必须写死
+		{"pos": {"x": 0, "y": GRID.y}, "def": "输入接口", "rot": 0,
+				"state": {"io_name": "clk"}},
+		#输出接口只有一个朝上的端子：这台的线在它南边（(0,1)），所以要转成端子朝南
+		{"pos": {"x": 0, "y": 0}, "def": "输出接口", "rot": 2,
 				"state": {"io_name": "move"}},
 	]}
 	harness.build_layer.load_save_data(data)
@@ -77,6 +81,25 @@ func test_self_tint_slot_allocated_from_frame_space() -> void:
 	#帧槽从 MAX_NETS-1 向下分配，真实 netId 从 0 向上：两者永不相撞
 	assert_gt(in_slot, SWSignalTexture.MAX_NETS - 256, "自采样槽必须落在帧槽区间里")
 
+# 2b) 槽位是懒分配的（第一次烘实例块才有 netId）：在那之前收到的电平必须先记住，
+#     分配槽位的当天补写进去。否则「变了才写」的比对会把后续同值刷新全挡住 ——
+#     表现就是接口主体颜色一直不跟电平变（电平恒为 1 的口永远停在暗色）
+func test_self_tint_level_written_when_slot_allocated() -> void:
+	var r = await _boot_pair()
+	var harness = r[0]
+	var render = _out_build(harness).getRenderableCompoent()
+	#模拟「槽位还没分配」：首烘之前 setSelfTintLevel 无处可写
+	render._self_tint_net = null
+	render.setSelfTintLevel(true)
+	assert_eq(render.getSelfTintSlot(), -1, "槽位没分配时写不进去")
+	render._atlas_sample_net()
+	var slot: int = render.getSelfTintSlot()
+	assert_true(slot >= 0, "分配槽位要成功")
+	var px: float = SWSignalTexture.instance.image.get_pixel(
+			slot % SWSignalTexture.TEX_COLS,
+			slot / SWSignalTexture.TEX_COLS).r
+	assert_almost_eq(px, 1.0, 0.01, "分配槽位时要把已知电平补写进去，否则主体停在旧色")
+
 # 3) 半拍方波：到点就翻，没到点不翻；翻过的口作为本轮求值种子返回
 func test_drive_inputs_toggles_on_half_beat() -> void:
 	var r = await _boot_pair()
@@ -93,11 +116,27 @@ func test_drive_inputs_toggles_on_half_beat() -> void:
 	assert_eq(int(in_build.level), before)
 
 	#到半拍了：翻一次，并把这个口交回去当求值种子
-	sys._io_last_usec = Time.get_ticks_usec() - sys.IO_HALF_USEC
+	sys._io_last_usec = Time.get_ticks_usec() - sys._io_half_usec()
 	var seeds: Array = sys._drive_io_inputs(Time.get_ticks_usec())
 	assert_eq(seeds.size(), 1, "翻过的输入口要当本轮求值种子")
 	assert_eq(seeds[0], in_build, "种子就是这个输入接口")
 	assert_eq(int(in_build.level), 1, "到半拍后电平要翻成 1")
+
+# 3b) 半拍间隔跟随 clk 刷新率：调高频率后方波必须跟着变密（以前写死 4Hz，调高无效）
+func test_half_beat_follows_clock_hz() -> void:
+	var r = await _boot_pair()
+	var sys: SWBuildLayerSystem = r[1]
+	#默认 30Hz：半拍 = 1/(2·30) 秒 ≈ 16667µs
+	assert_eq(sys._io_half_usec(), 16667, "默认 30Hz 时半拍应为 16667µs")
+	sys.set_clock_hz(20.0)
+	assert_eq(sys._io_half_usec(), 25000, "20Hz 时半拍应为 25000µs")
+	sys.set_clock_hz(10.0)
+	assert_eq(sys._io_half_usec(), 50000, "10Hz 时半拍应为 50000µs")
+	#高频档（>30Hz）与推进闸门同口径：固定 CLOCK_BATCH_GAP_USEC
+	sys.set_clock_hz(10000.0)
+	assert_eq(sys._io_half_usec(), sys.CLOCK_BATCH_GAP_USEC,
+			"高频档半拍要跟批量推进闸门一致")
+	sys.set_clock_hz(30.0)
 
 # 4) 关掉调试开关：电平停在最后一次的值，不再翻
 func test_interface_debug_can_be_switched_off() -> void:
@@ -108,7 +147,7 @@ func test_interface_debug_can_be_switched_off() -> void:
 	sys.interface_debug_enabled = false
 	var frozen: int = int(in_build.level)
 	for i in 3:
-		sys._io_last_usec = Time.get_ticks_usec() - sys.IO_HALF_USEC
+		sys._io_last_usec = Time.get_ticks_usec() - sys._io_half_usec()
 		assert_eq(sys._drive_io_inputs(Time.get_ticks_usec()).size(), 0)
 	assert_eq(int(in_build.level), frozen, "关掉调试后输入口电平要冻住")
 	sys.interface_debug_enabled = true
@@ -122,7 +161,7 @@ func test_tick_drives_input_and_lights_output() -> void:
 	var out_build := _out_build(harness)
 	var before: int = int(in_build.level)
 	#把计时器拨到「该翻了」，让系统自己的 tick 在下一帧完成这一次翻转 + 求值 + 显示
-	sys._io_last_usec = Time.get_ticks_usec() - sys.IO_HALF_USEC
+	sys._io_last_usec = Time.get_ticks_usec() - sys._io_half_usec()
 	for i in 4:
 		await get_tree().process_frame
 	var after: int = int(in_build.level)
@@ -189,8 +228,9 @@ func test_data_inputs_are_not_clocked() -> void:
 	add_child_autofree(harness)
 	await harness.boot_game()
 	var data: Dictionary = {"builds": [
-		{"pos": {"x": 0, "y": GRID.y}, "def": "输入接口", "rot": 0, "state": {}},
-		{"pos": {"x": 0, "y": 0}, "def": "输出接口", "rot": 0,
+		{"pos": {"x": 0, "y": GRID.y}, "def": "输入接口", "rot": 0,
+				"state": {"io_name": "clk"}},
+		{"pos": {"x": 0, "y": 0}, "def": "输出接口", "rot": 2,
 				"state": {"io_name": "move"}},
 		{"pos": {"x": 4 * GRID.x, "y": 4 * GRID.y}, "def": "输入接口", "rot": 0,
 				"state": {"io_name": "detect_res_3"}},
@@ -206,7 +246,7 @@ func test_data_inputs_are_not_clocked() -> void:
 
 	#连翻 3 个半拍：只有 clk 该动，detect_res 必须一直停在 0
 	for i in 3:
-		sys._io_last_usec = Time.get_ticks_usec() - sys.IO_HALF_USEC
+		sys._io_last_usec = Time.get_ticks_usec() - sys._io_half_usec()
 		var seeds: Array = sys._drive_io_inputs(Time.get_ticks_usec())
 		assert_eq(seeds.size(), 1, "每半拍只该有 clk 口进种子")
 		assert_eq(seeds[0], clk_build, "进种子的必须是 clk 口")

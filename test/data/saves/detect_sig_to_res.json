@@ -1,0 +1,446 @@
+{
+	"builds": [
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 6225,
+			"in_loop": false,
+			"pos": {
+				"x": 1024,
+				"y": 2048
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_res_0",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 6226,
+			"in_loop": false,
+			"pos": {
+				"x": 1152,
+				"y": 2048
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_res_1",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 6227,
+			"in_loop": false,
+			"pos": {
+				"x": 1280,
+				"y": 2048
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_res_2",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 6228,
+			"in_loop": false,
+			"pos": {
+				"x": 1408,
+				"y": 2048
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_res_3",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 6229,
+			"in_loop": false,
+			"pos": {
+				"x": 1536,
+				"y": 2048
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_res_3",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 6230,
+			"in_loop": false,
+			"pos": {
+				"x": 1664,
+				"y": 2048
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_res_5",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 6232,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 2048
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_res_7",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6233,
+			"in_loop": false,
+			"pos": {
+				"x": 1024,
+				"y": 1920
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_sig_0"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6234,
+			"in_loop": false,
+			"pos": {
+				"x": 1152,
+				"y": 1920
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_sig_1"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6235,
+			"in_loop": false,
+			"pos": {
+				"x": 1280,
+				"y": 1920
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_sig_2"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6236,
+			"in_loop": false,
+			"pos": {
+				"x": 1408,
+				"y": 1920
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_sig_3"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6237,
+			"in_loop": false,
+			"pos": {
+				"x": 1536,
+				"y": 1920
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_sig_4"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6238,
+			"in_loop": false,
+			"pos": {
+				"x": 1664,
+				"y": 1920
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_sig_5"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6240,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 1920
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_sig_7"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 6284,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1408
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_res_6",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 6289,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1280
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 6290,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 6291,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 1024
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 6292,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 6293,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 768
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 6294,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 640
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 6295,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 512
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 6296,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 384
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6301,
+			"in_loop": false,
+			"pos": {
+				"x": 1792,
+				"y": 256
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "detect_sig_6"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 6307,
+			"in_loop": false,
+			"pos": {
+				"x": 1920,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {
+				"io_name": "push"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 4,
+			"def": "灯泡",
+			"id": 6316,
+			"in_loop": false,
+			"pos": {
+				"x": 1664,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 1,
+			"state": {},
+			"tunnel_pair_id": -1
+		}
+	],
+	"save_name": "detect_sig_to_res",
+	"timestamp": 1794378904.864,
+	"version": 1,
+	"viewport": {
+		"pos_x": -4795.36181640625,
+		"pos_y": -5076.5712890625,
+		"view_scale_level": -21,
+		"zoom_x": 0.135130569338799,
+		"zoom_y": 0.135130569338799
+	}
+}

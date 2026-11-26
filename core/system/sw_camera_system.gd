@@ -42,19 +42,28 @@ func handle_input(event:InputEvent) -> bool:
 	return false
 var _target_velocity := Vector2.ZERO
 var _current_velocity = Vector2.ZERO
+# 分屏时只有激活的那半屏能吃键盘。
+# 相机平移是**逐帧轮询** Input 的，视口层的输入隔离管不到它：
+# 不上这个闸的话，方向键一按两只相机一起走
+var keyboard_pan_enabled: bool = true
+
+func set_keyboard_pan_enabled(on: bool) -> void:
+	keyboard_pan_enabled = on
+
 func frame(_delta:float) -> void:
 	# 计算目标速度
 	_target_velocity = Vector2(0,0)
-	if Input.is_action_pressed("UP"):
-		_target_velocity.y-=_speed
-	if Input.is_action_pressed("DOWN"):
-		_target_velocity.y+=_speed
-	if Input.is_action_pressed("LEFT"):
-		_target_velocity.x-=_speed
-	if Input.is_action_pressed("RIGHT"):
-		_target_velocity.x+=_speed
-	if Input.is_action_pressed("SPEED_UP"):
-		_target_velocity*=_speedUp
+	if keyboard_pan_enabled:
+		if Input.is_action_pressed("UP"):
+			_target_velocity.y-=_speed
+		if Input.is_action_pressed("DOWN"):
+			_target_velocity.y+=_speed
+		if Input.is_action_pressed("LEFT"):
+			_target_velocity.x-=_speed
+		if Input.is_action_pressed("RIGHT"):
+			_target_velocity.x+=_speed
+		if Input.is_action_pressed("SPEED_UP"):
+			_target_velocity*=_speedUp
 	
 	# 计算速度差
 	var velocity_diff = _target_velocity - _current_velocity

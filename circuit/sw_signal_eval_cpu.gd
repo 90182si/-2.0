@@ -31,6 +31,15 @@ var _cur: PackedInt32Array   # 本拍 slot 值（输入源/组合已算/寄存�
 var _prev: PackedInt32Array  # 上一拍 slot 值（寄存器 D 读拍前；readback 目标）
 var _reg_state: PackedInt32Array  # stride2: [q, last_clk]（last_clk<0 = NONE 首次）
 
+# 原生求值器（gdext/src/sw_gate_eval.{h,cpp}）。可用时所有热接口都走它：
+# 同一张扁平 gate 表在 C++ 里是纯指针算术，机器人 8kHz（一帧 148 拍）主线程
+# 物理步从 18.5ms 降到 1~2ms 量级——高频时不再拖垮帧率。
+# GDScript 那份状态仍保留并在 init_* 时同步写入，原生缺席（没编译）时直接
+# 回退，行为与下沉前完全一致。
+var _native = null
+# 关掉可强制走 GDScript 路径（对拍/回归用）
+var use_native: bool = true
+
 # 保留开关：关掉时与本引擎最初实现完全一致（回归对拍/灰度用）
 var eval_incremental: bool = false
 
@@ -47,26 +56,61 @@ func setup(prog: SWGateProgram) -> void:
 	_reg_state.fill(0)
 	for i in rn:
 		_reg_state[i * 2 + 1] = -1
+	_attach_native()
+
+
+#挂接原生求值器（接口与 SWSignalEvalCPU 同名同义）。
+#参数打包成单个 Array 传：packed array 形参一多会引发栈破坏（同 SWExprEval::upload）。
+func _attach_native() -> void:
+	_native = null
+	if not use_native or _prog == null:
+		return
+	if not ClassDB.class_exists(&"SWGateEval"):
+		return
+	var ev = ClassDB.instantiate(&"SWGateEval")
+	if ev == null:
+		return
+	ev.call("setup", [
+		_prog.gates, _prog.level_starts, _prog.level_counts, _prog.level_count,
+		_prog.input_slots, _prog.reg_slots, _prog.reg_clk_slots, _prog.reg_d_slots,
+		_prog.slot_count,
+	])
+	_native = ev
+
+
+#当前是否走原生求值（性能面板/测试断言用）
+func using_native() -> bool:
+	return _native != null
 
 
 func init_reg_state(q: PackedInt32Array, last_clk: PackedInt32Array) -> void:
 	for i in _prog.reg_slots.size():
 		_reg_state[i * 2] = q[i] if i < q.size() else 0
 		_reg_state[i * 2 + 1] = last_clk[i] if i < last_clk.size() else -1
+	#原生轨迹同步写：两边状态一致，中途换路径也不用重算
+	if _native != null:
+		_native.call("init_reg_state", q, last_clk)
 
 
 # 拍前基线（同 GPU init_prev）：当前 net 电平 + 寄存器 Q
 func init_prev(slots: PackedInt32Array) -> void:
 	_prev = slots.duplicate()
 	_cur = slots.duplicate()
+	if _native != null:
+		_native.call("init_prev", slots)
 
 
 func read_reg_state() -> PackedInt32Array:
+	if _native != null:
+		return _native.call("read_reg_state")
 	return _reg_state.duplicate()
 
 
 # 源值按 input_slots 序写入本拍缓冲
 func write_sources(vals: PackedInt32Array) -> void:
+	if _native != null:
+		_native.call("write_sources", vals)
+		return
 	var ins := _prog.input_slots
 	var cur := _cur
 	for i in ins.size():
@@ -79,6 +123,9 @@ func clear_changed() -> void:
 
 
 func evaluate() -> void:
+	if _native != null:
+		_native.call("evaluate")
+		return
 	_run_gates()
 	# 寄存器锁存（组合之后执行：clk 读本拍值，D 读拍前快照 → 同拍内同时采样）
 	var regs := _prog.reg_slots
@@ -149,4 +196,6 @@ func _run_gates() -> void:
 
 
 func readback() -> PackedInt32Array:
+	if _native != null:
+		return _native.call("readback")
 	return _prev

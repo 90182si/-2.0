@@ -1,13 +1,16 @@
 class_name SWBuildCompoentCircuitExtOutput extends SWBuildCompoentCircuit
 
-# 外部输出接口（move/rotation）：四向输入口，只读所连 net 电平，不驱动任何 net。
+# 外部输出接口（move/rotation）：只读所连 net 电平，不驱动任何 net。
 # 与灯泡的区别：不进 LED 分组、不切图集帧、不写任何渲染状态 —— 它是逻辑读取点。
 
-func setPortFlag(_buildDef:SWBuildDefine) -> void:
-	setPinDefine(SwDefine.SW_Dir.UP,SwDefine.CircuitPinType.INPUT)
-	setPinDefine(SwDefine.SW_Dir.RIGHT,SwDefine.CircuitPinType.INPUT)
-	setPinDefine(SwDefine.SW_Dir.DOWN,SwDefine.CircuitPinType.INPUT)
-	setPinDefine(SwDefine.SW_Dir.LEFT,SwDefine.CircuitPinType.INPUT)
+# 只按**元件定义里的端子**建口：输出接口现在只有一个朝上的端子（与寄存器同一套做法），
+# 旋转后由 isPort / portIsInput 里的 posmod(dir - rotation) 换算到世界方向。
+# 不再写死四面 —— 四面都建口的话，「这个口朝哪面输出」这件事就没有意义了
+func setPortFlag(buildDef:SWBuildDefine) -> void:
+	if buildDef == null or buildDef.build_pin == null or buildDef.build_pin.is_empty():
+		return
+	for p:SWBuildPinDefine in buildDef.build_pin:
+		setPinDefine(p.pin_dir, SwDefine.CircuitPinType.INPUT)
 
 # 与灯泡同款的汇聚表达式：把上游驱动表达式拉进表达式图。
 # 表达式路径（DAG）要求下游先把上游表达式建出来，否则这条线的上游求值不到

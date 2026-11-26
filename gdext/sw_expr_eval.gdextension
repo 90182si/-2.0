@@ -6,5 +6,7 @@ reloadable = false
 
 [libraries]
 
+; 旧的临时方案（debug 指向 sw_expr_eval_new.dll）已废弃：临时文件被运行中的编辑器占用、
+; 且 dll 本身可正常覆盖，直接按目标名加载即可。改了 C++ 必须重启编辑器才生效。
 windows.debug.x86_64 = "res://gdext/bin/windows/template_debug/sw_expr_eval.dll"
 windows.release.x86_64 = "res://gdext/bin/windows/template_release/sw_expr_eval.dll"

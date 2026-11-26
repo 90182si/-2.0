@@ -13,6 +13,8 @@ class_name SWBuildCompoentCircuitRegister extends SWBuildCompoentCircuit
 const CLK_REF:int = SwDefine.SW_Dir.UP
 const D_REF:int = SwDefine.SW_Dir.LEFT
 const Q_REF:int = SwDefine.SW_Dir.RIGHT
+# 复位输入（南向，空闲方向）：高电平异步清零，Q 立即/持续为 0
+const RESET_REF:int = SwDefine.SW_Dir.DOWN
 
 # 锁存输出的状态（Q 电平）
 var qState:SwDefine.CircuitSignal = SwDefine.CircuitSignal.LOW
@@ -27,6 +29,7 @@ func setPortFlag(_buildDef:SWBuildDefine) -> void:
 	setPinDefine(CLK_REF, SwDefine.CircuitPinType.INPUT)
 	setPinDefine(D_REF, SwDefine.CircuitPinType.INPUT)
 	setPinDefine(Q_REF, SwDefine.CircuitPinType.OUTPUT)
+	setPinDefine(RESET_REF, SwDefine.CircuitPinType.INPUT)
 
 func getBuildExpr() -> void:
 	for dir in range(3,-1,-1):
@@ -155,6 +158,9 @@ func evaluate() -> int:
 		lastClk = curClk
 	else:
 		lastClk = curClk
+	# 复位（南向）高电平异步清零：优先于锁存，reset=1 期间 Q 恒 0；回 0 后恢复正常锁存
+	if netValue(_worldDir(RESET_REF)) == SwDefine.CircuitSignal.HIGH:
+		qState = SwDefine.CircuitSignal.LOW
 	buildRef.buildStateChanged(qState)
 	return 1 if qState == SwDefine.CircuitSignal.HIGH else 0
 

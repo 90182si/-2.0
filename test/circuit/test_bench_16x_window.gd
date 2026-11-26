@@ -5,7 +5,7 @@ extends GutTest
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const SAVE_NAME := "16x计数器"
-const LOG_PATH := "j:/godot/无限地图/_perf_16x_window.txt"
+const LOG_PATH := "res://_perf_16x_window.txt"
 
 var _lines: Array[String] = []
 

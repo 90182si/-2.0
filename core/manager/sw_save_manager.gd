@@ -6,8 +6,16 @@ const SAVE_DIR_NAME: String = "saves"
 const CIRCUIT_EXT: String = ".swcir"
 const THUMBNAIL_SIZE: Vector2i = Vector2i(1920, 1080)
 
+# 存档根目录。默认 user://saves；单元测试用环境变量 DSH_TEST_SAVE_DIR 指到项目内
+# 的沙箱目录（res://test/data/saves_sandbox/），这样测试不会读写玩家的真实存档。
+# 运行时开销：只在首次读一次环境变量（static var 缓存）。
+static var _save_dir_cache: String = ""
+
 static func _get_save_dir() -> String:
-	return "user://saves"
+	if _save_dir_cache.is_empty():
+		var override := OS.get_environment("DSH_TEST_SAVE_DIR")
+		_save_dir_cache = override if not override.is_empty() else "user://saves"
+	return _save_dir_cache
 
 static func _ensure_dir() -> void:
 	if not DirAccess.dir_exists_absolute(_get_save_dir()):

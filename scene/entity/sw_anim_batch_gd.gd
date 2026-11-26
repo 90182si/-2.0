@@ -308,9 +308,15 @@ func set_rotate(r: int, sweep_deg: float, dur: float = ROTATE_SEC) -> void:
 		return
 	if dur <= 0.0:
 		#同朝向（扫描角 0）：不转，也就不要留 _rtflag，否则会白跑一次重铺
+		var was_rotating: bool = _adur[r] > 0.0
 		_ang[r] = 0.0
 		_at[r] = 0.0
 		_adur[r] = 0.0
+		if was_rotating:
+			#上一次转向可能已经把「转到一半」的角度写进了缓冲。这里必须立刻按模板重铺
+			#一次摆正：_adur 归零之后，后续 _write_row 只会走纯平移分支，那半截角度
+			#就永远留在缓冲里，这台会一直歪着站（高频一帧多拍时看着就像乱转）
+			_write_row(r, true)
 		return
 	_ang[r] = -sweep_deg
 	_at[r] = 0.0

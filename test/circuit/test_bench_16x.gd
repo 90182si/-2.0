@@ -7,7 +7,8 @@ const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const SAVE_NAME := "16x计数器"
 const N := 120
 
-const LOG_PATH := "j:/godot/无限地图/_perf_16x.txt"
+# 用 res:// 相对路径：写死盘符（旧 j:/）在换盘后 FileAccess.open 返回 null 直接崩
+const LOG_PATH := "res://_perf_16x.txt"
 var _lines: Array[String] = []
 
 func _w(msg: String) -> void:

@@ -16,6 +16,17 @@ class_name SWSession extends RefCounted
 static var current_save_name: String = ""
 #待加载存档：机器人面板点「修改电路」时写入，电路场景起来后取走并清空
 static var pending_load_save: String = ""
+#新建电路的存档名：机器人面板点「新建电路」时写入，与 pending_load_save 同名。
+#电路场景看到这两个名字一致，就**不**去读存档（那个存档本来就不存在），直接空场景开画
+static var pending_new_save: String = ""
+#新建电路画完之后要绑到哪些台：进分屏前选中实体的 uid 列表。
+#存 uid 而不是实体引用：引用跨场景容易失效，uid 由实体系统自己维护、换代也不会错位
+static var pending_new_bind: Array = []
+#「修改电路」要对着哪台物品：进分屏前选中的那台（uid）。
+#只记 uid 不记实体引用：HUD 点头按钮时机器人场景还在，但进了分屏壳以后左屏那份
+#实例是搬过去的，用 uid 回查才不会指到一个已经释放的对象上。
+#0 = 没指定，壳按「右屏电路/左屏当前选中」自己挑
+static var pending_edit_uid: int = 0
 #时序图监测信号（HUD 时序面板里玩家自选的接口名）：跨场景保留，空 = 自动模式
 #（自动 = 把绑定电路里 move/rotation 之外的输出名全画成额外轨）
 static var timing_signals: Array = []
@@ -37,6 +48,28 @@ static func take_pending_load() -> String:
 	pending_load_save = ""
 	return s
 
+#是不是「新建电路」：名字与 pending_load_save 一起写，所以两边必须对得上才算。
+#取走即清（只生效一次），避免后面某次「修改电路」被误判成新建
+static func take_pending_new(name: String) -> bool:
+	if pending_new_save.is_empty() or pending_new_save != name:
+		return false
+	pending_new_save = ""
+	return true
+
+#取走「新建完要绑那些台」的 uid 列表（取完即清）
+static func take_pending_new_bind() -> Array:
+	var a: Array = pending_new_bind
+	pending_new_bind = []
+	return a
+
+#记下「修改电路」要对着哪台物品（取完即清）。
+#进分屏前选中了物品就必须记住：否则进分屏后右屏开的是电路的默认状态，
+#玩家拨开关改的是那条电路的默认值而不是选中的那台，得回左屏再点一次才生效
+static func take_pending_edit_uid() -> int:
+	var u: int = pending_edit_uid
+	pending_edit_uid = 0
+	return u
+
 #记「这个存档的电路结构改过」。save_name 为空时退回 current_save_name
 static func mark_circuit_edited(save_name: String = "") -> void:
 	var n: String = save_name if not save_name.is_empty() else current_save_name
@@ -53,6 +86,9 @@ static func take_edited_save() -> String:
 static func reset() -> void:
 	current_save_name = ""
 	pending_load_save = ""
+	pending_new_save = ""
+	pending_new_bind = []
+	pending_edit_uid = 0
 	timing_signals = []
 	edited_save = ""
 	split_mode = false

@@ -19,6 +19,12 @@ class_name SWCircuitSet extends RefCounted
 # 每条元素都是 SWCircuitBundle
 var bundles: Array = []
 
+# ===== 整拍原生快路径（与 SWCircuitBundle 同名同口径，duck typing）=====
+# use_beat=false 强制整包走慢路径（对拍基准用；_no_beat 会递归到每条子电路）
+var use_beat: bool = true
+# prepare_beat 的聚合结果说明（失败时列出每条失败子电路的原因）
+var beat_reason: String = ""
+
 # name -> 拥有该接口的子电路下标（建一次，加电路时失效）。
 # 为什么需要：一个 .swcir 里常有十几条分组（用户实测 17 条），而 clk 只接在其中一条上。
 # 原实现每次 set_input / output_level / has_output 都广播给全部子电路，
@@ -164,6 +170,85 @@ func reg_q_text() -> String:
 
 func describe() -> String:
 	return "set(%d) in=%s out=%s" % [bundles.size(), str(input_names()), str(output_names())]
+
+
+# ===== 寄存器状态搬运（分屏接管边界用；与 SWCircuitBundle 同名同口径）=====
+# 返回每条子电路一份 stride2 数组，顺序与 .swcir 里的电路顺序一致
+func snapshot_regs() -> Array:
+	var out: Array = []
+	for b in bundles:
+		out.append(b.snapshot_regs())
+	return out
+
+
+# 每子电路一份源电平快照（序 = 源序号）。给「状态跟着物品走」采集开关/按钮电平用
+func source_snapshots() -> Array:
+	var out: Array = []
+	for b in bundles:
+		out.append(b.source_snapshot())
+	return out
+
+
+# 每子电路整批写源电平（条数对不上按较小者写，-1 跳过）
+func apply_source_snapshots(list: Array) -> void:
+	for i in mini(list.size(), bundles.size()):
+		bundles[i].apply_source_levels(list[i])
+
+
+# 按每条子电路的现值续跑（条数对不上就整批不写，宁可重置也不要错位灌值）
+func apply_reg_states(list: Array) -> void:
+	if list.size() != bundles.size():
+		return
+	for i in bundles.size():
+		bundles[i].apply_reg_state(list[i])
+
+
+# ===== 整拍原生快路径转发 =====
+# 逐条建桥；**全部**成功才算成功。任何一条失败（例如含组合环路）整包退回慢路径：
+# 慢路径对每条子电路都正确，快路径只在每条都能整拍下沉时才等价。
+func prepare_beat(action_names: Array, sig_names: Array, res_names: Array) -> bool:
+	var ok: bool = not bundles.is_empty()
+	var reasons := PackedStringArray()
+	for i in bundles.size():
+		var b = bundles[i]
+		if not bool(b.prepare_beat(action_names, sig_names, res_names)):
+			ok = false
+			reasons.append("[%d]%s" % [i, str(b.beat_reason)])
+	beat_reason = ("ok(all %d)" % bundles.size()) if ok else "; ".join(reasons)
+	return ok
+
+
+# 全部子电路都就绪才走快路径（部分建桥失败时 beat_ready=false → 整包慢路径）
+func beat_ready() -> bool:
+	if not use_beat or bundles.is_empty():
+		return false
+	for b in bundles:
+		if not bool(b.beat_ready()):
+			return false
+	return true
+
+
+# 方向码按位 OR：各子电路的 sig 权重都是 2 的幂（sig_0 权 4），
+# OR 各 dir 等价于「同名 sig 任一子电路为高即置位」再加权，与输出 OR 同口径
+func beat_sig_dir() -> int:
+	var dir: int = 0
+	for b in bundles:
+		dir |= int(b.beat_sig_dir())
+	return dir
+
+
+# 检测码广播给每条子电路（与 write_input_bits 同口径），动作位图按位 OR。
+# 子电路互不相连、各持独立状态，顺序跑与慢路径逐条 tick 等价
+func beat_step_high(code: int) -> int:
+	var m: int = 0
+	for b in bundles:
+		m |= int(b.beat_step_high(code))
+	return m
+
+
+func beat_step_low() -> void:
+	for b in bundles:
+		b.beat_step_low()
 
 
 # ===== 内部 =====

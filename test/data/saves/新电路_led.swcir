@@ -1,0 +1,128 @@
+{
+	"circuits": [
+		{
+			"index": 0,
+			"inputs": [],
+			"netlist": {
+				"dev_clk_net": [
+					-1,
+					-1,
+					-1,
+					-1
+				],
+				"dev_d_net": [
+					-1,
+					-1,
+					-1,
+					-1
+				],
+				"dev_in_mask": [
+					4,
+					4,
+					4,
+					0
+				],
+				"dev_kind": [
+					3,
+					3,
+					3,
+					1
+				],
+				"dev_label": [
+					0,
+					1,
+					2,
+					-1
+				],
+				"dev_out_mask": [
+					0,
+					0,
+					0,
+					1
+				],
+				"dev_pins": [
+					-1,
+					-1,
+					1,
+					-1,
+					-1,
+					-1,
+					1,
+					-1,
+					-1,
+					-1,
+					1,
+					-1,
+					1,
+					-1,
+					-1,
+					-1
+				],
+				"dev_role": [
+					2,
+					2,
+					2,
+					0
+				],
+				"name_table": [
+					"led_out_0",
+					"led_out_1",
+					"led_out_2"
+				],
+				"net_driver_flat": [
+					3
+				],
+				"net_driver_offs": [
+					0,
+					1
+				],
+				"net_ids": [
+					1
+				],
+				"net_load_flat": [
+					0,
+					1,
+					2
+				],
+				"net_load_offs": [
+					0,
+					3
+				]
+			},
+			"outputs": [
+				{
+					"dev": 0,
+					"name": "led_out_0",
+					"net_id": 1,
+					"nets": [
+						1
+					]
+				},
+				{
+					"dev": 1,
+					"name": "led_out_1",
+					"net_id": 1,
+					"nets": [
+						1
+					]
+				},
+				{
+					"dev": 2,
+					"name": "led_out_2",
+					"net_id": 1,
+					"nets": [
+						1
+					]
+				}
+			],
+			"sources": [
+				{
+					"dev": 3,
+					"level": 1
+				}
+			]
+		}
+	],
+	"source_save": "新电路_led",
+	"version": 1
+}

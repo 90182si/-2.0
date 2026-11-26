@@ -71,18 +71,40 @@ static func _get_fallback_tex() -> ImageTexture:
 		_fallback_tex = ImageTexture.create_from_image(img)
 	return _fallback_tex
 
+## 本节点所属视口（入树时缓存）：池化节点离树期间刷 uniform 也要找对 LOD 上下文
+var _lod_viewport: Viewport = null
+
+func _enter_tree() -> void:
+	_lod_viewport = get_viewport()
+
 func _resetShaderUniforms() -> void:
 	var mat := material as ShaderMaterial
 	if mat == null:
 		return
-	var tex: Texture2D = SwAtlas.get_texture()
+	# 按本节点视口取 LOD 上下文：分屏左右档位/淡化各自独立。
+	# 过渡期间取视觉档（旧档），避免新区块把本侧材质拽到目标档打断淡化
+	var vp: Viewport = get_viewport() if is_inside_tree() else _lod_viewport
+	var lod = SwAtlas.lod_for(vp)
+	var tex: Texture2D = lod.get_visual_texture() if lod != null else SwAtlas.current
 	if tex == null:
 		tex = _get_fallback_tex()
 	if mat.get_shader_parameter("srcImg") != tex:
 		mat.set_shader_parameter("srcImg", tex)
-	var sc: float = SwAtlas.get_rect_scale()
+	var sc: float = lod.get_visual_scale() if lod != null else 1.0
 	if mat.get_shader_parameter("atlas_scale") != sc:
 		mat.set_shader_parameter("atlas_scale", sc)
+	# 交叉淡化两槽：fadeImg 不能绑 null（GPU uniform_set 会整个材质失效），无过渡时顶当前图
+	var ftex: Texture2D = lod.get_fade_texture() if lod != null else null
+	if ftex == null:
+		ftex = tex
+	if mat.get_shader_parameter("fadeImg") != ftex:
+		mat.set_shader_parameter("fadeImg", ftex)
+	var fscale: float = lod.get_fade_scale() if lod != null else 1.0
+	if mat.get_shader_parameter("fade_scale") != fscale:
+		mat.set_shader_parameter("fade_scale", fscale)
+	var fmix: float = lod.get_fade_mix() if lod != null else 0.0
+	if mat.get_shader_parameter("fade_mix") != fmix:
+		mat.set_shader_parameter("fade_mix", fmix)
 	# 图集 rect 纹理 / 信号电平纹理 / 调色板纹理（惰性注册扩容后经 MESH_GROUP 回调统一刷新）
 	var st: Texture2D = _get_fallback_tex()
 	if SWStyleTexture.instance != null and SWStyleTexture.instance.texture != null:
@@ -101,10 +123,36 @@ func _resetShaderUniforms() -> void:
 		mat.set_shader_parameter("paletteTex", ptex)
 	if mat.get_shader_parameter("signalCols") != SWSignalTexture.TEX_COLS:
 		mat.set_shader_parameter("signalCols", SWSignalTexture.TEX_COLS)
-	# LOD 冻结：连线统一 HIGH 色（等价旧 LOD 冻结语义，由 shader 采样侧处理）
-	var frozen: float = 1.0 if SwAtlas.is_lod_active() else 0.0
+	# LOD 冻结：连线统一 HIGH 色（等价旧 LOD 冻结语义，由 shader 采样侧处理）；按本侧视口档位
+	var frozen: float = 1.0 if (lod != null and lod.is_lod_active()) else 0.0
 	if mat.get_shader_parameter("signalFrozen") != frozen:
 		mat.set_shader_parameter("signalFrozen", frozen)
+	# 图集方格对齐：把实例矩形吸附到屏幕设备像素上再算 uv，格边不压在亚像素边界被削掉半像素。
+	# 值 = 全分辨率图集像素在屏幕上占多少设备像素（相机 zoom × 图集 rect 缩放）；
+	# 拿不到视口/图集时置 0 = 不吸附（纯浮点采样，与旧行为一致）。
+	var snap: float = _device_px_per_atlas_px(vp, tex)
+	if mat.get_shader_parameter("atlas_snap_px") != snap:
+		mat.set_shader_parameter("atlas_snap_px", snap)
+
+
+# 全分辨率图集 1 像素 → 屏幕设备像素数。区块 MultiMesh 的局部空间就是图集像素空间，
+# 节点变换已把相机 zoom 吃进 global_transform，所以这里直接读 transform 的轴长。
+func _device_px_per_atlas_px(vp: Viewport, tex: Texture2D) -> float:
+	if vp == null or not is_inside_tree() or SwAtlas.current == null:
+		return 0.0
+	# 视觉档缩放：LOD 图集一个 texel 顶 scale 个全分辨率像素
+	var lod_sc: float = 1.0
+	if tex != null and tex != SwAtlas.current and tex.get_width() > 0:
+		lod_sc = float(SwAtlas.current.get_width()) / float(tex.get_width())
+	# 局部单位（全分辨率图集像素）→ 设备像素
+	var unit_px: float = absf(transform.get_scale().x) * lod_sc
+	# 渲染缩放（窗口拉伸 / 高 DPI）：吸附按真正的设备像素算
+	var win := vp.get_window()
+	if win != null:
+		unit_px *= maxf(win.content_scale_factor, 0.0001)
+	if unit_px <= 0.0001 or is_nan(unit_px):
+		return 0.0
+	return unit_px
 
 func setDrawMode(mode:SwDefine.GridDrawMode) -> void:
 	_drawMode = mode

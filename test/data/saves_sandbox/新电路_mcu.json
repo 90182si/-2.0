@@ -1,0 +1,169 @@
+{
+	"builds": [
+		{
+			"circuit_on": false,
+			"comp_type": 14,
+			"def": "输出接口",
+			"id": 36,
+			"in_loop": false,
+			"pos": {
+				"x": 1152,
+				"y": 1024
+			},
+			"rot": 3,
+			"signal_state": 0,
+			"state": {
+				"io_name": "output_east_0"
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 13,
+			"def": "输入接口",
+			"id": 37,
+			"in_loop": false,
+			"pos": {
+				"x": 512,
+				"y": 1024
+			},
+			"rot": 1,
+			"signal_state": 0,
+			"state": {
+				"io_name": "clk",
+				"level": 0
+			},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 40,
+			"in_loop": false,
+			"pos": {
+				"x": 640,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 41,
+			"in_loop": false,
+			"pos": {
+				"x": 768,
+				"y": 896
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 42,
+			"in_loop": false,
+			"pos": {
+				"x": 768,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 43,
+			"in_loop": false,
+			"pos": {
+				"x": 640,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 44,
+			"in_loop": false,
+			"pos": {
+				"x": 896,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 45,
+			"in_loop": false,
+			"pos": {
+				"x": 1024,
+				"y": 1024
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 46,
+			"in_loop": false,
+			"pos": {
+				"x": 1024,
+				"y": 1152
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		},
+		{
+			"circuit_on": false,
+			"comp_type": 5,
+			"def": "电线A",
+			"id": 59,
+			"in_loop": false,
+			"pos": {
+				"x": 640,
+				"y": 1024
+			},
+			"rot": 0,
+			"signal_state": 0,
+			"state": {},
+			"tunnel_pair_id": -1
+		}
+	],
+	"save_name": "新电路_mcu",
+	"timestamp": 1794910293.382,
+	"version": 1,
+	"viewport": {
+		"pos_x": 52.7999992370605,
+		"pos_y": -127.599998474121,
+		"view_scale_level": -1,
+		"zoom_x": 0.909090936183929,
+		"zoom_y": 0.909090936183929
+	}
+}

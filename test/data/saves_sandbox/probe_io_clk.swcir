@@ -1,0 +1,77 @@
+{
+	"circuits": [
+		{
+			"index": 0,
+			"inputs": [
+				{
+					"dev": 0,
+					"name": "clk",
+					"net_id": 0,
+					"nets": [
+						0
+					]
+				}
+			],
+			"netlist": {
+				"dev_clk_net": [
+					-1
+				],
+				"dev_d_net": [
+					-1
+				],
+				"dev_in_mask": [
+					0
+				],
+				"dev_kind": [
+					1
+				],
+				"dev_label": [
+					0
+				],
+				"dev_out_mask": [
+					1
+				],
+				"dev_pins": [
+					0,
+					-1,
+					-1,
+					-1
+				],
+				"dev_reset_net": [
+					-1
+				],
+				"dev_role": [
+					1
+				],
+				"name_table": [
+					"clk"
+				],
+				"net_driver_flat": [
+					0
+				],
+				"net_driver_offs": [
+					0,
+					1
+				],
+				"net_ids": [
+					0
+				],
+				"net_load_flat": [],
+				"net_load_offs": [
+					0,
+					0
+				]
+			},
+			"outputs": [],
+			"regs": [],
+			"sources": [
+				{
+					"dev": 0,
+					"level": 0
+				}
+			]
+		}
+	],
+	"source_save": "probe_io_clk",
+	"version": 1
+}

@@ -12,8 +12,12 @@ const SCENE_PATH: String = "res://scene/sw_robot_scene.tscn"
 const GRID: Vector2i = SwDefine.GRID_SIZE
 const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 const SESSION := preload("res://core/manager/sw_session.gd")
+#实体层脚本：用例里要读 BATCH_MIN（多少台起走位平面批量）
+const ENTITY_SYSTEM := preload("res://scene/entity/sw_entity_layer_system.gd")
+#节拍器脚本：默认节拍改过几次，断言直接读它的常量，别再把 250ms 写死在用例里
+const ROBOT_TICK := preload("res://scene/sw_robot_tick.gd")
 #切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.STATE_PATH 一致）
-const STATE_PATH: String = "user://saves/_robot_scene.json"
+var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
@@ -24,6 +28,17 @@ const NOT_DEF: SWBuildDefine = preload("res://res/非门.tres")
 const FILE_OK := "_robot_scene_ok"
 const FILE_PARTIAL := "_robot_scene_partial"
 const FILE_TWO_CIRCUITS := "_robot_scene_two"
+#带非 clk 输入的电路：时序面板要按电路里实际有的输入输出名来列
+const FILE_IO := "_robot_scene_io"
+#clk 直连到一个额外的输出口：用来验「额外轨每拍真的跟着信号翻」
+const FILE_TICK := "_robot_scene_tick"
+#主控（IO 物品）用的直连电路：clk -> output_east_0，用来验 IO 路径的额外轨
+const FILE_MCU_TICK := "_robot_scene_mcu_tick"
+#接收方电路：input_west_0 驱动灯泡（方向接口真能点亮电路里的东西）
+const FILE_LED_IN := "_robot_scene_led_in"
+const LED_DEF: SWBuildDefine = preload("res://res/灯泡.tres")
+#用户现场的发送方电路：clk -> T 触发器（Q 经非门回灌 D）-> output_east_0
+const REG_DEF: SWBuildDefine = preload("res://res/1bit寄存器.tres")
 
 var scene: Node = null
 var lm: SWLayerManager = null
@@ -47,6 +62,13 @@ func before_each() -> void:
 	lm = scene.get_node("SWLayerManager") as SWLayerManager
 	entity_layer = lm.get_node("SWEntityLayer")
 	sys = lm.get_layer_system("SWEntityLayer")
+	#场景节拍器默认 50Hz（一拍 20ms），远短于滑行/转向动画，系统会把动画压到一拍之内。
+	#本文件的用例要断言「插值到一半」这种画面，先把节拍器停了、时长压力卸掉；
+	#要验高 clk 行为的用例自己注入节拍器（它会把 beat_period_sec 重新写回去）
+	var scene_tick: Node = scene.get_node_or_null("SWRobotTick")
+	if scene_tick != null:
+		scene_tick.call("pause")
+	sys.beat_period_sec = 0.0
 
 
 func after_each() -> void:
@@ -55,6 +77,12 @@ func after_each() -> void:
 	CIR_MANAGER.delete_file(FILE_OK)
 	CIR_MANAGER.delete_file(FILE_PARTIAL)
 	CIR_MANAGER.delete_file(FILE_TWO_CIRCUITS)
+	CIR_MANAGER.delete_file(FILE_IO)
+	CIR_MANAGER.delete_file(FILE_TICK)
+	CIR_MANAGER.delete_file(FILE_MCU_TICK)
+	CIR_MANAGER.delete_file(FILE_LED_IN)
+	#数据链物品那条（clk->data_out）：时序图用例造的，不清会留在 user://saves 里
+	CIR_MANAGER.delete_file(FILE_MCU)
 	SESSION.reset()
 	_clear_state_file()
 	sys = null
@@ -75,7 +103,10 @@ func _export_circuit(name: String, specs: Array) -> bool:
 	ctrl.gpu_backend_enabled = false
 	var all: Array[SWBuildItemDefine] = []
 	for s: Array in specs:
-		var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], 0)
+		#s = [格子, 定义, 可选 io_name, 可选旋转]。
+		#输出接口只有一个朝上的端子：线接在别的面时，必须把元件转过去（旋转 2 = 端子朝南）
+		var rot: int = int(s[3]) if s.size() > 3 else 0
+		var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		#输出接口合并后名字靠实例属性区分（第三个元素写名字）
 		if s.size() > 2:
 			b.set("io_name", str(s[2]))
@@ -92,21 +123,39 @@ func _export_circuit(name: String, specs: Array) -> bool:
 # clk -> move、!clk -> rotation：两条输出都接着，面板上可点
 func _make_usable_circuit() -> bool:
 	return _export_circuit(FILE_OK, [
-		[Vector2i(0, 7), IN_DEF],
+		[Vector2i(0, 7), IN_DEF, "clk"],
 		[Vector2i(0, 6), WIRE_DEF],
 		[Vector2i(1, 6), WIRE_DEF],
-		[Vector2i(1, 5), OUT_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
 		[Vector2i(0, 5), NOT_DEF],
-		[Vector2i(0, 4), OUT_DEF, "rotation"],
+		[Vector2i(0, 4), OUT_DEF, "rotation", 2],
 	])
 
 # 只有 clk -> move，没接 rotation：可用性不再看接口，所以同样可点
 func _make_partial_circuit() -> bool:
 	return _export_circuit(FILE_PARTIAL, [
-		[Vector2i(0, 7), IN_DEF],
+		[Vector2i(0, 7), IN_DEF, "clk"],
 		[Vector2i(0, 6), WIRE_DEF],
 		[Vector2i(1, 6), WIRE_DEF],
-		[Vector2i(1, 5), OUT_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+	])
+
+
+# 一条带「非固定轨」输入输出的电路：
+#   clk->move / !clk->rotation（凑齐可用性） + detect_res_0->detect_sig_0（时序面板要画的一进一出）
+# 时序面板的清单用例都用它 —— 只测 move/rotation 的话，看不出输入名有没有被列进来
+func _make_io_circuit() -> bool:
+	return _export_circuit(FILE_IO, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+		[Vector2i(0, 5), NOT_DEF],
+		[Vector2i(0, 4), OUT_DEF, "rotation", 2],
+		[Vector2i(20, 7), IN_DEF, "detect_res_0"],
+		[Vector2i(20, 6), WIRE_DEF],
+		[Vector2i(21, 6), WIRE_DEF],
+		[Vector2i(21, 5), OUT_DEF, "detect_sig_0", 2],
 	])
 
 
@@ -119,22 +168,23 @@ func _export_two_circuit_file() -> bool:
 	ctrl.gpu_backend_enabled = false
 	var groups: Array = [
 		[
-			[Vector2i(0, 7), IN_DEF],
+			[Vector2i(0, 7), IN_DEF, "clk"],
 			[Vector2i(0, 6), WIRE_DEF],
 			[Vector2i(1, 6), WIRE_DEF],
-			[Vector2i(1, 5), OUT_DEF],
+			[Vector2i(1, 5), OUT_DEF, "move", 2],
 		],
 		[
-			[Vector2i(20, 7), IN_DEF],
+			[Vector2i(20, 7), IN_DEF, "clk"],
 			[Vector2i(20, 6), WIRE_DEF],
 			[Vector2i(21, 6), WIRE_DEF],
-			[Vector2i(21, 5), OUT_DEF, "rotation"],
+			[Vector2i(21, 5), OUT_DEF, "rotation", 2],
 		],
 	]
 	for g: Array in groups:
 		var part: Array[SWBuildItemDefine] = []
 		for s: Array in g:
-			var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], 0)
+			var rot: int = int(s[3]) if s.size() > 3 else 0
+			var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 			if s.size() > 2:
 				b.set("io_name", str(s[2]))
 			if not mgr.addBuild(b):
@@ -165,9 +215,51 @@ func test_beat_tick_wired_to_entity_system() -> void:
 	var tick: Node = scene.get_node_or_null("SWRobotTick")
 	assert_not_null(tick, "场景里没有 SWRobotTick")
 	assert_same(tick.get("entity_system"), sys, "节拍器没绑到实体层系统")
-	assert_eq(float(tick.get("period_sec")), 0.25, "默认节拍应当是 250ms")
+	assert_eq(float(tick.get("period_sec")), ROBOT_TICK.DEFAULT_PERIOD_SEC,
+			"默认节拍应当等于 SWRobotTick.DEFAULT_PERIOD_SEC")
+	#先停自动节拍：默认节拍已经很短，建场那几帧它已经自己走过几拍，
+	#所以这里只能断言「手动这一拍让 beat_count +1」，不能断言绝对值
+	tick.call("pause")
+	var before: int = int(tick.get("beat_count"))
 	tick.call("tick_once")
-	assert_eq(int(tick.get("beat_count")), 1, "手动发一拍没记到 beat_count")
+	assert_eq(int(tick.get("beat_count")) - before, 1, "手动发一拍没记到 beat_count")
+
+
+# 高 clk（拍间隔 11ms）远短于滑行动画（MOVE_SEC=0.16s）时，如果还按「一拍起一次滑行」走，
+# 视觉每一帧只推进 16ms，数据却已经前进一两格 —— 几十拍之后画面上的机器人严重落后于
+# 真实位置，玩家看到的就是「根本没沿轨道走」（低频时落后比例小，看不出来）。
+# 判据：批量推进落位后，视觉层的格位必须等于数据层的格位。
+func test_high_clk_keeps_visual_in_sync() -> void:
+	assert_true(_make_partial_circuit(), "clk->move 电路没造出来")
+	#先停场景自带的节拍器：它默认节拍很短，会在断言期间自己走拍
+	var scene_tick: Node = scene.get_node_or_null("SWRobotTick")
+	if scene_tick != null:
+		scene_tick.call("pause")
+	var e = _spawn_at(Vector2i(40, 40))
+	assert_not_null(e, "机器人没放上")
+	assert_true(sys.bind_circuit(e, FILE_PARTIAL), "电路没绑上")
+	#先在批外跑一拍（场景默认路径）：只有走过一次逐拍路径，视觉层才会把这台接进动画批
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有节拍器")
+	tick.call("tick_once")
+	await wait_frames(1)
+	var visual = entity_layer.call("get_visual")
+	assert_not_null(visual, "实体层没有视觉层")
+	assert_true(bool(visual.has_unit(e)), "视觉层没接管这台，前置条件不成立")
+	var dummy = ROBOT_TICK.new()
+	add_child_autofree(dummy)
+	dummy.set_period(1.0 / 90.0)
+	dummy.bind_entity_system(sys)
+	#90Hz @ 60fps = 1.5 拍/帧，跑 20 帧即 30 拍 / 15 步。
+	#修复前这 15 步里视觉只推进了 3 格（每帧 16ms / 0.16s），落后 12 格一眼就能看出
+	for _i in 20:
+		dummy._physics_process(1.0 / 60.0)
+	assert_eq(dummy.get_beat_count(), 30, "拍数不对，前置条件不成立")
+	#再推一帧视觉：最后一拍的动画可能刚好还在跑（时长已被压到 10.45ms ≈ 一拍）
+	sys.frame(0.05)
+	assert_eq(Vector2i(visual.get_unit_pos(e)), e.grid_pos,
+			"高频下视觉落后于数据（画面上这台不在它真实的格子上）")
+	assert_false(bool(visual.is_busy(e)), "推完一帧应当已经到位，不该还在滑")
 
 
 # ===== HUD =====
@@ -750,6 +842,8 @@ func test_timing_panel_collects_beats() -> void:
 	#跑两拍：这条电路 move = clk，两拍都该走一格
 	var tick: Node = scene.get_node_or_null("SWRobotTick")
 	assert_not_null(tick)
+	#先停下自动节拍：否则等帧期间它自己又走几拍，样本条数会多出来
+	tick.call("pause")
 	tick.call("tick_once")
 	tick.call("tick_once")
 	lm.hudLayer.call("refresh_timing")
@@ -766,6 +860,87 @@ func test_timing_panel_collects_beats() -> void:
 	lm.hudLayer.call("toggle_timing_panel")
 	assert_false(bool(lm.hudLayer.call("is_timing_panel_visible")))
 	assert_eq(scope.get_sample_count(), 0, "关掉面板后旧波形没清")
+
+
+# 时序面板要显示**电路里实际有的输入输出名**，而不只是输出：
+#   自动模式清单 = 输出名 + 输入名（固定四轨 clk/move/rotation/act 除外）
+#   监测信号菜单 = 当前电路里有的那些名字（不再是 IO_CATALOG 的全量清单）
+func test_timing_lists_circuit_inputs_and_outputs() -> void:
+	assert_true(_make_io_circuit(), "双电路没造出来")
+	var e = _spawn_at(Vector2i(18, 18))
+	assert_not_null(e, "机器人没摆上")
+	assert_true(sys.bind_circuit(e, FILE_IO), "绑定失败")
+
+	# 自动模式：非固定轨的**输入和输出都要**进清单
+	var names: Array = e.trace_names
+	assert_has(names, "detect_sig_0", "输出名没进时序清单")
+	assert_has(names, "detect_res_0", "输入名没进时序清单")
+	# 固定四轨（clk/move/rotation/act）不能再当额外轨画一遍
+	for fixed in ["clk", "move", "rotation", "act"]:
+		assert_false(names.has(fixed), "%s 是固定基础轨，不该重复画" % fixed)
+
+	# 监测信号菜单：只列电路里有的名字
+	sys.select_at(Vector2i(18, 18) * GRID)
+	lm.hudLayer.call("toggle_timing_panel")
+	assert_same(lm.hudLayer.call("get_timing_entity"), e, "时序图看的不是这台")
+	var choices: Array = lm.hudLayer.call("get_timing_signal_choices")
+	assert_has(choices, "clk", "菜单里没有 clk")
+	assert_has(choices, "detect_res_0", "菜单里没有非 clk 的输入")
+	assert_has(choices, "detect_sig_0", "菜单里没有非固定轨的输出")
+	assert_has(choices, "move", "菜单里没有 move")
+	assert_has(choices, "rotation", "菜单里没有 rotation")
+	assert_eq(choices.size(), 5, "菜单应当正好是电路里那五个接口: " + str(choices))
+	lm.hudLayer.call("toggle_timing_panel")
+
+
+# 时序图的额外轨必须**每拍真的刷新**：clk 直连到一个输出口，那条轨就得跟着方波翻。
+# 这条用例存在的意义：把「output_xxx 恒低」分成两种情况 ——
+# 时序图没在采样（代码 bug） vs 电路里那个口本来就没被驱动（连线问题）
+func test_timing_extra_track_follows_signal() -> void:
+	assert_true(_export_circuit(FILE_TICK, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+		#(1,6) 分叉到 (2,6)，再进 (2,5) 的输出口：detect_sig_0 = clk，每拍翻
+		[Vector2i(2, 6), WIRE_DEF],
+		[Vector2i(2, 5), OUT_DEF, "detect_sig_0", 2],
+		#凑可用性：!clk -> rotation
+		[Vector2i(0, 5), NOT_DEF],
+		[Vector2i(0, 4), OUT_DEF, "rotation", 2],
+	]), "直连电路没造出来")
+	var e = _spawn_at(Vector2i(20, 20))
+	assert_not_null(e, "机器人没摆上")
+	assert_true(sys.bind_circuit(e, FILE_TICK), "绑定失败")
+	assert_eq(e.trace_names, ["detect_sig_0"], "额外轨应当只有这一个非固定轨输出")
+	e.trace_active = true
+	e.clear_timing()
+
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有节拍器")
+	tick.call("pause")
+	for i in 4:
+		tick.call("tick_once")
+
+	# 一拍两条样本：高相位那条 = clk 为 1 时的输出（1），低相位 = 回落之后（0）
+	assert_gte(int(e.trace_masks.size()), 4, "四拍应当至少落四条样本")
+	var saw_high: bool = false
+	var saw_low: bool = false
+	for i in e.trace_masks.size():
+		if (int(e.trace_masks[i]) & 1) != 0:
+			saw_high = true
+		else:
+			saw_low = true
+	assert_true(saw_high, "clk 为高时 detect_sig_0 应当是 1（额外轨完全没采样？）")
+	assert_true(saw_low, "clk 回落时 detect_sig_0 应当是 0")
+	# 波形本身也要进绘制控件，不能只存在实体里
+	sys.select_at(Vector2i(20, 20) * GRID)
+	lm.hudLayer.call("toggle_timing_panel")
+	var scope = lm.hudLayer.call("get_timing_scope")
+	lm.hudLayer.call("refresh_timing")
+	assert_eq(int(scope.call("track_count")), 5, "固定四轨 + detect_sig_0")
+	assert_eq(str(scope.call("track_name", 4)), "detect_sig_0", "额外轨名字不对")
+	lm.hudLayer.call("toggle_timing_panel")
 
 
 func test_timing_footer_shows_total_beats() -> void:
@@ -998,10 +1173,11 @@ func test_timing_panel_has_signal_picker() -> void:
 
 # 勾选即生效：多选同时监测；取消勾选 / 清空回自动；固定轨与上限拦截
 func test_timing_signal_menu_multi_select() -> void:
-	assert_true(_make_usable_circuit(), "可用电路没造出来")
+	#菜单现在只列「电路里有的接口名」，所以这里要用一条真有非固定轨接口的电路
+	assert_true(_make_io_circuit(), "带输入输出的电路没造出来")
 	var e = _spawn_at(Vector2i(34, 34))
 	assert_not_null(e)
-	assert_true(sys.bind_circuit(e, FILE_OK), "绑定失败")
+	assert_true(sys.bind_circuit(e, FILE_IO), "绑定失败")
 	sys.select_at(Vector2i(34, 34) * GRID)
 	var hud = lm.hudLayer
 	assert_true(bool(hud.call("toggle_timing_panel")), "时序面板没打开")
@@ -1012,54 +1188,56 @@ func test_timing_signal_menu_multi_select() -> void:
 	assert_not_null(scope, "时序面板里没有绘制控件")
 
 	#勾一个输出名：立刻多一条轨，无需再点「添加」
-	_toggle_signal(menu, "detect_sig_3")
-	assert_eq(hud.call("get_timing_signals"), ["detect_sig_3"], "勾选后清单不对")
-	assert_eq(e.trace_names, ["detect_sig_3"], "清单没推给实体")
+	_toggle_signal(menu, "detect_sig_0")
+	assert_eq(hud.call("get_timing_signals"), ["detect_sig_0"], "勾选后清单不对")
+	assert_eq(e.trace_names, ["detect_sig_0"], "清单没推给实体")
 	assert_true(e.trace_names_manual, "勾选后应当进入手动模式")
 	assert_eq(int(scope.call("track_count")), 5, "勾选的信号没变成一条额外轨")
-	assert_eq(str(scope.call("track_name", 4)), "detect_sig_3")
-	assert_true(popup.is_item_checked(int(hud.call("get_timing_signal_index", "detect_sig_3"))),
+	assert_eq(str(scope.call("track_name", 4)), "detect_sig_0")
+	assert_true(popup.is_item_checked(int(hud.call("get_timing_signal_index", "detect_sig_0"))),
 			"已监测的信号在菜单里应当勾上")
 
 	#不关菜单接着勾第二个（这就是多选），顺序按勾选顺序
-	_toggle_signal(menu, "detect_res_1")
-	assert_eq(hud.call("get_timing_signals"), ["detect_sig_3", "detect_res_1"])
-	assert_eq(e.trace_names, ["detect_sig_3", "detect_res_1"], "输入口也要能监测")
+	_toggle_signal(menu, "detect_res_0")
+	assert_eq(hud.call("get_timing_signals"), ["detect_sig_0", "detect_res_0"])
+	assert_eq(e.trace_names, ["detect_sig_0", "detect_res_0"], "输入口也要能监测")
 	assert_eq(int(scope.call("track_count")), 6, "两条自选信号应当占两条轨")
 	assert_eq(menu.text, "监测信号（2）", "菜单标题该带当前条数")
 
 	#取消勾选：该项消失，其余顺序不变
-	_toggle_signal(menu, "detect_sig_3")
-	assert_eq(hud.call("get_timing_signals"), ["detect_res_1"])
-	assert_false(popup.is_item_checked(int(hud.call("get_timing_signal_index", "detect_sig_3"))),
+	_toggle_signal(menu, "detect_sig_0")
+	assert_eq(hud.call("get_timing_signals"), ["detect_res_0"])
+	assert_false(popup.is_item_checked(int(hud.call("get_timing_signal_index", "detect_sig_0"))),
 			"取消勾选后应当没勾上")
 	assert_eq(int(scope.call("track_count")), 5, "取消勾选后应当少一条轨")
 
 	#固定轨点不动：clk 永远在波形里，不该进自选清单
 	_toggle_signal(menu, "clk")
-	assert_eq(hud.call("get_timing_signals"), ["detect_res_1"], "固定轨不该被加进清单")
+	assert_eq(hud.call("get_timing_signals"), ["detect_res_0"], "固定轨不该被加进清单")
 
-	#清空 = 回到自动模式（这条电路只有 move/rotation）
+	#清空 = 回到自动模式（这条电路有一条非固定轨输入 + 一条输出）
 	clear_btn.pressed.emit()
 	assert_eq((hud.call("get_timing_signals") as Array).size(), 0, "清空后清单该空")
 	assert_false(e.trace_names_manual, "清空清单应当回到自动模式")
-	assert_eq(int(scope.call("track_count")), 4, "自动模式下这条电路没有额外输出")
+	assert_eq(int(scope.call("track_count")), 6, "自动模式：固定 4 轨 + 输入 detect_res_0 + 输出 detect_sig_0")
 	assert_true(clear_btn.disabled, "清空后「清空」该置灰")
 
-	#上限拦截：16 条额外轨封顶，第 17 条点了也不进清单
+	#菜单项 = 电路里实际有的接口（5 个：clk/move/rotation + detect_res_0/detect_sig_0）
 	var all: Array = []
 	for i in popup.item_count:
 		var meta = popup.get_item_metadata(i)
 		var n: String = str(meta) if meta != null else ""
 		if not n.is_empty() and not n in ["clk", "move", "rotation", "act"]:
 			all.append(n)
-	assert_true(all.size() >= 17, "接口名清单应当够测上限")
-	for k in 16:
-		_toggle_signal(menu, str(all[k]))
-	assert_eq((hud.call("get_timing_signals") as Array).size(), 16, "应当刚好填到上限 16 条")
-	_toggle_signal(menu, str(all[16]))
-	assert_eq((hud.call("get_timing_signals") as Array).size(), 16, "超过上限的信号不该被加进来")
-	assert_eq(int(scope.call("track_count")), 20, "16 条额外轨 + 固定 4 轨")
+	assert_eq(all.size(), 2, "可勾的非固定轨应当正好是电路里那两个: " + str(all))
+
+	#上限：菜单按电路来，一条电路凑不出 17 个口；真正的封顶在实体侧
+	#（TRACE_CAP，手动塞超了也只收前 16 个）
+	var many: Array = []
+	for i in 20:
+		many.append("sig_%d" % i)
+	e.set_trace_signals(many)
+	assert_eq(e.trace_names.size(), 16, "实体侧应当封顶在 16 条额外轨")
 
 
 # ===== 时序面板上的运行 / 暂停 / 步进 =====
@@ -1069,6 +1247,8 @@ func test_timing_panel_has_tick_control_buttons() -> void:
 	assert_not_null(hud, "没有 HUD")
 	var tick: Node = scene.get_node_or_null("SWRobotTick")
 	assert_not_null(tick, "场景里没有节拍器")
+	#before_each 为了能断言「插值到一半」把节拍器停了；本用例验的就是它默认在跑
+	tick.call("resume")
 	assert_true(bool(tick.get("enabled")), "节拍器默认应当在跑")
 
 	var run_btn: Button = hud.call("get_timing_run_button")
@@ -1237,6 +1417,42 @@ func test_second_rotate_keeps_new_orientation() -> void:
 			break
 		i += 16
 	assert_true(basis_changed, "第二次转向后实例基向量没变：模板还烘着旧朝向，画面会一直朝一个方向")
+
+
+# 瞬时转向（高频「一帧多拍」批内那一路 dur=0）打断在途旋转时，
+# 缓冲里的半截补角必须当场掰正。漏了这一下，rt_dur 归零后写缓冲只走纯平移分支，
+# 那半截角度永远留在实例基向量里，机器人会一直歪着站（高频下看着就像一直在乱转）。
+func test_instant_rotate_mid_anim_rebases_buffer() -> void:
+	var e = _spawn_at(Vector2i(58, 58))
+	assert_not_null(e, "机器人没放上")
+	var visual = entity_layer.call("get_visual")
+	assert_not_null(visual)
+	assert_eq(int(e.dir), 0, "前置条件：刚放下朝右")
+
+	#1. 起一次正常转向动画，跑到半程：实例基向量此时是 -45° 的斜姿态
+	sys.rotate_entity(e, 1)
+	sys.frame(0.10)
+	assert_true(bool(visual.is_busy(e)), "前置条件：旋转动画应当在跑")
+	assert_almost_eq(float(visual.get_unit_angle_delta(e)), -45.0, 5.0, "前置条件：半程补角不对")
+
+	#2. 批内瞬时转向把它打断：dir 1 -> 2，补角应当直接归零
+	sys.begin_tick_batch()
+	sys.rotate_entity(e, 1)
+	sys.end_tick_batch()
+	assert_eq(int(e.dir), 2, "批内转向没改朝向")
+	assert_almost_eq(float(visual.get_unit_angle_delta(e)), 0.0, 0.01, "补角没归零")
+
+	#3. 关键：实例缓冲里的基向量也得当场掰正。朝左（180°）时 x 轴基向量
+	#   应当平行于 x 轴，y 分量不为 0 就说明还留着旋转中途的斜角
+	var batch = visual.get("_batch")
+	assert_not_null(batch, "动画批处理没建起来")
+	var buf: PackedFloat32Array = batch.get_buffer()
+	assert_true(buf.size() >= 8, "实例缓冲是空的")
+	var bx: float = absf(buf[0])
+	var by: float = absf(buf[1])
+	assert_true(bx > 0.0001, "x 轴基向量为零，前置条件不成立")
+	assert_almost_eq(by, 0.0, bx * 0.02,
+			"缓冲里还留着旋转中途的斜角（机器人会一直歪着站）")
 
 
 # 动画还没走完就被删：不能对分区块表再删一次（delBuilds 删不到会 assert，整条用例直接崩）
@@ -1416,10 +1632,10 @@ func test_return_after_circuit_edit_reloads_latest_circuit() -> void:
 
 	# 玩家在电路场景里把这条电路改了结构：同名文件换成 clk->rotation
 	assert_true(_export_circuit(FILE_PARTIAL, [
-		[Vector2i(0, 7), IN_DEF],
+		[Vector2i(0, 7), IN_DEF, "clk"],
 		[Vector2i(0, 6), WIRE_DEF],
 		[Vector2i(1, 6), WIRE_DEF],
-		[Vector2i(1, 5), OUT_DEF, "rotation"],
+		[Vector2i(1, 5), OUT_DEF, "rotation", 2],
 	]), "改过的电路要能重新导出")
 
 	# 切场景时机器人状态落盘，回来时实体是重建的
@@ -1459,3 +1675,435 @@ func test_return_without_edit_keeps_tick_state() -> void:
 	assert_eq(sys.get_entity_count(), 1, "没改电路也要恢复机器人")
 	assert_false(bool(tick.get("enabled")), "没改电路就擅自把节拍打开了")
 	tick.call("resume")
+
+
+# ===== 数据链物品（LED / 主控）：工具栏 -> 手持落子 -> 渲染 tint =====
+const ACTIONS := preload("res://scene/entity/sw_robot_actions.gd")
+
+
+func test_led_tool_places_led_and_tint_bakes() -> void:
+	var btn: TextureButton = lm.hudLayer.call("get_led_tool_button")
+	assert_not_null(btn, "HUD 没有 LED 工具按钮")
+	btn.pressed.emit()
+	var held: Array = lm.holdSystem.get("_hold_builds")
+	assert_gt(held.size(), 0, "LED 手持没装上")
+	lm.holdSystem.hold_idle_builds.emit(held, [Vector2i(120, 120) * GRID], false)
+	lm.holdSystem.set_hold_tool(null)
+	var e = sys.get_entity_at(Vector2i(120, 120) * GRID)
+	assert_not_null(e, "LED 没放上")
+	if e == null:
+		return
+	assert_eq(str(e.kind), "led", "放下的应该是 LED")
+	assert_false(bool(e.is_box), "LED 不该被当成箱子")
+	assert_true(bool(e.is_io), "LED 必须进数据链物品那一类")
+	assert_eq(int(e.led_color), 0, "没绑电路时应当是「灭」")
+	#刚放下时 tint 就是灭色（渲染链真正的取法：实例块的第 8..10 个 float）
+	var renderable: SWBuildCompoentRenderable = e.draw_item.getRenderableCompoent()
+	var block: PackedFloat32Array = renderable.getInstanceBlock(
+			float(e.draw_item.buildAxisPos.x), float(e.draw_item.buildAxisPos.y),
+			float(GRID.x), float(GRID.y), Color(1, 1, 1, 1), true, 0)
+	assert_gt(block.size(), 0, "LED 烧出来的实例块是空的")
+	assert_almost_eq(block[8], ACTIONS.led_color(0).r, 0.02, "灭色的 R 不对")
+	#换色：颜色是代码控制的（同一张图集帧 × tint），改完必须真的烘进实例块
+	sys._apply_led_color(e, 1) # 1 = 红
+	var block2: PackedFloat32Array = renderable.getInstanceBlock(
+			float(e.draw_item.buildAxisPos.x), float(e.draw_item.buildAxisPos.y),
+			float(GRID.x), float(GRID.y), Color(1, 1, 1, 1), true, 0)
+	assert_almost_eq(block2[8], ACTIONS.led_color(1).r, 0.02, "换红之后 tint 的 R 没跟着变")
+	assert_almost_eq(block2[11], 1.0, 0.02, "tint 的 alpha 不该被改掉")
+
+
+func test_mcu_tool_places_mcu() -> void:
+	var btn: TextureButton = lm.hudLayer.call("get_mcu_tool_button")
+	assert_not_null(btn, "HUD 没有主控工具按钮")
+	btn.pressed.emit()
+	var held: Array = lm.holdSystem.get("_hold_builds")
+	assert_gt(held.size(), 0, "主控手持没装上")
+	lm.holdSystem.hold_idle_builds.emit(held, [Vector2i(121, 121) * GRID], false)
+	lm.holdSystem.set_hold_tool(null)
+	var e = sys.get_entity_at(Vector2i(121, 121) * GRID)
+	assert_not_null(e, "主控没放上")
+	if e == null:
+		return
+	assert_eq(str(e.kind), "mcu", "放下的应该是主控")
+	assert_false(bool(e.is_led), "主控不是 LED")
+	assert_true(bool(e.is_io), "主控必须进数据链物品那一类")
+
+
+# ===== 数据链物品的时序图：曾经一律 "no beat yet"（面板打开什么都没有） =====
+# LED/MCU 走的是 _step_io_ents 那条独立路径，曾经只跑电路、一条时序样本都不落，
+# 于是面板标题对、Q 也在刷，波形却空着。这里按真实链路验一遍：
+# 造一条 clk -> data_out 的电路 -> 绑到主控 -> 打开时序图 -> 跑两拍。
+const FILE_MCU := "_robot_scene_mcu"
+
+
+func test_io_timing_panel_collects_beats() -> void:
+	assert_true(_export_circuit(FILE_MCU, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "data_out", 2],
+	]), "clk->data_out 电路没造出来")
+	var e = sys.spawn_mcu(Vector2i(40, 40) * GRID)
+	assert_not_null(e, "主控没放上")
+	assert_true(sys.bind_circuit(e, FILE_MCU), "主控绑定失败")
+	assert_eq(sys._io_ents.size(), 1, "主控该进 IO 热列表")
+	sys.select_at(Vector2i(40, 40) * GRID)
+
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有节拍器")
+	tick.call("pause")
+	var btn: Button = lm.hudLayer.call("get_timing_toggle_button")
+	assert_not_null(btn, "底部工具栏上没有「时序图」按钮")
+	btn.pressed.emit()
+	assert_true(bool(lm.hudLayer.call("is_timing_panel_visible")), "面板没打开")
+	var scope = lm.hudLayer.call("get_timing_scope")
+	assert_not_null(scope, "时序面板里没有绘制控件")
+
+	tick.call("tick_once")
+	tick.call("tick_once")
+	lm.hudLayer.call("refresh_timing")
+	await wait_process_frames(2)
+
+	assert_same(lm.hudLayer.call("get_timing_entity"), e, "时序图看的不是主控")
+	assert_eq(int(e.timing_beats), 2, "主控两拍应当累两拍（修之前恒 0）")
+	assert_eq(int(e.timing.size()), 4, "一拍两条样本（上升沿 + 下降沿）")
+	assert_eq(int(e.timing[0].x), 1, "拍首样本的 clk 该是高")
+	assert_eq(int(e.timing[1].x), 0, "拍末样本的 clk 该是低")
+	assert_eq(scope.get_sample_count(), 4, "面板没收到主控的样本")
+	assert_gt(int(scope.draw_count), 0, "波形一次都没画（no beat yet 分支）")
+	assert_true(e.trace_names.has("data_out"), "监测清单该自动收下 data_out")
+	assert_eq(int(e.trace_masks[0]) & 1, 1, "clk 为高时 data_out 轨该是高")
+
+	lm.hudLayer.call("toggle_timing_panel")
+	assert_eq(scope.get_sample_count(), 0, "关掉面板后旧波形没清")
+
+
+# ===== 新建电路：绑定面板上的入口 + 跨场景要带的东西 =====
+func test_bind_panel_has_new_circuit_button() -> void:
+	var e = _spawn_at(Vector2i(16, 16))
+	assert_not_null(e, "机器人没放上")
+	sys.select_at(Vector2i(16, 16) * GRID)
+	var btn: Button = lm.hudLayer.call("get_bind_new_button")
+	assert_not_null(btn, "绑定面板上没有「新建电路」按钮")
+	assert_eq(str(btn.text), "新建电路", "按钮文案不对")
+	assert_not_null(_find_button(lm.hudLayer, "新建电路"), "面板上看不到这个按钮")
+	#排版：四个中文按钮必须挤得进一行（加按钮/改文案最容易在这里撑破面板）
+	await wait_frames(1)
+	var panel: Control = lm.hudLayer.get("_bind_panel")
+	var row: Control = btn.get_parent()
+	assert_not_null(panel, "取不到绑定面板")
+	assert_eq(row.get_child_count(), 4, "按钮行应当正好四个按钮")
+	#面板宽度是 anchor+offset 定死的 400：按钮最小宽度超过可用宽度时
+	#PanelContainer 会被撑宽，所以「不超过 401」就是「没挤出去」
+	assert_true(panel.size.x <= 401.0,
+			"四个按钮把面板撑宽了（被挤出面板）: panel=%s row_min=%s" % [
+					str(panel.size.x), str(row.get_combined_minimum_size().x)])
+
+
+func test_new_circuit_prepares_pending_and_targets() -> void:
+	assert_true(_make_usable_circuit(), "已有电路没造出来（用来验不撞名）")
+	var e = _spawn_at(Vector2i(17, 17))
+	assert_not_null(e, "机器人没放上")
+	sys.select_at(Vector2i(17, 17) * GRID)
+	assert_eq(sys.get_selection_count(), 1, "没选中那台")
+
+	var name: String = str(lm.hudLayer.call("prepare_new_circuit"))
+	assert_ne(name, "", "新建电路没拿到名字")
+	assert_eq(SESSION.pending_load_save, name, "待加载存档没写对")
+	assert_eq(SESSION.pending_new_save, name, "新建标记没写对")
+	assert_false(CIR_MANAGER.file_exists(name), "新名字撞上已有电路: " + name)
+	assert_ne(name, FILE_OK, "新名字不能和已有电路重名")
+	#要绑给谁：记的是选中那台的 uid（引用跨场景容易失效，uid 不会错位）
+	var uids: Array = SESSION.pending_new_bind
+	assert_eq(uids.size(), 1, "选中的台没记进待绑定列表")
+	assert_eq(int(uids[0]), int(e.uid), "记的不是选中那台")
+	#标记只生效一次：取过一次之后，同名的「修改电路」不该再被当成新建
+	assert_true(SESSION.take_pending_new(name), "新建标记没生效")
+	assert_false(SESSION.take_pending_new(name), "新建标记被取了两次")
+
+
+func test_new_circuit_name_skips_taken() -> void:
+	#已经有「新电路1」这条电路：新名字必须跳号，不能覆盖别人的文件
+	assert_true(_export_circuit("新电路1", [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+	]), "占位电路没造出来")
+	var name: String = str(lm.hudLayer.call("next_circuit_name"))
+	assert_ne(name, "新电路1", "撞名了，应当跳到下一个空号")
+	assert_true(name.begins_with("新电路"), "新名字格式不对: " + name)
+	assert_false(CIR_MANAGER.file_exists(name), "新名字撞上已有电路: " + name)
+	CIR_MANAGER.delete_file("新电路1")
+
+
+# 批量台（>= BATCH_MIN 同电路）的额外轨也要能读：
+# 它们的 bundle 是**共享模板**、从不 tick，直接读恒 0 —— 必须按组平面那一个 bit 读。
+# 这条只能验「不再恒 0」：批量台的 clk 是整组共用的平面，低相位不单台回落，
+# 所以组合输出的低相位样本仍是上升沿那次的值（架构限制，见 _recalc_before_low_sample）
+func test_timing_works_for_batched_robots() -> void:
+	assert_true(_export_circuit(FILE_TICK, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+		[Vector2i(2, 6), WIRE_DEF],
+		[Vector2i(2, 5), OUT_DEF, "detect_sig_0", 2],
+		[Vector2i(0, 5), NOT_DEF],
+		[Vector2i(0, 4), OUT_DEF, "rotation", 2],
+	]), "直连电路没造出来")
+
+	var batch_min: int = int(ENTITY_SYSTEM.BATCH_MIN)
+	var target = null
+	for i in batch_min:
+		var e = _spawn_at(Vector2i(70 + i, 70))
+		assert_not_null(e, "第 %d 台没摆上" % i)
+		if e == null:
+			return
+		assert_true(sys.bind_circuit(e, FILE_TICK), "第 %d 台绑定失败" % i)
+		#批量是按「绑定时已有多少台」判的：只有排在后面的那几台会进组
+		if i == batch_min - 1:
+			target = e
+	assert_not_null(target, "第一台丢了")
+	assert_not_null(target.batch_grp, "%d 台应当走位平面批量（否则这条用例没验到组级读法）" % batch_min)
+
+	target.trace_active = true
+	target.clear_timing()
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有节拍器")
+	tick.call("pause")
+	for i in 4:
+		tick.call("tick_once")
+
+	assert_gte(int(target.trace_masks.size()), 4, "四拍应当至少四条样本")
+	var saw_high: bool = false
+	for i in target.trace_masks.size():
+		if (int(target.trace_masks[i]) & 1) != 0:
+			saw_high = true
+	assert_true(saw_high,
+			"批量台的额外轨读到恒 0：组平面那条 bit 没被读出来（模板不 tick）")
+
+
+# 主控（MCU）的额外轨：**真电路**跑一遍。
+# 假 bundle 测不出真问题：真实 bundle 的输出走 beat 的 values 快照，
+# 低相位如果只用 runtime.tick_fast() 推进，beat 那份快照不会更新 —— 读出来还是旧值。
+func test_mcu_extra_track_follows_clk_real_circuit() -> void:
+	assert_true(_export_circuit(FILE_MCU_TICK, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "output_east_0", 2],
+	]), "clk->output_east_0 电路没造出来")
+	var e = sys.spawn_mcu(Vector2i(24, 24) * GRID)
+	assert_not_null(e, "主控没放上")
+	assert_true(sys.bind_circuit(e, FILE_MCU_TICK), "绑定失败")
+	assert_eq(e.trace_names, ["output_east_0"], "额外轨应当是那个输出口")
+	e.trace_active = true
+	e.clear_timing()
+
+	for i in 4:
+		sys.step_beat()
+
+	assert_gte(int(e.trace_masks.size()), 8, "四拍应当八条样本")
+	assert_eq(int(e.trace_masks[0]) & 1, 1, "高相位（clk=1）该读到 1")
+	assert_eq(int(e.trace_masks[1]) & 1, 0,
+			"低相位（clk 回落）该读到 0 —— 读到 1 说明 beat 的输出快照没跟着重新求值")
+	var levels: Array = []
+	for i in 8:
+		levels.append(int(e.trace_masks[i]) & 1)
+	assert_true(levels.has(1) and levels.has(0), "这条轨应当出现高低两种电平: " + str(levels))
+
+
+# ===== 实体间方向信号：正东相邻的一对，端到端 =====
+# 主控 output_east_0  ->  正东一格 LED 的 input_west_0  ->  驱动它电路里的灯泡。
+# 这条用例把「时序图说高、灯泡不亮」和「摆成相邻却收不到」两种情况都框住：
+# 代码这一层要是能过，剩下的就只能是坐标不在四邻域、或者接口在电路里悬空。
+func test_dir_signal_reaches_east_neighbor() -> void:
+	assert_true(_export_circuit(FILE_MCU_TICK, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "output_east_0", 2],
+	]), "发送方电路没造出来")
+	assert_true(_export_circuit(FILE_LED_IN, [
+		#输入口转成端子朝右，接它东边的灯泡
+		[Vector2i(0, 0), IN_DEF, "input_west_0", 1],
+		[Vector2i(1, 0), LED_DEF],
+	]), "接收方电路没造出来")
+
+	var mcu = sys.spawn_mcu(Vector2i(46, 46) * GRID)
+	assert_not_null(mcu, "主控没放上")
+	assert_true(sys.bind_circuit(mcu, FILE_MCU_TICK), "主控绑不上")
+	var led = sys.spawn_led(Vector2i(47, 46) * GRID)   # 正东一格
+	assert_not_null(led, "LED 没放上")
+	assert_true(sys.bind_circuit(led, FILE_LED_IN), "LED 绑不上")
+	assert_true(bool(mcu.has_dir_io), "发送方应当认出方向口")
+	assert_true(bool(led.has_dir_io), "接收方应当认出方向口")
+	assert_eq(sys._dir_ents.size(), 2, "两台都该进方向连接表")
+
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有节拍器")
+	tick.call("pause")
+	for i in 6:
+		tick.call("tick_once")
+
+	assert_eq(int(led.bundle.input_level("input_west_0")), 1,
+			"东邻没收到 output_east_0 的信号（电平进没进电路由 test_dir_input_drives_led 保证）")
+
+
+# 同一件事在**负坐标**上再验一遍：用户现场就是 (-64,72) / (-63,72)。
+# 负格子在 GetGridPos / 区块 / 占格表里都要走 floor，任何一处用整数除法就会错一格，
+# 表现就是「看着相邻但收不到信号」。
+func test_dir_signal_works_on_negative_coords() -> void:
+	assert_true(_export_circuit(FILE_MCU_TICK, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "output_east_0", 2],
+	]), "发送方电路没造出来")
+	assert_true(_export_circuit(FILE_LED_IN, [
+		[Vector2i(0, 0), IN_DEF, "input_west_0", 1],
+		[Vector2i(1, 0), LED_DEF],
+	]), "接收方电路没造出来")
+
+	var mcu = sys.spawn_mcu(Vector2i(-64, 72) * GRID)
+	assert_not_null(mcu, "主控没放上（负坐标）")
+	assert_true(sys.bind_circuit(mcu, FILE_MCU_TICK), "主控绑不上")
+	assert_eq(mcu.cell(), Vector2i(-64, 72), "主控格子坐标不对（负坐标被 floor 错了）")
+	var led = sys.spawn_led(Vector2i(-63, 72) * GRID)   # 正东一格，同一行
+	assert_not_null(led, "LED 没放上（负坐标）")
+	assert_true(sys.bind_circuit(led, FILE_LED_IN), "LED 绑不上")
+	assert_eq(led.cell(), Vector2i(-63, 72), "LED 格子坐标不对")
+
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有节拍器")
+	tick.call("pause")
+	for i in 6:
+		tick.call("tick_once")
+
+	assert_eq(int(led.bundle.input_level("input_west_0")), 1,
+			"负坐标上的东邻没收到 output_east_0 的信号")
+
+
+# ===== 用户现场复刻：寄存器分频 -> 方向口 -> 邻格 LED 的灯泡 =====
+# 发送方：clk -> 寄存器（Q 经非门回灌 D，每拍翻转）-> output_east_0
+# 接收方：input_west_0 -> 灯泡
+# 期望：LED 收到的电平**每拍都在变**（不是恒定值），这样灯泡才会闪
+func test_dir_signal_carries_toggling_register() -> void:
+	assert_true(_export_circuit(FILE_MCU_TICK, [
+		#寄存器约定：UP=CLK、LEFT=D、RIGHT=Q（见 SWBuildCompoentCircuitRegister）
+		[Vector2i(2, 4), IN_DEF, "clk", 2],   # 端子朝南 -> (2,5)
+		[Vector2i(2, 5), WIRE_DEF],           # -> 寄存器上脚 = CLK
+		[Vector2i(2, 6), REG_DEF],
+		[Vector2i(3, 6), WIRE_DEF],           # Q（右）
+		[Vector2i(3, 5), NOT_DEF],            # 下进上出：Q 取反
+		[Vector2i(3, 4), WIRE_DEF],
+		#非门输出绕外圈回灌到 D（左）。注意别贴着 CLK 那一列走：
+		#(2,5) 是寄存器上脚，最右边一列要是铺到 (1,5) 就会把 clk 和 D 短路
+		[Vector2i(3, 3), WIRE_DEF],
+		[Vector2i(2, 3), WIRE_DEF],
+		[Vector2i(1, 3), WIRE_DEF],
+		[Vector2i(1, 4), WIRE_DEF],
+		[Vector2i(0, 4), WIRE_DEF],
+		[Vector2i(0, 5), WIRE_DEF],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		#输出端子朝左接非门输出；名字里的方向是 east，所以它往东发
+		[Vector2i(4, 4), OUT_DEF, "output_east_0", 3],
+	]), "分频电路没造出来")
+	var info: Dictionary = CIR_MANAGER.summarize(FILE_MCU_TICK)
+	assert_eq(info["outputs"], ["output_east_0"], "导出后应当只有这一个输出口")
+
+	assert_true(_export_circuit(FILE_LED_IN, [
+		[Vector2i(0, 0), IN_DEF, "input_west_0", 1],
+		[Vector2i(1, 0), LED_DEF],
+	]), "接收方电路没造出来")
+
+	var mcu = sys.spawn_mcu(Vector2i(50, 50) * GRID)
+	assert_not_null(mcu, "主控没放上")
+	assert_true(sys.bind_circuit(mcu, FILE_MCU_TICK), "主控绑不上")
+	var led = sys.spawn_led(Vector2i(51, 50) * GRID)   # 正东一格
+	assert_not_null(led, "LED 没放上")
+	assert_true(sys.bind_circuit(led, FILE_LED_IN), "LED 绑不上")
+
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有节拍器")
+	tick.call("pause")
+
+	# 先看发送方自己有没有在翻（排除「分频电路本身不动」）
+	var mcu_levels: Array = []
+	for i in 8:
+		tick.call("tick_once")
+		mcu_levels.append(int(mcu.bundle.output_level("output_east_0")))
+	var mcu_seen: Dictionary = {}
+	for v in mcu_levels:
+		mcu_seen[int(v)] = true
+	assert_eq(mcu_seen.size(), 2, "发送方的 output_east_0 自己就没在翻: " + str(mcu_levels))
+
+	# 再看接收方：LED 的输入应当跟着变
+	var led_levels: Array = []
+	for i in 8:
+		tick.call("tick_once")
+		led_levels.append(int(led.bundle.input_level("input_west_0")))
+	var led_seen: Dictionary = {}
+	for v in led_levels:
+		led_seen[int(v)] = true
+	assert_eq(led_seen.size(), 2,
+			"LED 的 input_west_0 没跟着翻（传输没带上变化）: " + str(led_levels))
+
+
+# ===== 方向信号的波形要对齐：接收方本拍高相位样本要能读到刚写进来的值 =====
+# 传输是在「所有台 tick 完」之后做的，所以接收方的样本如果不在写后补一次，
+# 波形上就会比发送方晚半拍（用户看到的「input 慢一点点」）。
+# 用寄存器分频（输出每拍翻转）才能测出来：clk 直连那种每拍同值，半拍错位看不出来。
+func test_dir_input_trace_aligns_with_sender() -> void:
+	assert_true(_export_circuit(FILE_MCU_TICK, [
+		#clk -> 寄存器（Q 经非门回灌 D）-> output_east_0，输出每拍翻转
+		[Vector2i(2, 4), IN_DEF, "clk", 2],
+		[Vector2i(2, 5), WIRE_DEF],
+		[Vector2i(2, 6), REG_DEF],
+		[Vector2i(3, 6), WIRE_DEF],
+		[Vector2i(3, 5), NOT_DEF],
+		[Vector2i(3, 4), WIRE_DEF],
+		[Vector2i(3, 3), WIRE_DEF],
+		[Vector2i(2, 3), WIRE_DEF],
+		[Vector2i(1, 3), WIRE_DEF],
+		[Vector2i(1, 4), WIRE_DEF],
+		[Vector2i(0, 4), WIRE_DEF],
+		[Vector2i(0, 5), WIRE_DEF],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(4, 4), OUT_DEF, "output_east_0", 3],
+	]), "发送方电路没造出来")
+	assert_true(_export_circuit(FILE_LED_IN, [
+		[Vector2i(0, 0), IN_DEF, "input_west_0", 1],
+		[Vector2i(1, 0), LED_DEF],
+	]), "接收方电路没造出来")
+
+	var mcu = sys.spawn_mcu(Vector2i(56, 56) * GRID)
+	assert_not_null(mcu, "主控没放上")
+	assert_true(sys.bind_circuit(mcu, FILE_MCU_TICK), "主控绑不上")
+	var led = sys.spawn_led(Vector2i(57, 56) * GRID)
+	assert_not_null(led, "灯珠没放上")
+	assert_true(sys.bind_circuit(led, FILE_LED_IN), "灯珠绑不上")
+
+	mcu.trace_active = true
+	mcu.clear_timing()
+	led.trace_active = true
+	led.clear_timing()
+	assert_eq(mcu.trace_names, ["output_east_0"], "发送方额外轨不是那个输出口")
+	assert_eq(led.trace_names, ["input_west_0"], "接收方额外轨不是那个输入口")
+
+	for i in 8:
+		sys.step_beat()
+	assert_gte(led.trace_masks.size(), 16, "八拍应当十六条样本")
+
+	var seen: Dictionary = {}
+	for i in 8:
+		var sent: int = int(mcu.trace_masks[i * 2]) & 1
+		var got: int = int(led.trace_masks[i * 2]) & 1
+		seen[sent] = true
+		assert_eq(got, sent,
+				"第 %d 拍：接收方的高相位样本和发送方不一致（波形晚了半拍）" % i)
+	assert_eq(seen.size(), 2, "发送方自己没在翻，这条用例验不出错位: " + str(seen.keys()))

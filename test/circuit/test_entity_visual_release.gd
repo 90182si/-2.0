@@ -18,7 +18,7 @@ extends GutTest
 const SCENE_PATH: String = "res://scene/sw_robot_scene.tscn"
 const GRID: Vector2i = SwDefine.GRID_SIZE
 #切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.STATE_PATH 一致）
-const STATE_PATH: String = "user://saves/_robot_scene.json"
+var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 
 var scene: Node = null
 var sys = null

@@ -103,13 +103,13 @@ func get_system():
 #返回 false = 不接（没渲染代理），调用方要立刻把这一台按原地口径重新入表。
 #热路径：一拍会有上千台走到这里，所以这里**不写实例缓冲**，只改时间参数并把这台
 #挂进批处理的待推进表；真正的 float 改写由下一帧 advance 统一做（一帧一次，一次一段）
-func start_move(e, from_pos: Vector2i, to_pos: Vector2i) -> bool:
+func start_move(e, from_pos: Vector2i, to_pos: Vector2i, dur: float = MOVE_SEC) -> bool:
 	#新建行的模板直接生成在**出发格**上：这样批处理只要终点，
 	#起点就是模板原点；已经接管的从当前插值位置续上（连点步进 / 一拍多格时不会跳）
 	var r: int = _ensure_unit(e, Vector2(from_pos))
 	if r < 0:
 		return false
-	_batch.set_move(r, Vector2(to_pos), MOVE_SEC)
+	_batch.set_move(r, Vector2(to_pos), dur)
 	return true
 
 #接管一台（没有就建行），返回行号；-1 = 接不了。
@@ -124,13 +124,26 @@ func start_moves(rows: PackedInt32Array, to_xy: PackedFloat32Array,
 	if _batch != null:
 		_batch.start_moves(rows, to_xy, dur)
 
+#批末一次性落位：把这批台直接摆到终点并立刻写一次实例缓冲。
+#只 start_moves(dur≈0) 的话要等下一帧 advance 才真正到位，渲染茬在 advance
+#之前时就会看到「停在半格」；批量档只关心终态，索性当场写掉。
+func snap_moves(rows: PackedInt32Array, to_xy: PackedFloat32Array) -> void:
+	if _batch == null or rows.is_empty():
+		return
+	_batch.start_moves(rows, to_xy, 0.0)
+	#dur 会被夹到 0.0001，推 1ms 就到位；同帧其它在跑的行被多推 1ms 可忽略
+	_batch.advance(0.001)
+	flush_pending()
+	_flush_buf()
+
 #开始一次转向：from_dir -> to_dir（0..3，顺时针）。item.rotation 已经改成新朝向，
 #所以渲染时要补一个「从旧朝向转过来」的负角度，插到 0 就是新朝向。
+#dur < 0 = 用默认 ROTATE_SEC；dur == 0 = 不插值，模板转到位就显示（批内一帧多拍用）。
 #⚠ 补角补到 0 之后画面上就是**模板里烘的朝向**，所以模板必须已经按新朝向生成：
 #  - 新建行：模板是按当下（新）朝向烘的，直接用
 #  - 已接管的行：模板还烘着它进动画层那一刻的旧朝向，必须重铺一次。
 #    漏了这一步的表现是「第二次转向起，转完又弹回老朝向」，久了一直朝一个方向
-func start_rotate(e, from_dir: int, to_dir: int) -> bool:
+func start_rotate(e, from_dir: int, to_dir: int, dur: float = -1.0) -> bool:
 	var reused: bool = e != null and int(e.anim_row) >= 0
 	var r: int = _ensure_unit(e, Vector2(e.grid_pos))
 	if r < 0:
@@ -141,7 +154,7 @@ func start_rotate(e, from_dir: int, to_dir: int) -> bool:
 	#它转不了（多部件/跨格偏移）或原生没这个方法，才老老实实按新朝向重铺
 	if reused and not (_can_rotate_tpl and bool(_batch.rotate_tpl(r, sweep))):
 		_rewrite_unit_of(e)
-	_batch.set_rotate(r, sweep, ROTATE_SEC if sweep > 1.0 else 0.0)
+	_batch.set_rotate(r, sweep, (ROTATE_SEC if dur < 0.0 else dur) if sweep > 1.0 else 0.0)
 	return true
 
 #把本拍攒下的东西一次提交：容量/可见数。
@@ -296,9 +309,17 @@ func _make_tpl(e, comp, pos: Vector2, parts: int) -> PackedFloat32Array:
 	var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
 	var tmp := PackedFloat32Array()
 	tmp.resize(parts * stride)
+	# tint = 选中底色 × 元件自带的颜色。后者默认白（乘了等于没乘），只有 LED 这类
+	#「一个图集帧要显示多种颜色」的元件才不是白：图集帧画成中性白，颜色全由这里给。
+	# 为什么走 tint 而不是 8 张颜色帧：图集乘法本来就支持，一张帧 × 任意颜色都行，
+	# 也就不必为每种颜色各占一格图集
+	var tint: Color = e.draw_item.buildState.mask_color
+	var own: Color = e.draw_item.tint_color
+	if own != Color(1.0, 1.0, 1.0, 1.0):
+		tint = Color(tint.r * own.r, tint.g * own.g, tint.b * own.b, tint.a * own.a)
 	var written: int = comp.writeInstances(tmp, 0, pos.x, pos.y,
 			float(SwDefine.GRID_SIZE.x), float(SwDefine.GRID_SIZE.y),
-			e.draw_item.buildState.mask_color, parts)
+			tint, parts)
 	#部件数对不上就不接管：接管了也会在后续每帧的段长校验里被丢掉
 	if written != parts:
 		return PackedFloat32Array()

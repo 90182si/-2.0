@@ -116,9 +116,33 @@ func attach_native() -> bool:
 	]
 	if not ev.upload(tables):
 		return false
+	# 寄存器锁存表一并交给 C++：之后就由原生侧做 apply_q / latch，
+	# 不再每拍跨 GDScript 搬一次（这是「寄存器挪到 C++」的入口）。
+	var split := _lock_q_clk()
+	var lock_tables: Array = [
+		lock_q_slot, lock_clk_slot, lock_d_slot,
+		split[0], split[1],
+	]
+	if not ev.upload_lock(lock_tables):
+		return false
 	native_eval = ev
 	using_native = true
 	return true
+
+
+# 把 stride2 的 lock_state 拆成 (q, last_clk) 两个数组，供原生 upload_lock / set_lock_state 用。
+# lock_state 还没初化（长度不够）时按上电态补：q=0、last_clk=-1（未对齐相位）。
+func _lock_q_clk() -> Array:
+	var rn := lock_q_slot.size()
+	var q := PackedInt32Array()
+	var lc := PackedInt32Array()
+	q.resize(rn)
+	lc.resize(rn)
+	var has: bool = lock_state.size() >= rn * 2
+	for i in rn:
+		q[i] = lock_state[i * 2] if has else 0
+		lc[i] = lock_state[i * 2 + 1] if has else -1
+	return [q, lc]
 
 
 # 值的存放空间大小 = 原 slot 数
@@ -132,6 +156,14 @@ func value_space() -> int:
 #   原因：原生路径求值发生在 C++ 内部缓冲里，结果以新数组返回；
 #   未走原生时直接返回传进来的 vals（同一块）。
 func tick(vals: PackedInt32Array) -> PackedInt32Array:
+	# 原生可用时整拍（含寄存器锁存）都在 C++ 内部完成：
+	# 拍前快照 → apply_q → evaluate → latch（变了再 apply_q + evaluate）。
+	if using_native and native_eval != null:
+		native_eval.set_values(vals)
+		native_eval.tick_once()
+		if not lock_q_slot.is_empty():
+			lock_state = native_eval.get_lock_state()
+		return native_eval.get_values()
 	var prev := vals.duplicate()
 	apply_q(vals)
 	var out := _eval(vals)
@@ -141,6 +173,20 @@ func tick(vals: PackedInt32Array) -> PackedInt32Array:
 		apply_q(out)
 		out = _eval(out)
 	return out
+
+
+# 一次跑 n 个完整 clk 周期（「一排跑多少次 clk」的落地接口）。
+# 每周期 clk 拉高/拉低各算一拍，寄存器锁存全在 C++ 内部，不跳回 GDScript。
+# 返回承载结果的数组；没有原生路径时返回空数组，调用方自行逐拍回退。
+# clk_slot = clk 在值数组里的 slot 下标；-1 = 不由本函数驱动时钟（每周期只算一拍）。
+func run_ticks(vals: PackedInt32Array, n: int, clk_slot: int) -> PackedInt32Array:
+	if not using_native or native_eval == null or n <= 0:
+		return PackedInt32Array()
+	native_eval.set_values(vals)
+	native_eval.run_ticks(n, clk_slot)
+	if not lock_q_slot.is_empty():
+		lock_state = native_eval.get_lock_state()
+	return native_eval.get_values()
 
 
 # 跑一遍组合求值（原生可用则走原生），返回承载结果的数组
@@ -285,6 +331,9 @@ func set_lock_state(q: PackedInt32Array, last_clk: PackedInt32Array) -> void:
 	for i in n:
 		lock_state[i * 2] = q[i] if i < q.size() else 0
 		lock_state[i * 2 + 1] = last_clk[i] if i < last_clk.size() else -1
+	# 寄存器真值已归 C++ 所有：读档 / reset / init_reg_state 后必须把初值推过去
+	if using_native and native_eval != null:
+		native_eval.set_lock_state(q, last_clk)
 
 
 # 诊断：可读的表达式树（测试断言 / 调试输出）

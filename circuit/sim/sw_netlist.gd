@@ -41,6 +41,8 @@ var dev_pins := PackedInt32Array()
 # 寄存器的 clk / d 输入 netId（已按旋转算成世界方向；-1 = 未连）
 var dev_clk_net := PackedInt32Array()
 var dev_d_net := PackedInt32Array()
+# 寄存器的 reset 输入 netId（南向，高电平异步清零；-1 = 未连）
+var dev_reset_net := PackedInt32Array()
 
 # ===== 接口元数据（.swcir 导出/回放用；纯整数表，与上面同风格） =====
 # 角色：0 = 内部，1 = 外部输入接口，2 = 外部输出接口（下标 = dev）
@@ -106,6 +108,7 @@ func add_device(kind: int, out_mask: int, in_mask: int) -> int:
 		dev_pins.append(-1)
 	dev_clk_net.append(-1)
 	dev_d_net.append(-1)
+	dev_reset_net.append(-1)
 	dev_role.append(ROLE_INTERNAL)
 	dev_label.append(-1)
 	var dev: int = dev_kind.size() - 1
@@ -124,10 +127,11 @@ func set_pin(dev: int, dir: int, net_id: int) -> void:
 		dev_pins[i] = net_id
 
 
-func set_reg_pins(dev: int, clk_net_id: int, d_net_id: int) -> void:
+func set_reg_pins(dev: int, clk_net_id: int, d_net_id: int, reset_net_id: int = -1) -> void:
 	if dev >= 0 and dev < dev_clk_net.size():
 		dev_clk_net[dev] = clk_net_id
 		dev_d_net[dev] = d_net_id
+		dev_reset_net[dev] = reset_net_id
 
 
 # 登记一个接口名（同名复用），返回 name_table 下标
@@ -184,6 +188,7 @@ func to_dict() -> Dictionary:
 		"dev_pins": Array(dev_pins),
 		"dev_clk_net": Array(dev_clk_net),
 		"dev_d_net": Array(dev_d_net),
+		"dev_reset_net": Array(dev_reset_net),
 		"dev_role": Array(dev_role),
 		"dev_label": Array(dev_label),
 		"name_table": Array(name_table),
@@ -203,6 +208,7 @@ static func from_dict(d: Dictionary) -> SWNetlist:
 	nl.dev_pins = _i32(d.get("dev_pins", []))
 	nl.dev_clk_net = _i32(d.get("dev_clk_net", []))
 	nl.dev_d_net = _i32(d.get("dev_d_net", []))
+	nl.dev_reset_net = _i32(d.get("dev_reset_net", []))
 	nl.dev_role = _i32(d.get("dev_role", []))
 	nl.dev_label = _i32(d.get("dev_label", []))
 	nl.name_table = PackedStringArray(d.get("name_table", []))
@@ -216,6 +222,8 @@ static func from_dict(d: Dictionary) -> SWNetlist:
 		nl.dev_role.append(ROLE_INTERNAL)
 	while nl.dev_label.size() < nl.dev_kind.size():
 		nl.dev_label.append(-1)
+	while nl.dev_reset_net.size() < nl.dev_kind.size():
+		nl.dev_reset_net.append(-1)
 	#便捷索引重建（net_id_to_index 是 slot 反查表，编译与运行时都要用）
 	nl.net_id_to_index = {}
 	for i in nl.net_ids.size():

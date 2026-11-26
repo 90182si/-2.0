@@ -12,6 +12,15 @@ void SWExprEval::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_slot_value", "slot"), &SWExprEval::get_slot_value);
 	ClassDB::bind_method(D_METHOD("get_expr_count"), &SWExprEval::get_expr_count);
 	ClassDB::bind_method(D_METHOD("get_seg_count"), &SWExprEval::get_seg_count);
+	// 寄存器锁存 + 批量推进（寄存器挪到 C++）
+	ClassDB::bind_method(D_METHOD("upload_lock", "lock"), &SWExprEval::upload_lock);
+	ClassDB::bind_method(D_METHOD("set_lock_state", "q", "last_clk"), &SWExprEval::set_lock_state);
+	ClassDB::bind_method(D_METHOD("get_lock_state"), &SWExprEval::get_lock_state);
+	ClassDB::bind_method(D_METHOD("apply_q"), &SWExprEval::apply_q);
+	ClassDB::bind_method(D_METHOD("latch"), &SWExprEval::latch);
+	ClassDB::bind_method(D_METHOD("tick_once"), &SWExprEval::tick_once);
+	ClassDB::bind_method(D_METHOD("run_ticks", "n", "clk_slot"), &SWExprEval::run_ticks);
+	ClassDB::bind_method(D_METHOD("get_lock_count"), &SWExprEval::get_lock_count);
 }
 
 SWExprEval::SWExprEval() {}
@@ -209,5 +218,155 @@ void SWExprEval::evaluate() {
 				}
 			}
 		}
+	}
+}
+
+// ==========================================================================
+// 寄存器锁存（从 SWExprProgram.apply_q / latch 搬过来，逐位同语义）
+// ==========================================================================
+
+bool SWExprEval::upload_lock(Array p_lock) {
+	if (p_lock.size() < 3) {
+		ERR_PRINT("SWExprEval.upload_lock: 至少需要 3 项 [q_slot, clk_slot, d_slot]");
+		return false;
+	}
+	// 显式转换而非隐式赋值（同 upload 的理由）
+	lock_q_slot = PackedInt32Array(p_lock[0]);
+	lock_clk_slot = PackedInt32Array(p_lock[1]);
+	lock_d_slot = PackedInt32Array(p_lock[2]);
+	const PackedInt32Array init_q = p_lock.size() > 3 ? PackedInt32Array(p_lock[3]) : PackedInt32Array();
+	const PackedInt32Array init_clk = p_lock.size() > 4 ? PackedInt32Array(p_lock[4]) : PackedInt32Array();
+
+	const int32_t rn = (int32_t)lock_q_slot.size();
+	lock_state.assign((size_t)rn * 2, 0);
+	for (int32_t i = 0; i < rn; ++i) {
+		lock_state[i * 2] = i < init_q.size() ? init_q[i] : 0;
+		lock_state[i * 2 + 1] = i < init_clk.size() ? init_clk[i] : -1;
+	}
+	lock_ready = rn > 0;
+	return true;
+}
+
+void SWExprEval::set_lock_state(const PackedInt32Array &p_q, const PackedInt32Array &p_last_clk) {
+	const int32_t rn = (int32_t)lock_q_slot.size();
+	if (rn <= 0) {
+		return;
+	}
+	lock_state.resize((size_t)rn * 2);
+	for (int32_t i = 0; i < rn; ++i) {
+		lock_state[i * 2] = i < p_q.size() ? p_q[i] : 0;
+		lock_state[i * 2 + 1] = i < p_last_clk.size() ? p_last_clk[i] : -1;
+	}
+	lock_ready = true;
+}
+
+PackedInt32Array SWExprEval::get_lock_state() const {
+	PackedInt32Array out;
+	const int32_t n = (int32_t)lock_state.size();
+	out.resize(n);
+	if (n <= 0) {
+		return out;
+	}
+	int32_t *dst = out.ptrw();
+	for (int32_t i = 0; i < n; ++i) {
+		dst[i] = lock_state[i];
+	}
+	return out;
+}
+
+void SWExprEval::apply_q() {
+	if (!lock_ready || values.empty()) {
+		return;
+	}
+	const int32_t vcount = (int32_t)values.size();
+	const int32_t rn = MIN((int32_t)lock_q_slot.size(), (int32_t)(lock_state.size() / 2));
+	if (rn <= 0) {
+		return;
+	}
+	const int32_t *qs = lock_q_slot.ptr();
+	for (int32_t i = 0; i < rn; ++i) {
+		const int32_t d = qs[i];
+		if (d >= 0 && d < vcount) {
+			values[d] = lock_state[i * 2];
+		}
+	}
+}
+
+bool SWExprEval::latch() {
+	if (!lock_ready || values.empty()) {
+		return false;
+	}
+	const int32_t vcount = (int32_t)values.size();
+	const int32_t pcount = (int32_t)prev_vals.size();
+	const int32_t rn = MIN((int32_t)lock_q_slot.size(),
+			MIN((int32_t)lock_clk_slot.size(), MIN((int32_t)lock_d_slot.size(),
+					(int32_t)(lock_state.size() / 2))));
+	if (rn <= 0) {
+		return false;
+	}
+	const int32_t *cs = lock_clk_slot.ptr();
+	const int32_t *ds = lock_d_slot.ptr();
+	bool changed = false;
+	for (int32_t i = 0; i < rn; ++i) {
+		const int32_t last_clk = lock_state[i * 2 + 1];
+		const int32_t cslot = cs[i];
+		const int32_t dslot = ds[i];
+		// clk 读本拍值，D 读拍前快照（同拍内所有寄存器同时采样）
+		const int32_t cur_clk = (cslot >= 0 && cslot < vcount) ? values[cslot] : 0;
+		const int32_t cur_d = (dslot >= 0 && dslot < pcount) ? prev_vals[dslot] : 0;
+		if (last_clk < 0) {
+			// 首次：只对齐时钟相位，不锁存（避免上电瞬间凭空锁一个值）
+			lock_state[i * 2 + 1] = cur_clk;
+		} else if (last_clk == 0 && cur_clk == 1) {
+			if (lock_state[i * 2] != cur_d) {
+				changed = true;
+			}
+			lock_state[i * 2] = cur_d;
+			lock_state[i * 2 + 1] = cur_clk;
+		} else {
+			lock_state[i * 2 + 1] = cur_clk;
+		}
+	}
+	return changed;
+}
+
+void SWExprEval::tick_once() {
+	if (values.empty()) {
+		return;
+	}
+	// 拍前快照：apply_q 之前拷贝，与 SWExprProgram.tick() 的 vals.duplicate() 同口径
+	prev_vals.assign(values.begin(), values.end());
+	apply_q();
+	evaluate();
+	// Q 真的翻了 → 立刻用新 Q 再算一遍组合，下游（LED/连线）当拍即亮
+	if (latch()) {
+		apply_q();
+		evaluate();
+	}
+}
+
+void SWExprEval::run_ticks(int32_t p_n, int32_t p_clk_slot) {
+	if (p_n <= 0 || values.empty()) {
+		return;
+	}
+	const int32_t vcount = (int32_t)values.size();
+	const bool drive = (p_clk_slot >= 0 && p_clk_slot < vcount);
+	if (!drive) {
+		for (int32_t k = 0; k < p_n; ++k) {
+			tick_once();
+		}
+		return;
+	}
+	// 起始相位取调用方写入的 clk 电平：批量推进必须等价于「连续 2n 次逐拍 dispatch」，
+	// 而逐拍路径里每次 dispatch 的时钟电平由时钟元件当时的 curSig 决定
+	// （sys.tick 先 onPressed 翻一次，_buildInputVals 再把翻后的值写进 values）。
+	// 固定从 0 起手会与逐拍差一个相位：起点 clk=0 时每周期多一次上升沿，计数器多跳 1。
+	// 交替 0/1 跑 n 个完整周期，结束时电平与 2n 次逐拍 dispatch 后完全一致。
+	const int32_t v0 = values[p_clk_slot] != 0 ? 1 : 0;
+	for (int32_t k = 0; k < p_n; ++k) {
+		values[p_clk_slot] = v0;
+		tick_once();
+		values[p_clk_slot] = 1 - v0;
+		tick_once();
 	}
 }

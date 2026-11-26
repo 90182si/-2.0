@@ -30,6 +30,11 @@ var _build: SWBuildLayerSystem = null
 var _hud: SWHudLayer = null
 
 func before_each() -> void:
+	# 隔离自定义名清单：本文件的下拉项断言要求「基础系统名精确相等」，
+	# 不能让真实 user:// 清单里可能已有的自定义名混进来
+	IO_CATALOG.custom_store_path = "user://_test_io_custom_panel.json"
+	IO_CATALOG._custom_loaded = false
+	IO_CATALOG.reset_custom_names()
 	harness = HARNESS_SCRIPT.new()
 	add_child_autofree(harness)
 
@@ -39,6 +44,9 @@ func after_each() -> void:
 		harness = null
 	_build = null
 	_hud = null
+	# 还原真实清单路径并强制下次重新加载
+	IO_CATALOG.custom_store_path = "user://io_custom_names.json"
+	IO_CATALOG._custom_loaded = false
 
 func _boot() -> bool:
 	await harness.boot_game()
@@ -91,8 +99,10 @@ func test_click_output_port_opens_panel_with_current_name() -> void:
 	assert_same(_hud.get_io_name_panel_build(), build, "面板编辑的不是被点的那个元件")
 	var opts := _hud.get_io_name_options()
 	assert_eq(opts, IO_CATALOG.OUTPUT_NAMES, "输出接口的下拉项不是输出名清单")
-	assert_eq(_hud._io_option.selected, opts.find("move"),
-			"下拉框没有定位到元件当前的名字（move）")
+	#新建的接口默认是方向名（output_south_0），所以下拉落在第 0 项「按方向自动命名」
+	assert_eq(str(build.get("io_name")), "output_south_0", "朝北的输出接口应叫 output_south_0")
+	assert_eq(_hud._io_option.selected, 0,
+			"自动名应当定位到「按方向自动命名」那一项")
 
 func test_click_input_port_opens_panel_at_clk() -> void:
 	if not await _boot():
@@ -106,8 +116,10 @@ func test_click_input_port_opens_panel_at_clk() -> void:
 	#输入/输出清单必须真的分开：输出名不能出现在输入接口的下拉框里
 	assert_eq(in_opts.find("move"), -1, "输入接口的下拉框里不该有输出名 move")
 	assert_gte(in_opts.size(), 1, "输入名清单不该是空的")
-	assert_eq(in_opts[0], "clk", "输入接口默认名 clk 应当在第一项")
-	assert_eq(_hud._io_option.selected, 0, "输入接口默认名 clk 应定位到第 0 项")
+	assert_eq(in_opts[0], "clk", "输入名清单第一项仍然是 clk（可手动选）")
+	assert_eq(str(build.get("io_name")), "input_south_0", "朝北的输入接口应叫 input_south_0")
+	assert_eq(_hud._io_option.selected, 0,
+			"自动名应当定位到「按方向自动命名」那一项（clk 在它后面）")
 
 # ===== 2. 下拉选中 → 写回实例 + 进存档 state =====
 
@@ -118,7 +130,7 @@ func test_selecting_option_writes_io_name_and_save_state() -> void:
 	assert_not_null(build)
 	assert_true(_build.click_build_at(_w(BASE_CELL)))
 	var opts := _hud.get_io_name_options()
-	var rot_idx: int = opts.find("rotation")
+	var rot_idx: int = _hud.find_io_option_index("rotation")
 	assert_gt(rot_idx, 0, "输出名清单里没有 rotation")
 
 	# 走 OptionButton 自己的信号（与其下拉被点中时的路径一致）
@@ -129,7 +141,7 @@ func test_selecting_option_writes_io_name_and_save_state() -> void:
 			"改名没进 save_state，存档就带不走")
 
 	# 面板开着可以连着改：这次换成事件输出名
-	var push_idx: int = opts.find("push")
+	var push_idx: int = _hud.find_io_option_index("push")
 	assert_gt(push_idx, 0, "输出名清单里没有 push（机器人事件接不到）")
 	_hud._io_option.select(push_idx)
 	_hud._io_option.item_selected.emit(push_idx)
@@ -164,7 +176,7 @@ func test_detect_channel_names_are_selectable() -> void:
 	assert_eq(out_opts.find("detect_res_0"), -1, "输入名不该出现在输出下拉框里")
 
 	# 选一个检测方向名：要能写回实例并进存档
-	var dir_idx: int = out_opts.find("detect_sig_3")
+	var dir_idx: int = _hud.find_io_option_index("detect_sig_3")
 	_hud._io_option.select(dir_idx)
 	_hud._io_option.item_selected.emit(dir_idx)
 	assert_eq(str(out_build.get("io_name")), "detect_sig_3", "detect_sig 名字没写回元件")
@@ -203,13 +215,13 @@ func test_panel_switches_between_builds() -> void:
 
 	assert_true(_build.click_build_at(_w(cell_a)))
 	assert_same(_hud.get_io_name_panel_build(), a)
-	var opts := _hud.get_io_name_options()
-	assert_eq(_hud._io_option.selected, opts.find("move"), "move 应定位到清单里 move 那一项")
+	#a 没改过名 = 自动方向名，下拉落在第 0 项「按方向自动命名」
+	assert_eq(_hud._io_option.selected, 0, "自动名应定位到「按方向自动命名」那一项")
 
 	# 面板开着再点另一个接口元件：编辑对象与选中项都要换过去
 	assert_true(_build.click_build_at(_w(cell_b)))
 	assert_same(_hud.get_io_name_panel_build(), b, "再点另一个接口元件时面板没换绑")
-	assert_eq(_hud._io_option.selected, opts.find("rotation"),
+	assert_eq(_hud._io_option.selected, _hud.find_io_option_index("rotation"),
 			"rotation 应定位到清单里 rotation 那一项")
 
 	# 名字不在清单里（老存档 / 以后回调过的取值）：落到第一项，但不能改坏实例
@@ -250,7 +262,7 @@ func test_io_name_survives_save_and_load() -> void:
 	assert_not_null(build)
 	assert_true(_build.click_build_at(pos))
 	var opts := _hud.get_io_name_options()
-	var rot_idx: int = opts.find("rotation")
+	var rot_idx: int = _hud.find_io_option_index("rotation")
 	_hud._io_option.select(rot_idx)
 	_hud._io_option.item_selected.emit(rot_idx)
 	assert_eq(str(build.get("io_name")), "rotation")
@@ -273,7 +285,7 @@ func test_io_name_survives_save_and_load() -> void:
 	assert_eq(str(reloaded.get("io_name")), "rotation", "读档没有还原接口名")
 	assert_true(_build.click_build_at(pos), "读档后的接口元件也要能点开面板")
 	assert_same(_hud.get_io_name_panel_build(), reloaded)
-	assert_eq(_hud._io_option.selected, _hud.get_io_name_options().find("rotation"),
+	assert_eq(_hud._io_option.selected, _hud.find_io_option_index("rotation"),
 			"读档后的名字没有定位到 rotation")
 
 # ===== 7. 旧存档（合并前的定义名）仍能读回来 =====
@@ -297,3 +309,33 @@ func test_legacy_def_name_still_loads() -> void:
 		return
 	assert_eq(str(reloaded.buildDefine.buildName), "输出接口", "别名没有落到合并后的定义上")
 	assert_eq(str(reloaded.get("io_name")), "rotation", "旧存档的接口名没有还原")
+
+
+# ===== 8. 面板上的「旋转 90°」：朝向、名字、信息行一起变 =====
+
+func test_rotate_button_rotates_and_renames() -> void:
+	if not await _boot():
+		return
+	var build = await _place(OUT_DEF, BASE_CELL)
+	assert_not_null(build)
+	assert_eq(str(build.get("io_name")), "output_south_0", "朝北的输出默认叫 output_south_0")
+	assert_true(_build.click_build_at(_w(BASE_CELL)))
+	var rot_btn: Button = _hud.get_io_rotate_button()
+	assert_not_null(rot_btn, "接口面板上没有「旋转 90°」按钮")
+
+	rot_btn.pressed.emit()
+	await _settle()
+	assert_eq(int(build.get("rotation")), 1, "旋转按钮没把元件转起来")
+	# 朝东(E) 的对置方向是西(W)
+	assert_eq(str(build.get("io_name")), "output_west_0", "转完名字要跟着方向走")
+	var info: Label = _hud.get_io_info_label()
+	assert_not_null(info, "面板上没有朝向说明")
+	assert_true(info.text.contains("西"), "信息行没显示新方向: " + info.text)
+	assert_true(info.text.contains("output_west_0"), "信息行没显示新名字: " + info.text)
+
+	# 转回一圈回到朝北，名字也要跟着回来
+	for i in 3:
+		rot_btn.pressed.emit()
+		await _settle()
+	assert_eq(int(build.get("rotation")), 0, "转四次应当回到朝北")
+	assert_eq(str(build.get("io_name")), "output_south_0", "回到朝北名字也要回来")

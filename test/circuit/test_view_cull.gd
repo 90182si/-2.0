@@ -13,7 +13,8 @@ extends GutTest
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const SAVE_NAME := "计数器2"
 const STATELESS_SAVE := "ledbug2"
-const LOG_PATH := "j:/godot/无限地图/_cull.txt"
+#诊断落盘：写到项目根（res://），别把绝对路径写死成一个可能不存在的盘符
+const LOG_PATH := "res://_cull.txt"
 
 var harness = null
 var _lines: Array[String] = []
@@ -30,6 +31,8 @@ func _w(m: String) -> void:
 
 func _dump() -> void:
 	var f := FileAccess.open(LOG_PATH, FileAccess.WRITE)
+	if f == null:
+		return
 	for l in _lines:
 		f.store_line(l)
 	f.close()

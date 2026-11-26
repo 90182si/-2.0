@@ -1,0 +1,155 @@
+﻿
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Parse Error: Too few arguments for "_step_dir_links()" call. Expected at least 1 but received 0.
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+SCRIPT ERROR: Cannot call method 'store_line' on a null value.
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m[0] expected to not equal [0]:  build 层每拍要自动翻转外部输入口
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  第3次应入环
+[31m    [Failed]:  [0m[0] expected to equal [199]:  入环帧虚拟跳=余数199（检测1拍实跑不扣）
+[31m    [Failed]:  [0m[0] expected to equal [199]:  
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  应测出周期
+SCRIPT ERROR: Modulo by zero error in operator '%'.
+[31m    [Failed]:  [0mUnexpected Errors:
+SCRIPT ERROR: Cannot call method 'store_line' on a null value.
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m自时钟第 7 拍耦合通路不一致：
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  稳态下事件化应跳过方向口（perf_dir_skipped>0）
+[31m    [Failed]:  [0mGPU 引擎不可用
+[31m    [Failed]:  [0m[3119] expected to equal [0]:  16x计数器: 表达式 DAG 与原 gate 表求值不一致（3119 处，16 个电路）
+[31m    [Failed]:  [0m[216] expected to equal [0]:  计数器2: 表达式 DAG 与原 gate 表求值不一致（216 处，1 个电路）
+[31m    [Failed]:  [0m[12866] expected to equal [0]:  64x寄存器: 表达式 DAG 与原 gate 表求值不一致（12866 处，64 个电路）
+[31m    [Failed]:  [0m16x计数器 GPU 引擎初始化失败（RD 不可用？）
+[31m    [Failed]:  [0m计数器2 GPU 引擎初始化失败（RD 不可用？）
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  稳态下事件化应跳过刷色（perf_io_refresh_skipped>0）
+[31m    [Failed]:  [0m几何布线应能在某个间距下成功
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  场景应至少有 1 台 MCU
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  场景应至少有 1 台 LED
+SCRIPT ERROR: Cannot call method 'store_line' on a null value.
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m[0] expected to equal [1]:  东邻没收到 output_east_0 的信号（电平进没进电路由 test_dir_input_drives_led 保证）
+[31m    [Failed]:  [0m[0] expected to equal [1]:  负坐标上的东邻没收到 output_east_0 的信号
+[31m    [Failed]:  [0m[3] expected to equal [2]:  机器人步进一拍，右侧应当各算高/低两个相位（实际 3 个）
+[31m    [Failed]:  [0m[3] expected to equal [2]:  同一帧内再步进，右侧仍要各算两个相位（不能被帧 tick 兜死）
+[31m    [Failed]:  [0m应用到机器人后没按最新电路重绑
+[31m    [Failed]:  [0m应用后还挂着旧电路的接口
+[31m    [Failed]:  [0m应用后节拍应当恢复运行
+[31m    [Failed]:  [0m应用完成后按钮该置灰
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m[""] expected to equal ["新电路4"]:  应用后没绑上新电路
+[31m    [Failed]:  [0m绑定后实体上还是没有 bundle
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene"]:  点已绑电路的台，右屏没切到那条电路
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene_alt"]:  没切到第二条电路
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene_alt"]:  没绑电路的台不该把右屏切走
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene"]:  没切回第一条电路
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene"]:  前置条件：右屏应当是 A
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene_led"]:  右屏没切到灯珠那条电路
+[31m    [Failed]:  [0mExpected [<null>] to be anything but NULL:  右屏电路里没有 input_west_0 这个输入口
+[31m    [Failed]:  [0mExpected [<null>] to be anything but NULL:  右屏电路里没有灯泡
+SCRIPT ERROR: Invalid call. Nonexistent function 'get' in base 'Nil'.
+[31m    [Failed]:  [0mUnexpected Errors:
+SCRIPT ERROR: Invalid call. Nonexistent function 'get_active_pane (via call)' in base 'Node (SWSplitScene)'.
+[31m    [Failed]:  [0mUnexpected Errors:
+SCRIPT ERROR: Trying to assign value of type 'Nil' to a variable of type 'Array'.
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mExpected [<null>] to be anything but NULL:  没有激活探针
+SCRIPT ERROR: Cannot call method 'get_index' on a null value.
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m非激活侧相机不该吃方向键
+SCRIPT ERROR: Invalid call. Nonexistent function 'set_active_pane (via call)' in base 'Node (SWSplitScene)'.
+[31m    [Failed]:  [0mUnexpected Errors:
+SCRIPT ERROR: Invalid call. Nonexistent function 'apply_output_levels (via call)' in base 'RefCounted (SWBuildLayerSyst
+em)'.
+[31m    [Failed]:  [0mUnexpected Errors:
+SCRIPT ERROR: Invalid call. Nonexistent function '_collect_entity_outputs (via call)' in base 'Node (SWSplitScene)'.
+[31m    [Failed]:  [0mUnexpected Errors:
+SCRIPT ERROR: Trying to assign value of type 'Object' to a variable of type 'Dictionary'.
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m[0] expected to not equal [0]:  build 层每拍要自动翻转外部输入口
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  第3次应入环
+[31m    [Failed]:  [0m[0] expected to equal [199]:  入环帧虚拟跳=余数199（检测1拍实跑不扣）
+[31m    [Failed]:  [0m[0] expected to equal [199]:  
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  应测出周期
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m自时钟第 7 拍耦合通路不一致：
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  稳态下事件化应跳过方向口（perf_dir_skipped>0）
+[31m    [Failed]:  [0mGPU 引擎不可用
+[31m    [Failed]:  [0m[3119] expected to equal [0]:  16x计数器: 表达式 DAG 与原 gate 表求值不一致（3119 处，16 个电路）
+[31m    [Failed]:  [0m[216] expected to equal [0]:  计数器2: 表达式 DAG 与原 gate 表求值不一致（216 处，1 个电路）
+[31m    [Failed]:  [0m[12866] expected to equal [0]:  64x寄存器: 表达式 DAG 与原 gate 表求值不一致（12866 处，64 个电路）
+[31m    [Failed]:  [0m16x计数器 GPU 引擎初始化失败（RD 不可用？）
+[31m    [Failed]:  [0m计数器2 GPU 引擎初始化失败（RD 不可用？）
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  稳态下事件化应跳过刷色（perf_io_refresh_skipped>0）
+[31m    [Failed]:  [0m几何布线应能在某个间距下成功
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  场景应至少有 1 台 MCU
+[31m    [Failed]:  [0m[0] expected to be > than [0]:  场景应至少有 1 台 LED
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m[0] expected to equal [1]:  东邻没收到 output_east_0 的信号（电平进没进电路由 test_dir_input_drives_led 保证）
+[31m    [Failed]:  [0m[0] expected to equal [1]:  负坐标上的东邻没收到 output_east_0 的信号
+[31m    [Failed]:  [0m[3] expected to equal [2]:  机器人步进一拍，右侧应当各算高/低两个相位（实际 3 个）
+[31m    [Failed]:  [0m[3] expected to equal [2]:  同一帧内再步进，右侧仍要各算两个相位（不能被帧 tick 兜死）
+[31m    [Failed]:  [0m应用到机器人后没按最新电路重绑
+[31m    [Failed]:  [0m应用后还挂着旧电路的接口
+[31m    [Failed]:  [0m应用后节拍应当恢复运行
+[31m    [Failed]:  [0m应用完成后按钮该置灰
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m[""] expected to equal ["新电路4"]:  应用后没绑上新电路
+[31m    [Failed]:  [0m绑定后实体上还是没有 bundle
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene"]:  点已绑电路的台，右屏没切到那条电路
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene_alt"]:  没切到第二条电路
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene_alt"]:  没绑电路的台不该把右屏切走
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene"]:  没切回第一条电路
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene"]:  前置条件：右屏应当是 A
+[31m    [Failed]:  [0m[""] expected to equal ["_split_scene_led"]:  右屏没切到灯珠那条电路
+[31m    [Failed]:  [0mExpected [<null>] to be anything but NULL:  右屏电路里没有 input_west_0 这个输入口
+[31m    [Failed]:  [0mExpected [<null>] to be anything but NULL:  右屏电路里没有灯泡
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mExpected [<null>] to be anything but NULL:  没有激活探针
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0m非激活侧相机不该吃方向键
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mUnexpected Errors:
+[31m    [Failed]:  [0mUnexpected Errors:
+Tests               612
+Passing Tests       582
+Failing Tests        30
+Asserts           96305/96356
+[31m---- 30 failing tests ----
+
+
