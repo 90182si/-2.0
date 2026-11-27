@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://08awj5donysx"]
 
-[ext_resource type="Script" uid="uid://cn8f067d4ut35" path="res://view/hud/sw_hud_layer.gd" id="1_vnhh4"]
+[ext_resource type="Script" uid="uid://csobyv8ihx4qp" path="res://view/hud/sw_hud_layer.gd" id="1_vnhh4"]
 [ext_resource type="Texture2D" uid="uid://b3texpl6mxocj" path="res://atlas/atlasTexture/SWtexture2D.tres" id="2_kmd2l"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_kmd2l"]

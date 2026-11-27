@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://d1xlrwg74qhwa"]
 
-[ext_resource type="Script" uid="uid://kteqstaofwnm" path="res://view/build/sw_build_layer.gd" id="1_unbag"]
+[ext_resource type="Script" uid="uid://dw7n5mjlaacd4" path="res://view/build/sw_build_layer.gd" id="1_unbag"]
 [ext_resource type="PackedScene" uid="uid://ds5xu8gs4pgd2" path="res://render/draw/sw_draw_manager.tscn" id="2_en58c"]
 
 [node name="SWBuildLayer" type="Node" unique_id=1243757311]

@@ -92,9 +92,63 @@ autoload 生命周期与场景不一致；放场景里则"场景活多久内核�
 - [x] 契约层：事件名、命令 ID、工具 ID/目录、payload 助手、函数式命令基类
 - [x] 节拍器模块化（Node 外观 + SWModule 核心）
 - [x] 场景内核接入（机器人场景 / 逻辑场景）
-- [ ] 手持层模块化
-- [ ] 建筑层模块化
-- [ ] 实体层模块化
-- [ ] 逐模块文档 + Mermaid 生命周期图（`docs/modules/`）
-- [ ] 整体架构文档（总架构图 / 依赖图 / 命令系统流程 / 目录清单）
-- [ ] 全量回归对比基线
+- [x] 手持层模块化
+- [x] 建筑层模块化
+- [x] HUD 层模块化
+- [x] 实体层模块化
+- [x] 统一信号桥 `SWSignalBridge`（解决 `Callable.bind()` 参数错位）
+- [x] 逐模块文档 + Mermaid 生命周期图（`docs/modules/`，7 份）
+- [x] 整体架构文档（总架构图 / 依赖图 / 命令系统流程 / 目录清单）→ [overview.md](overview.md)
+- [x] 回归判定方法文档 → [regression-method.md](regression-method.md)
+- [x] 一键对照脚本 → `tools/util/sw_regression_diff.ps1`
+- [x] 全量回归对比基线（同条件重跑：**NEW = 0**，见 §8）
+- [x] 修复迁移遗留的 57 处 `.uid` 引用失配（15 个脚本，真实故障，见 §8.1）
+
+## 7. 提交记录
+
+| 提交 | 内容 |
+| --- | --- |
+| `8e72886` | 建立事件总线 / 命令系统 / 模块生命周期骨架 + 自检脚本 |
+| `9675686` | 按领域分层迁移全部业务脚本与场景，修复 autoload uid 失效 |
+| `be12dab` | 修正迁移后遗留的 ext_resource 文本路径 |
+| `2599559` | 节拍器模块化 + 场景内核装配 + 回归修复 |
+| `f4e06f7` | 建筑层模块化 + 手持/建筑层托管模式信号转发桥 |
+| `ed6e05c` | HUD 层模块化 + 统一信号桥（修 `bind` 参数错位与托管标记查错对象） |
+| `7681a49` | 实体层模块化 + 场景根改走事件总线 + 7 份模块文档 |
+| `(本提交)` | 整体架构文档 + 回归方法论 + 一键对照脚本 + 修复 57 处 `.uid` 引用失配 |
+
+## 8. 回归判据说明（**重要**）
+
+原始判据是「与 `fail_baseline.txt` 的 263 条逐条对齐」。经核查，这份 263 条名单
+与唯一干净基线日志 `.scratch/baseline.log`（Passing 543 / Failing 99，可提取 99 条）
+**不是同一次运行的产物**：
+
+- 263 条里有 176 条在 `baseline.log` 中根本没有失败；
+- `baseline.log` 中失败的 12 条（含 `test_save_roundtrip`、
+  `test_persistence_roundtrip`、`test_scene_state_roundtrip_keeps_boxes`、
+  `test_bitbatch_native_matches_gdscript`、`test_color_parity_cull_on_off` 等）
+  不在 263 条里。
+
+因此改用**同条件对照**：用 `git worktree` 拉基线 commit、同样的
+`DSH_TEST_SAVE_DIR` 沙箱、同样的命令跑一遍全量，再与当前日志做失败名差集。
+方法细节与踩坑见 [regression-method.md](regression-method.md)、
+脚本见 `tools/util/sw_regression_diff.ps1`。
+
+### 8.1 最终回归结论
+
+| 日志 | 代码 | Passing | Failing | 唯一失败名 | `invalid UID` |
+| --- | --- | --- | --- | --- | --- |
+| `.scratch/base_full.log` | `6046702`（基线，同沙箱） | 575 | 65 | 64 | 0 |
+| `.scratch/nowA.log` | 重构后，UID 未修 | 498 | 145 | 132 | 2896 |
+| `.scratch/nowB.log` | 重构后 + 修复 UID | **589** | 53 | 54 | **0** |
+
+**差集：NEW = 0 / GONE = 10 → 零回归。**
+
+`nowA` 里那 74 条"新增失败"绝大多数是 `.uid` 侧车失配造成的假失败
+（Godot 每次加载资源都打 `invalid UID ... using text path instead`，
+GUT 把警告计入 "Unexpected Errors" 直接判失败）。根因在迁移提交
+`9675686`：`git mv` 搬文件时删掉了旧 `.uid`，编辑器为新路径重新生成了
+不同的 UID，而 15 个脚本、57 处 `.tscn`/`.tres` 引用仍写着旧值。
+已按侧车真实值全部回写，`invalid UID` 计数归零。
+
+`GONE = 10` 不算功劳（多为时序抖动）；通过数比基线多 14 条同样不计入判据。

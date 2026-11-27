@@ -2,12 +2,12 @@
 
 [ext_resource type="Script" path="res://scene/place/sw_place_scene.gd" id="1_scene"]
 [ext_resource type="Script" uid="uid://cy6va8i6pjkxk" path="res://core/manager/sw_layer_manager.gd" id="2_lm"]
-[ext_resource type="Script" uid="uid://cq8ob084udlh6" path="res://view/map/sw_map_layer.gd" id="3_map"]
+[ext_resource type="Script" uid="uid://wcb54j7ipsi0" path="res://view/map/sw_map_layer.gd" id="3_map"]
 [ext_resource type="PackedScene" uid="uid://ds5xu8gs4pgd2" path="res://render/draw/sw_draw_manager.tscn" id="4_draw"]
 [ext_resource type="Script" uid="uid://c1mwu6jrj4mud" path="res://render/sw_render_node.gd" id="5_rnode"]
 [ext_resource type="PackedScene" uid="uid://dul3xb5alfuam" path="res://domain/entity/sw_entity_layer.tscn" id="6_ent"]
-[ext_resource type="Script" uid="uid://cnart3gf8r4gj" path="res://view/hold/sw_hold_layer.gd" id="7_hold"]
-[ext_resource type="Script" uid="uid://dj2gxthmo4sqc" path="res://view/camera/sw_camera_2d.gd" id="8_cam"]
+[ext_resource type="Script" uid="uid://dllgqrj5ahd0e" path="res://view/hold/sw_hold_layer.gd" id="7_hold"]
+[ext_resource type="Script" uid="uid://dwaqy6w26v2fw" path="res://view/camera/sw_camera_2d.gd" id="8_cam"]
 [ext_resource type="Script" path="res://view/hud/sw_place_hud_layer.gd" id="9_hud"]
 [ext_resource type="Resource" uid="uid://bysn6qa4xtydj" path="res://res/格子.tres" id="10_cell"]
 
