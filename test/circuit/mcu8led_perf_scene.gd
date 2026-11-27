@@ -20,10 +20,10 @@ extends RefCounted
 #     开启 flushing=true 那一轮会把脏块逼出来（计入「区块重建 flush」并清零），
 #     稳态那一轮不 flush（真机上区块已烘好、每拍只标脏的状态）
 
-const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
-const TICK := preload("res://domain/entity/tick/sw_robot_tick.gd")
-const CIR := preload("res://domain/circuit/sw_cir_manager.gd")
-const ACTIONS := preload("res://domain/entity/sw_robot_actions.gd")
+const SYS := preload("res://entity/sw_entity_layer_system.gd")
+const TICK := preload("res://entity/tick/sw_robot_tick.gd")
+const CIR := preload("res://circuit/sw_cir_manager.gd")
+const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 
 const MCU_FILE: String = "mcu1124"
 const LED_FILE: String = "led1124_210"

@@ -8,7 +8,7 @@ extends GutTest
 # 跑法（只跑这个文件，绝不跑全部）：
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_group_fast_forward.gd
 
-const GFF := preload("res://domain/circuit/sim/sw_group_fast_forward.gd")
+const GFF := preload("res://circuit/sim/sw_group_fast_forward.gd")
 const DIR_Q: int = SwDefine.SW_Dir.RIGHT
 const DIR_CLK: int = SwDefine.SW_Dir.UP
 const DIR_D: int = SwDefine.SW_Dir.LEFT

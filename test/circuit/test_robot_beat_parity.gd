@@ -14,8 +14,8 @@ extends GutTest
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd
 #       -gdir=res://test/circuit -gprefix test_robot_beat_parity -gexit
 
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
-const ACTIONS := preload("res://domain/entity/sw_robot_actions.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 
 const CIRCUIT := "机器人测试3"
 const STEPS := 300

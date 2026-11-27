@@ -1,7 +1,7 @@
 class_name SWLayerManager extends Node
 
 #电路文件管理器：新建脚本的类名不在 headless 的全局类缓存里，一律走 preload
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 #跨场景会话："当前是哪个存档"要跨场景活，场景切掉这一层的实例就没了
 const SESSION := preload("res://data/session/sw_session.gd")
 
@@ -33,10 +33,10 @@ var _systemManager: SWSystemManager = null
 # 图层节点 -> 引擎模块：图层需要发总线事件时用它找到"自己的模块"。
 # 这里**只建实例并注入系统**，注册与启动交给场景内核（SWSceneKernel）——
 # 装配层不决定"谁先启动"，那是注册表按依赖拓扑排序的事。
-const HOLD_MODULE := preload("res://domain/hold/modules/sw_hold_module.gd")
-const BUILD_MODULE := preload("res://domain/build/modules/sw_build_module.gd")
-const HUD_MODULE := preload("res://domain/hud/modules/sw_hud_module.gd")
-const ENTITY_MODULE := preload("res://entity/modules/sw_entity_module.gd")
+const HOLD_MODULE := preload("res://hold/modules/sw_hold_module.gd")
+const BUILD_MODULE := preload("res://build/modules/sw_build_module.gd")
+const HUD_MODULE := preload("res://hud/modules/sw_hud_module.gd")
+const ENTITY_MODULE := preload("res://entity/entity_modules/sw_entity_module.gd")
 var hold_module: SWHoldModule = null
 var build_module: SWBuildModule = null
 var hud_module: SWHudModule = null
@@ -70,7 +70,7 @@ func _ready() -> void:
 		elif view is SWBuildLayer:
 			buildLayer = view
 		elif view.get_script() != null and String(view.get_script().resource_path).ends_with("sw_entity_layer.gd"):
-			#实体层用 resource_path 判定而不是类型：domain/entity 不该被 core/manager 预先 import，
+			#实体层用 resource_path 判定而不是类型：entity 不该被 core/manager 预先 import，
 			#否则装配层与实体层会互相依赖（实体层的系统脚本又要用 SWLayerSystem 基类）。
 			entityLayer = view
 

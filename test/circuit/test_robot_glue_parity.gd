@@ -6,7 +6,7 @@ extends GutTest
 # 这里走实体层实际用的 prepare / refresh_dir_masks / set_res_code / step_high
 # 链路 —— flush 检测码、clk 两次填充、两次整拍、动作/方向转置、稳态簿记
 # 全都要逐字一致（含多条子电路、扩容后的 words 变化）。
-const GROUP := preload("res://domain/circuit/sim/sw_bit_batch_group.gd")
+const GROUP := preload("res://circuit/sim/sw_bit_batch_group.gd")
 const SAVE_NAME := "机器人测试2"
 const N: int = 24
 const BEATS: int = 10

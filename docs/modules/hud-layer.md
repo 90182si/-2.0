@@ -16,7 +16,7 @@
 | `core/module/sw_module.gd` | 继承 | `SWHudModule extends SWModule` |
 | `core/event/sw_signal_bridge.gd` | 工具 | 信号转发 |
 | `core/event/sw_hud_signal_forward.gd` | 契约 | 5 个信号名清单 |
-| `domain/build/define/sw_build_tool_catalog.gd` | 调用 | `tool_id_of()` 把定义反查成稳定 ID |
+| `build/define/sw_build_tool_catalog.gd` | 调用 | `tool_id_of()` 把定义反查成稳定 ID |
 | `core/manager/sw_layer_manager.gd` | 被装配 | 建模块、注入、注册进内核 |
 | `SWEventBus` / `SWCommandDispatcher` | 通信 | 唯一对外通道 |
 
@@ -24,7 +24,7 @@
 
 | 文件 | 角色 |
 | --- | --- |
-| `view/hud/modules/sw_hud_module.gd` | 引擎模块（4 条命令 + 信号→事件） |
+| `hud/modules/sw_hud_module.gd` | 引擎模块（4 条命令 + 信号→事件） |
 | `view/hud/sw_hud_layer_system.gd` | 业务系统（6 行信号 + 少量面板控制） |
 | `view/hud/sw_hud_layer.gd` / `sw_hud_layer.tscn` | 图层节点 + 场景 |
 | `view/hud/sw_robot_hud_layer.gd` | 机器人场景专用 HUD（底栏工具按钮：机器人 / 箱子 / LED / MCU） |

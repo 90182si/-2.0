@@ -13,7 +13,7 @@ extends GutTest
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 
 const GRID: Vector2i = SwDefine.GRID_SIZE
 #临时电路文件名：用例自己写、自己删，不要碰玩家的存档
@@ -159,6 +159,9 @@ func test_tick_drives_input_and_lights_output() -> void:
 	var sys: SWBuildLayerSystem = r[1]
 	var in_build := _in_build(harness)
 	var out_build := _out_build(harness)
+	#先等初始电平落定再记基线：场景刚起来时 _refresh_io_displays 可能还没把
+	#首次电平写进 _display_level，早读会拿到 0，让"有变化"与"没变化"看起来一样
+	await get_tree().process_frame
 	var before: int = int(in_build.level)
 	#把计时器拨到「该翻了」，让系统自己的 tick 在下一帧完成这一次翻转 + 求值 + 显示
 	sys._io_last_usec = Time.get_ticks_usec() - sys._io_half_usec()

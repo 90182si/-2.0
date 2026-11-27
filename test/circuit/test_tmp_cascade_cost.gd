@@ -3,7 +3,7 @@ extends GutTest
 # 临时探针：量化 io_cascade_batch_enabled 下 _refresh_led_color 的真实开销。
 # 用完即删。
 
-const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
+const SYS := preload("res://entity/sw_entity_layer_system.gd")
 const SCENE := preload("res://test/circuit/mcu8led_perf_scene.gd")
 
 

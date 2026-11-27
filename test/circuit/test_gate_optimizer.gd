@@ -10,9 +10,9 @@ extends GutTest
 #   7. 折到不动点：一轮下来零改动才停，已简化的程序再化简必须一条不改。
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_gate_optimizer -gexit
 
-const OPT := preload("res://domain/circuit/compile/sw_gate_optimizer.gd")
+const OPT := preload("res://circuit/compile/sw_gate_optimizer.gd")
 # 只用它的常量（STRIDE / OP_*）；class_name 不能当常量表达式，统一 preload
-const P := preload("res://domain/circuit/compile/sw_gate_program.gd")
+const P := preload("res://circuit/compile/sw_gate_program.gd")
 
 #手搓一份 gate 表。gates 的每一项是 [op, dst, level, srcs]，且必须已按 level 升序排好。
 func _prog(slot_count: int, gates: Array, inputs: Array = []) -> SWGateProgram:

@@ -28,8 +28,8 @@
 
 | 文件 | 角色 |
 | --- | --- |
-| `domain/entity/tick/modules/sw_robot_tick_module.gd` | **逻辑核心**，`SWRobotTickModule extends SWModule` |
-| `domain/entity/tick/sw_robot_tick.gd` | **Node 外观**，`SWRobotTick extends Node`，把旧公开 API 原样转发给核心 |
+| `entity/tick/modules/sw_robot_tick_module.gd` | **逻辑核心**，`SWRobotTickModule extends SWModule` |
+| `entity/tick/sw_robot_tick.gd` | **Node 外观**，`SWRobotTick extends Node`，把旧公开 API 原样转发给核心 |
 
 **设计理由**：`SWRobotTick` 必须仍是 Node —— 4 个测试 `preload(...).new()` 后直接用，
 `scene/split/sw_split_scene.gd` 靠 `has_signal("phase_changed")` 连接，节点名也不能改。

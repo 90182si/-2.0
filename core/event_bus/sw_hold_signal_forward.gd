@@ -3,7 +3,7 @@
 # 用途：**手持层信号转发表**——列出「哪些 SWHoldLayerSystem 信号要翻译成总线事件」。
 #
 # 依赖：无（纯常量表）。被 view/hold/sw_hold_layer.gd 与
-#       domain/hold/modules/sw_hold_module.gd 共同 preload。
+#       hold/modules/sw_hold_module.gd 共同 preload。
 #
 # 为什么单独成文件（而不是各写一份常量）：
 #   转发这件事需要"发信号的一端"（图层）与"翻译事件的一端"（模块）行为一致：

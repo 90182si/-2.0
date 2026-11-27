@@ -7,7 +7,7 @@ const SAVE_NAME := "机器人测试2"
 const N: int = 24
 const BEATS: int = 12
 # 新 class_name 在 headless 里没进 global class cache，统一走 preload
-const GROUP := preload("res://domain/circuit/sim/sw_bit_batch_group.gd")
+const GROUP := preload("res://circuit/sim/sw_bit_batch_group.gd")
 
 
 func _all_names() -> Array:

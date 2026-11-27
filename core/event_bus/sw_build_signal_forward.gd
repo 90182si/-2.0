@@ -3,7 +3,7 @@
 # 用途：**建筑层信号转发表**——列出「哪些 SWBuildLayerSystem 信号要翻译成总线事件」。
 #
 # 依赖：无（纯常量表）。被 view/build/sw_build_layer.gd 与
-#       domain/build/modules/sw_build_module.gd 共同 preload。
+#       build/modules/sw_build_module.gd 共同 preload。
 #
 # 为什么单独成文件：与 core/event_bus/sw_hold_signal_forward.gd 同理——信号一端
 # （图层）负责 connect，翻译一端（模块）负责 match，两边共用一份清单才不会漂移。

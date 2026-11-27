@@ -14,8 +14,8 @@ extends GutTest
 #
 # 依赖 user://saves 的真实 led/mcu 电路：没有就跳过。
 
-const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
-const ACTIONS := preload("res://domain/entity/sw_robot_actions.gd")
+const SYS := preload("res://entity/sw_entity_layer_system.gd")
+const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 const BEATS: int = 24
 
 

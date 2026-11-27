@@ -16,7 +16,7 @@ extends GutTest
 # headless 无 view（_get_view()==null），提交与否靠 _dirty_chunks 移除 + perf 计数观测。
 # 颜色对拍依赖 user://saves 的真实 led/mcu 电路：没有就跳过。
 
-const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
+const SYS := preload("res://entity/sw_entity_layer_system.gd")
 const BEATS: int = 24
 const ON_SCREEN := Vector2i(0, 0)
 const OFF_SCREEN := Vector2i(100000, 100000)

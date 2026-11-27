@@ -13,7 +13,7 @@ extends GutTest
 #   4. 多电路文件 / 缺接口的单电路：都算可用，load_bundle 一拍把每条电路都跑一遍。
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix test_swcir_bundle -gexit
 
-const MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const MANAGER := preload("res://circuit/sw_cir_manager.gd")
 
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 #输出接口已合并为单一定义：move / rotation 只是实例上的 io_name

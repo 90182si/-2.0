@@ -18,12 +18,12 @@ class_name SWSplitScene extends Node
 #跨场景会话：读「电路结构改过没有」；分屏标记也在这里（子场景退出时据此不清池）
 const SESSION := preload("res://data/session/sw_session.gd")
 #机器人接口名的单一来源（detect_res_0..7 的取名与位序都在这里）
-const ACTIONS := preload("res://domain/entity/sw_robot_actions.gd")
+const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 const ROBOT_SCENE := preload("res://scene/robot/sw_robot_scene.tscn")
 const LOGIC_SCENE := preload("res://scene/logic/sw_logic_scene.tscn")
 const ROBOT_SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 #把「编辑中的活电路」包成实体层认识的 bundle：分屏期间实体不再跑自己那份 .swcir
-const LIVE_BUNDLE := preload("res://domain/circuit/sim/sw_live_bundle.gd")
+const LIVE_BUNDLE := preload("res://circuit/sim/sw_live_bundle.gd")
 
 #分隔条宽度与左右比例下限/上限（拖到底也不会把某一侧挤没）
 const HANDLE_WIDTH: float = 8.0

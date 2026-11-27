@@ -10,7 +10,7 @@ extends GutTest
 # 那条约 3 格长的线在这里 addBuild 会失败（相邻元件的脚没有对齐），
 # 而 SWNetlist 直接搭的路子最稳，故核心断言落在网表 + 求值引擎上。
 
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 const REG_DEF: SWBuildDefine = preload("res://res/1bit寄存器.tres")

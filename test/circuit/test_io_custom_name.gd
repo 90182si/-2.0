@@ -11,8 +11,8 @@ extends GutTest
 # 跑法：godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_io_custom_name.gd
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const IO_CATALOG := preload("res://domain/circuit/io/sw_io_name_catalog.gd")
-const IODIR := preload("res://domain/circuit/io/sw_io_dir.gd")
+const IO_CATALOG := preload("res://circuit/io/sw_io_name_catalog.gd")
+const IODIR := preload("res://circuit/io/sw_io_dir.gd")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 

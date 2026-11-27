@@ -3,7 +3,7 @@ class_name SWBuildLayerSystem extends SWLayerSystem
 #跨场景会话：电路结构改动要记进去，机器人场景回来看它决定「先停节拍、重载最新电路」
 const SESSION := preload("res://data/session/sw_session.gd")
 #电路复制/粘贴的结构化剪贴板编解码（headless 不重扫全局类缓存，新脚本一律 preload）
-const SWCircuitClipboard := preload("res://domain/circuit/sw_circuit_clipboard.gd")
+const SWCircuitClipboard := preload("res://circuit/sw_circuit_clipboard.gd")
 
 #左键点到接口元件（外部输入/输出）：请求 HUD 打开名称编辑面板
 signal edit_build_requested(build:SWBuildItemDefine)

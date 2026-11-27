@@ -18,7 +18,7 @@ extends GutTest
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_tc_parity.gd
 # ==========================================================================
 
-const TCSim := preload("res://domain/circuit/sim/tc/sw_tc_sim.gd")
+const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
 
 const DIR_Q: int = SwDefine.SW_Dir.RIGHT
 const DIR_CLK: int = SwDefine.SW_Dir.UP

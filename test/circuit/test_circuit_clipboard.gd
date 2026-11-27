@@ -8,7 +8,7 @@ extends GutTest
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_circuit_clipboard.gd
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const CLIP := preload("res://domain/circuit/sw_circuit_clipboard.gd")
+const CLIP := preload("res://circuit/sw_circuit_clipboard.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 
 const GRID: Vector2i = SwDefine.GRID_SIZE

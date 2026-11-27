@@ -11,8 +11,8 @@ extends GutTest
 # 新脚本的 class_name 在 headless 下不进全局类缓存：TC 类一律 preload。
 # ==========================================================================
 
-const TCSim := preload("res://domain/circuit/sim/tc/sw_tc_sim.gd")
-const TCHeap := preload("res://domain/circuit/sim/tc/sw_tc_event_heap.gdatlas/sw_atlas.gd")
+const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
+const TCHeap := preload("res://circuit/sim/tc/sw_tc_event_heap.gdatlas/sw_atlas.gd")
 
 const DIR_Q: int = SwDefine.SW_Dir.RIGHT
 const DIR_CLK: int = SwDefine.SW_Dir.UP

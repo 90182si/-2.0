@@ -26,7 +26,7 @@
 $env:DSH_TEST_SAVE_DIR = 'res://test/data/saves_sandbox/'
 ```
 
-原因：`domain/entity/sw_entity_layer_system.gd` 的
+原因：`entity/sw_entity_layer_system.gd` 的
 
 ```gdscript
 const STATE_PATH: String = "user://saves/_robot_scene.json"
@@ -153,7 +153,7 @@ $env:DSH_TEST_SAVE_DIR = 'res://test/data/saves_sandbox/'
     at line 201
 ```
 
-因为 `domain/entity/sw_entity_layer_system.gd:3725` 返回
+因为 `entity/sw_entity_layer_system.gd:3725` 返回
 `{"version": 4, ...}`，而测试断言 `3`。
 
 这**不是重构引入的**：在基线 commit 6046702 处

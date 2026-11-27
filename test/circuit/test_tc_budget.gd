@@ -8,7 +8,7 @@ extends GutTest
 # 尾波跑完（sim_time 落在最后一个事件时刻）。对拍统一用 _run_to（推进到绝对
 # 目标 + settle 收敛），保证两边停在同一收敛态再逐位比。
 
-const TCSim := preload("res://domain/circuit/sim/tc/sw_tc_sim.gd")
+const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
 const CounterTest := preload("res://test/circuit/test_tc_counter.gd")
 
 

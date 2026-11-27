@@ -10,12 +10,12 @@ extends GutTest
 
 const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 const GRID: Vector2i = SwDefine.GRID_SIZE
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 #实体层脚本：用例里要读 BATCH_MIN（多少台起走位平面批量）
-const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
+const ENTITY_SYSTEM := preload("res://entity/sw_entity_layer_system.gd")
 #节拍器脚本：默认节拍改过几次，断言直接读它的常量，别再把 250ms 写死在用例里
-const ROBOT_TICK := preload("res://domain/entity/tick/sw_robot_tick.gd")
+const ROBOT_TICK := preload("res://entity/tick/sw_robot_tick.gd")
 #切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.state_path() 同一份规则）
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 #视野存档同样走存档根；场景根的默认值也是动态拼的，这里显式清掉避免上一个用例的视野串进来
@@ -1682,7 +1682,7 @@ func test_return_without_edit_keeps_tick_state() -> void:
 
 
 # ===== 数据链物品（LED / 主控）：工具栏 -> 手持落子 -> 渲染 tint =====
-const ACTIONS := preload("res://domain/entity/sw_robot_actions.gd")
+const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 
 
 func test_led_tool_places_led_and_tint_bakes() -> void:

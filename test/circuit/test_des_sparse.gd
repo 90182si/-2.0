@@ -5,9 +5,9 @@ extends GutTest
 # 空闲 LED 自时钟振荡数拍达稳态后被门控停振（输入事件才唤醒）→ 总求值次数远低于「全对齐每拍每台都算」。
 # 同时钉死活跃链耦合通路（input_west/output_east）与同步逐位一致。依赖 user://saves led/mcu。
 
-const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
-const ITEM := preload("res://domain/circuit/sim/sw_des_item.gd")
-const KERNEL := preload("res://domain/circuit/sim/sw_des_kernel.gd")
+const SYS := preload("res://entity/sw_entity_layer_system.gd")
+const ITEM := preload("res://circuit/sim/sw_des_item.gd")
+const KERNEL := preload("res://circuit/sim/sw_des_kernel.gd")
 const NIDLE: int = 20
 const BEATS: int = 40
 # 合成方波（所有台同一相位起振）下 output_east_1 是「clk 下垂沿」产生的组合瞬态：

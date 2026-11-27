@@ -23,13 +23,13 @@ const BOX_TOOL_NAME: String = "箱子"
 #数据链物品：名字就是定义资源名（res/led.tres、res/mcu.tres）
 const LED_TOOL_NAME: String = "led"
 const MCU_TOOL_NAME: String = "mcu"
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 #跨场景会话：「修改电路」要告诉电路场景该读哪个存档
 const SESSION := preload("res://data/session/sw_session.gd")
 #时序图绘制控件
 const TIMING_SCOPE := preload("res://view/hud/sw_timing_scope.gd")
 #TC 时序分析器（指南 §8：关键路径 / 建立校验 / 环振频率）
-const TC_TIMING := preload("res://domain/circuit/sim/tc/sw_tc_timing.gd")
+const TC_TIMING := preload("res://circuit/sim/tc/sw_tc_timing.gd")
 #接口名清单：父类 SWHudLayer 已经 preload 了 IO_CATALOG，时序面板的信号下拉框直接复用它
 #（子类不能重复声明同名常量，会报 "already exists in parent class" 导致整个脚本加载失败）
 const UNBIND_TEXT: String = "（不绑定电路）"

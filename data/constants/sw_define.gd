@@ -14,8 +14,8 @@ const MAX_TUNNEL_DIS:int = 4
 
 # 新建脚本的 class_name 要等编辑器重扫全局类缓存才认得，headless 跑测不重扫，
 # 所以建造工厂里一律走 preload，不在工厂里直接写类名
-const BUILD_EXT_INPUT := preload("res://domain/build/sw_build_ext_input.gd")
-const BUILD_EXT_OUTPUT := preload("res://domain/build/sw_build_ext_output.gd")
+const BUILD_EXT_INPUT := preload("res://build/sw_build_ext_input.gd")
+const BUILD_EXT_OUTPUT := preload("res://build/sw_build_ext_output.gd")
 const ORDER_CAMERA = 500-2
 const ORDER_RENDER = 500-1
 const ORDER_LAYER_MAP = 500

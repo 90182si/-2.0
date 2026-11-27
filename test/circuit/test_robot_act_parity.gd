@@ -11,7 +11,7 @@ extends GutTest
 # 另外 C++ 持有一份**权威占格镜像**，它和 GDScript 的 _occupied 必须逐格一致；
 # 一旦漂移，检测码和后续移动都会错，所以每拍都把镜像全量 dump 出来比一遍。
 
-const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
+const ENTITY_SYSTEM := preload("res://entity/sw_entity_layer_system.gd")
 const N_ROBOTS: int = 12
 const N_BOXES: int = 10
 const BEATS: int = 300

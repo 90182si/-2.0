@@ -5,7 +5,7 @@ extends GutTest
 
 const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 const GRID: Vector2i = SwDefine.GRID_SIZE
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")

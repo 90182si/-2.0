@@ -11,7 +11,7 @@ signal io_rotate_requested(build)
 const selToolPath:String = "res://res/"
 const ROBOT_SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 #接口元件可选名清单（输入/输出分开，手动扩展都在这一个文件里）
-const IO_CATALOG := preload("res://domain/circuit/io/sw_io_name_catalog.gd")
+const IO_CATALOG := preload("res://circuit/io/sw_io_name_catalog.gd")
 var selTools:Array = []
 
 # 图层是否由装配层（SWLayerManager）托管：由 SWLayer._enter_tree 置位。
@@ -204,7 +204,7 @@ func is_job_progress_visible() -> bool:
 
 # ========== 右上角悬浮表达式面板（鼠标停在元件上时显示它在算什么） ==========
 # 表达式树是电路构建时递归建好的，这里只读出来排版（见 SWExprDescribe），不重建
-const EXPR_DESCRIBE := preload("res://domain/circuit/expr/sw_expr_describe.gd")
+const EXPR_DESCRIBE := preload("res://circuit/expr/sw_expr_describe.gd")
 var _expr_panel: Control = null
 var _expr_label: Label = null
 var _expr_build: SWBuildItemDefine = null

@@ -3,7 +3,7 @@ extends GutTest
 # 逐台检测码批量下沉（C++）vs GDScript 内联检测：整场景逐拍对拍。
 # 占格表里既有机器人也有箱子，方向位图会随电路输出变化，所以 8 位码的
 # 方向段与物品段都能被覆盖到；不只是比动作位图，连 codes / buf / 寄存器都逐字比。
-const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
+const ENTITY_SYSTEM := preload("res://entity/sw_entity_layer_system.gd")
 const SAVE_NAME := "机器人测试2"
 const PAD: int = 128
 const BEATS: int = 12

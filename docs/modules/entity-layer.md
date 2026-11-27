@@ -28,11 +28,11 @@
 
 | 文件 | 角色 |
 | --- | --- |
-| `domain/entity/modules/sw_entity_module.gd` | 引擎模块（19 条命令 + 5 条事件订阅 + 信号→事件） |
-| `domain/entity/sw_entity_layer_system.gd` | 业务系统（3531 行，全项目的热路径中心） |
-| `domain/entity/sw_entity_layer.gd` | 图层节点（托管转发钩子） |
-| `domain/entity/actions/*` | 行为表（`ACTION_KIND_IDS`、移动/旋转掩码） |
-| `domain/entity/detector/*` | 检测器 |
+| `entity/entity_modules/sw_entity_module.gd` | 引擎模块（19 条命令 + 5 条事件订阅 + 信号→事件） |
+| `entity/sw_entity_layer_system.gd` | 业务系统（3531 行，全项目的热路径中心） |
+| `entity/sw_entity_layer.gd` | 图层节点（托管转发钩子） |
+| `entity/actions/*` | 行为表（`ACTION_KIND_IDS`、移动/旋转掩码） |
+| `entity/detector/*` | 检测器 |
 | `core/event/sw_entity_signal_forward.gd` | 4 个信号名清单 |
 
 ## 4. 对外接口清单

@@ -10,9 +10,9 @@ extends GutTest
 
 const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 const GRID: Vector2i = SwDefine.GRID_SIZE
-const CLIP := preload("res://domain/circuit/sw_circuit_clipboard.gd")
-const ROBOT_CLIP := preload("res://domain/entity/sw_robot_clipboard.gd")
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const CLIP := preload("res://circuit/sw_circuit_clipboard.gd")
+const ROBOT_CLIP := preload("res://entity/sw_robot_clipboard.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 

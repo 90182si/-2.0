@@ -2,7 +2,7 @@ class_name SWLogicScene extends Node
 #跨场景会话：从机器人面板「修改电路」过来时，待加载存档名存在这里
 const SESSION := preload("res://data/session/sw_session.gd")
 #电路文件管理器：新建脚本的类名不在 headless 的全局类缓存里，一律走 preload
-const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
 @onready var sw_camera_2d: SWCamera2D = $SWCamera2D
 @onready var sw_layer_manager: SWLayerManager = $SWLayerManager
 

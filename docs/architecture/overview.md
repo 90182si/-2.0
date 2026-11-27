@@ -23,8 +23,9 @@
 │ 视图层 view/           Map / Hold / Build / HUD 四个图层          │
 │                        图层只做「画 + 收输入」，信号由钩子转成事件 │
 ├──────────────────────────────────────────────────────────────┤
-│ 领域层 domain/         circuit（电路求值）/ build（建筑）/         │
-│                        entity（机器人、主控、LED、箱子）           │
+│ 领域层 circuit/ entity/ build/ hold/ hud/                        │
+│                        （电路求值 / 机器人主控LED / 建筑元件 /     │
+│                          手持层模块 / HUD 层模块，均为顶层目录）   │
 ├──────────────────────────────────────────────────────────────┤
 │ 渲染层 render/         atlas / draw / texture                    │
 ├──────────────────────────────────────────────────────────────┤
@@ -75,10 +76,10 @@ flowchart TB
         V_MAP["SWMapLayer"]
     end
 
-    subgraph DOMAIN["领域层 domain/"]
+    subgraph DOMAIN["领域层 circuit/ entity/ build/ hold/ hud/"]
         D_CIRC["circuit/<br/>求值 · 编译 · 快进"]
         D_BUILD["build/<br/>元件 · 组件 · 定义"]
-        D_ENT["entity/<br/>机器人 · 主控 · LED"]
+        D_ENT["entity/<br/>机器人 · 主控 · LED · 节拍器"]
     end
 
     subgraph RENDER["渲染层 render/"]
@@ -176,11 +177,11 @@ flowchart LR
         MGR["core/manager/sw_layer_manager.gd"]
     end
     subgraph L2["领域与视图"]
-        TRT["domain/entity/tick/modules/sw_robot_tick_module.gd"]
-        HLD["view/hold/modules/sw_hold_module.gd"]
-        BLD["view/build/modules/sw_build_module.gd"]
-        HUD["view/hud/modules/sw_hud_module.gd"]
-        ENT["domain/entity/modules/sw_entity_module.gd"]
+        TRT["entity/tick/modules/sw_robot_tick_module.gd"]
+        HLD["hold/modules/sw_hold_module.gd"]
+        BLD["build/modules/sw_build_module.gd"]
+        HUD["hud/modules/sw_hud_module.gd"]
+        ENT["entity/entity_modules/sw_entity_module.gd"]
     end
     subgraph L3["装配与场景"]
         ROB["scene/robot/sw_robot_scene.gd"]
@@ -374,30 +375,40 @@ flowchart LR
 │   ├── resource/sw_object_pool.gd
 │   └── util/{sw_common.gd, sw_static_function.gd}
 │
-├── domain/                     领域（不含 UI，不含输入处理）
-│   ├── circuit/                电路
-│   │   ├── compile/            门级编译与优化
-│   │   ├── eval/               CPU 求值
-│   │   ├── expr/               表达式构建与描述
-│   │   ├── io/                 IO 方向与名字目录
-│   │   ├── net/                网表与导出
-│   │   ├── sim/                仿真（含 fast_forward、bit_batch）
-│   │   │   └── tc/             时序内核（门/DFF/时钟/事件堆）
-│   │   ├── sw_circuit_clipboard.gd
-│   │   ├── sw_cirucit_control.gd
-│   │   └── sw_cir_manager.gd
-│   ├── build/                  建筑
-│   │   ├── define/             定义（sw_build_define / tool_ids / tool_catalog）
-│   │   ├── component/          元件组件（wire/not/led/register/tunnel…）
-│   │   └── sw_build_*.gd       各元件实现 + sw_build_manager.gd
-│   └── entity/                 实体
-│       ├── modules/sw_entity_module.gd          实体层模块
-│       ├── tick/sw_robot_tick.gd                节拍器 Node 外观
-│       ├── tick/modules/sw_robot_tick_module.gd 节拍器模块（全部算法）
-│       ├── anim/sw_anim_batch_gd.gd
-│       ├── sw_entity_layer.gd / sw_entity_layer_system.gd
-│       ├── sw_robot_entity.gd / sw_robot_actions.gd / sw_robot_clipboard.gd
-│       └── sw_entity_visual.gd
+├── circuit/                    电路领域（不含 UI，不含输入处理）
+│   ├── compile/                门级编译与优化
+│   ├── eval/                   CPU 求值
+│   ├── expr/                   表达式构建与描述
+│   ├── io/                     IO 方向与名字目录
+│   ├── net/                    网表与导出
+│   ├── sim/                    仿真（含 fast_forward、bit_batch）
+│   │   └── tc/                 时序内核（门/DFF/时钟/事件堆）
+│   ├── sw_circuit_clipboard.gd
+│   ├── sw_cirucit_control.gd
+│   └── sw_cir_manager.gd
+│
+├── entity/                     实体领域（机器人 / 主控 / LED / 箱子 / 节拍器）
+│   ├── entity_modules/sw_entity_module.gd            实体层模块（SWModule）
+│   ├── tick/sw_robot_tick.gd                         节拍器 Node 外观（Facade）
+│   ├── tick/modules/sw_robot_tick_module.gd          节拍器模块（全部时钟算法）
+│   ├── anim/sw_anim_batch_gd.gd
+│   ├── sw_entity_layer.gd / sw_entity_layer_system.gd
+│   ├── sw_robot_entity.gd / sw_robot_actions.gd / sw_robot_clipboard.gd
+│   └── sw_entity_visual.gd
+│
+├── build/                      建筑领域
+│   ├── define/                 定义（sw_build_define / tool_ids / tool_catalog）
+│   ├── component/              元件组件（wire/not/led/register/tunnel…）
+│   ├── modules/sw_build_module.gd                    建筑层模块（SWModule）
+│   └── sw_build_*.gd           各元件实现 + sw_build_manager.gd
+│
+├── hold/                       手持层领域
+│   ├── modules/sw_hold_module.gd                     手持层模块（SWModule）
+│   └── （图层实现见 view/hold/）
+│
+├── hud/                        HUD 层领域
+│   ├── modules/sw_hud_module.gd                      HUD 层模块（SWModule）
+│   └── （图层实现见 view/hud/）
 │
 ├── view/                       视图（画 + 收输入）
 │   ├── base/sw_layer.gd               图层基类（_enter_tree 置托管标记）

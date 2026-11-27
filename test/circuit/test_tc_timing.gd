@@ -17,8 +17,8 @@ extends GutTest
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_tc_timing.gd
 # ==========================================================================
 
-const TCSim := preload("res://domain/circuit/sim/tc/sw_tc_sim.gd")
-const TCTiming := preload("res://domain/circuit/sim/tc/sw_tc_timing.gd")
+const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
+const TCTiming := preload("res://circuit/sim/tc/sw_tc_timing.gd")
 const CounterTest := preload("res://test/circuit/test_tc_counter.gd")
 
 

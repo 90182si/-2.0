@@ -16,7 +16,7 @@
 | `core/module/sw_module.gd` | 继承 | `SWHoldModule extends SWModule` |
 | `core/event/sw_signal_bridge.gd` | 工具 | 把 Godot 信号转成"键已固化"的 Callable |
 | `core/event/sw_hold_signal_forward.gd` | 契约 | 11 个待转发信号名清单 |
-| `domain/build/define/sw_build_tool_catalog.gd` | 调用 | 工具 ID ↔ 元件定义互译 |
+| `build/define/sw_build_tool_catalog.gd` | 调用 | 工具 ID ↔ 元件定义互译 |
 | `view/base/sw_layer.gd` | 宿主 | 图层基类，`_enter_tree` 打 `SWLayer` 组标记 |
 | `core/manager/sw_layer_manager.gd` | 被装配 | 创建系统、建模块、注入、注册进内核 |
 | `SWEventBus` / `SWCommandDispatcher` | 通信 | 只通过这两者对外 |
@@ -27,7 +27,7 @@
 
 | 文件 | 角色 |
 | --- | --- |
-| `view/hold/modules/sw_hold_module.gd` | 引擎模块（`SWHoldModule extends SWModule`），命令 + 信号→事件翻译 |
+| `hold/modules/sw_hold_module.gd` | 引擎模块（`SWHoldModule extends SWModule`），命令 + 信号→事件翻译 |
 | `view/hold/sw_hold_layer_system.gd` | 业务系统（639 行，鼠标/电线/旋转/手持数据） |
 | `view/hold/sw_hold_layer.gd` | 图层节点（托管钩子：把系统信号转成事件） |
 | `view/hold/sw_wire_drag_plan.gd` | 电线拖拽路径规划（纯算法） |

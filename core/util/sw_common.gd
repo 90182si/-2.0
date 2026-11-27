@@ -2,8 +2,8 @@ extends Node
 
 # 新建脚本的 class_name 要等编辑器重扫全局类缓存才认得，headless 跑测不重扫，
 # 所以组件工厂里一律走 preload，不在工厂里直接写类名
-const COMPONENT_EXT_INPUT := preload("res://domain/build/component/sw_build_compoent_circuit_ext_input.gd")
-const COMPONENT_EXT_OUTPUT := preload("res://domain/build/component/sw_build_compoent_circuit_ext_output.gd")
+const COMPONENT_EXT_INPUT := preload("res://build/component/sw_build_compoent_circuit_ext_input.gd")
+const COMPONENT_EXT_OUTPUT := preload("res://build/component/sw_build_compoent_circuit_ext_output.gd")
 
 static var id = 0
 static func GenNextBuildId() -> int:
