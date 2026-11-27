@@ -25,6 +25,18 @@ var buildSystem: SWBuildLayerSystem = null
 
 var _systemManager: SWSystemManager = null
 
+#region 引擎模块包装（手持层 / 建筑层已模块化）
+# 图层节点 -> 引擎模块：图层需要发总线事件时用它找到"自己的模块"。
+# 这里**只建实例并注入系统**，注册与启动交给场景内核（SWSceneKernel）——
+# 装配层不决定"谁先启动"，那是注册表按依赖拓扑排序的事。
+const HOLD_MODULE := preload("res://view/hold/modules/sw_hold_module.gd")
+const BUILD_MODULE := preload("res://view/build/modules/sw_build_module.gd")
+var hold_module: SWHoldModule = null
+var build_module: SWBuildModule = null
+## 图层节点 -> 模块（按节点实例索引，重入树也稳定）
+var _modules_by_view: Dictionary = {}
+#endregion
+
 #图层节点名 -> 图层系统：新场景加了别的图层（比如机器人场景的实体层）时，
 #根节点靠名字取系统接信号，不用再往这里加字段
 var systems_by_view: Dictionary = {}
@@ -71,6 +83,43 @@ func _ready() -> void:
 		if _systemManager != null:
 			_systemManager.add_system(render_system)
 	_wire_systems()
+	_build_modules()
+
+## 为已装配的图层系统建立引擎模块包装（手持层、建筑层）。
+##
+## 为什么在这里建而不是在图层自己里建：图层（SWHoldLayer / SWBuildLayer）是**视图**，
+## 它应该只关心"怎么画"，不该知道命令系统与事件总线的存在。
+## 装配层是唯一同时看得到"视图系统"和"引擎内核"的地方，由它做这层桥接最自然。
+func _build_modules() -> void:
+	if holdSystem != null and hold_module == null:
+		hold_module = HOLD_MODULE.new()
+		hold_module.attach_system(holdSystem)
+		if holdLayer != null:
+			_modules_by_view[holdLayer] = hold_module
+	if buildSystem != null and build_module == null:
+		build_module = BUILD_MODULE.new()
+		build_module.attach_system(buildSystem)
+		if buildLayer != null:
+			_modules_by_view[buildLayer] = build_module
+
+## 取某个图层对应的引擎模块（供图层发总线事件用；没有则返回 null）。
+## @param layer 图层节点（SWHoldLayer / SWBuildLayer……）
+func get_module_for_layer(layer: Node):
+	if layer == null:
+		return null
+	return _modules_by_view.get(layer, null)
+
+## 把已建好的引擎模块交给场景内核注册（由场景在 _boot_engine_kernel 里调用）。
+## @param kernel 场景内核；为 null 时什么也不做
+## @return 交给内核的模块数
+func register_modules_to(kernel: SWSceneKernel) -> int:
+	if kernel == null:
+		return 0
+	var n := 0
+	for module in [hold_module, build_module]:
+		if module != null and kernel.register_module(module):
+			n += 1
+	return n
 			
 func _exit_tree() -> void:
 	#搬进分屏壳的左视口：节点还要继续用，而且重入树不会再走 _ready，
@@ -83,11 +132,32 @@ func _exit_tree() -> void:
 	holdSystem = null
 	buildSystem = null
 	hudSystem = null
+	#模块实例不在这里 stop：内核（SWSceneKernel._exit_tree）会按逆序停全部模块，
+	#这里只丢引用，避免"装配层与内核各停一遍"导致重复清理
+	hold_module = null
+	build_module = null
+	_modules_by_view.clear()
 	systems_by_view.clear()
 
 #按图层节点名取系统（取不到返回 null）
 func get_layer_system(node_name: String) -> SWLayerSystem:
 	return systems_by_view.get(node_name, null) as SWLayerSystem
+
+## 静态查询：某个图层节点对应的引擎模块（没有托管时返回 null）。
+##
+## 为什么用"向上找父节点里的 SWLayerManager"而不是图层持有管理器引用：
+##   图层是视图，管理器是引擎装配；让图层持有装配对象会形成 layer -> manager 的反向
+##   依赖。改成从场景树上找装配层，依赖方向始终是 manager -> layer。
+##   这个方法只做一次父链遍历（图层深度通常 2~3 层），不在逐帧路径上，代价可忽略。
+static func find_module_of(layer: Node):
+	if layer == null:
+		return null
+	var node: Node = layer.get_parent()
+	while node != null:
+		if node.has_method("get_module_for_layer"):
+			return node.call("get_module_for_layer", layer)
+		node = node.get_parent()
+	return null
 	
 #设置信号
 func _wire_systems() -> void:

@@ -1,5 +1,11 @@
 class_name SWHoldLayer extends SWLayer
 
+# 信号转发表（契约层数据）：图层与手持层模块共用同一份清单，避免两处漂移
+const HOLD_SIGNAL_FORWARDS := preload("res://core/event/sw_hold_signal_forward.gd")
+# 装配层：只在"取本图层对应的模块"时用到一个静态查询，不产生反向依赖
+#（SWLayerManager 引用图层与模块，图层引用它的静态方法，C#/GDScript 都不构成循环实例化）
+const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
+
 @onready var sw_draw_manager: SWDrawManager = $SWDrawManager
 @onready var sw_draw_manager_shadow: SWDrawManager = $SWDrawManager2
 @onready var select_rect: ColorRect = $SelectRect
@@ -130,6 +136,11 @@ func reset_select_throttle() -> void:
 	if _select_throttle_timer != null and not _select_throttle_timer.is_stopped():
 		_select_throttle_timer.stop()
 
+# 图层是否由装配层（SWLayerManager）托管：由 SWLayer._enter_tree 置位。
+# 与 SWBuildLayer.managed_by_layer_manager 同义，见那边的注释（保持一致，避免
+# 两个图层用两套约定）。置位后图层内部信号才会被转换成总线事件。
+var managed_by_layer_manager: bool = false
+
 func create_layer_system() -> SWLayerSystem:
 	return SWHoldLayerSystem.new()
 
@@ -141,6 +152,71 @@ func _ready() -> void:
 	select_rect.set_visible(false)
 	# 初始化优化定时器
 	_setup_select_optimization()
+	# 托管模式下把系统信号转成总线事件（详见 region 注释）
+	_install_module_hooks()
+
+
+# =========================================================
+# 托管模式：把本图层系统的事件信号转成总线事件
+# =========================================================
+# 为什么在这里做而不是在 SWHoldModule 里：
+#   装配层（SWLayerManager）在 **本图层 _ready 之后** 才建模块，模块无法在
+#   _on_start() 里连接一个还不存在的系统。而图层自己 _ready 时系统已经注入
+#   （SWLayerManager 先走 create_layer_system + attach_view，再 add_child 本节点）。
+#   让"拥有信号的一端"负责转发，时序上天然成立，也避免了模块与图层互相等待。
+#
+# 为什么要判 managed_by_layer_manager：
+#   没有装配层时（测试里手工 new 的系统、或图层被单独拖进场景）模块会自己连
+#   系统信号；若两边都转，同一事件会被投递两遍。
+var _hooked_system: SWLayerSystem = null
+# 每条转发记录 {signal, callable}，_exit_tree 时精确断开
+var _module_hooks: Array = []
+
+## 需要转成总线事件的系统信号清单（与 SWHoldModule._BRIDGE_SIGNALS 一致）。
+## 有了它，系统新增一个信号只要往这里加一行，不用改回调里的 match。
+## 列表是"数据"不是"实现"，所以放在契约层 core/event 下，两边 preload 同一份，
+## 不会出现"两处清单漂移、某个信号漏转发"这种静默失败。
+const _MODULE_SIGNAL_FORWARD: Array[StringName] = HOLD_SIGNAL_FORWARDS.LIST
+
+## 安装转发：幂等（重复调用不会重复连接）。
+func _install_module_hooks() -> void:
+	if not managed_by_layer_manager:
+		return
+	if _hooked_system != null or layer_system == null:
+		return
+	_hooked_system = layer_system
+	for signal_name: StringName in _MODULE_SIGNAL_FORWARD:
+		if not _hooked_system.has_signal(signal_name):
+			continue
+		var cb := Callable(self, "_forward_system_signal").bind(signal_name)
+		_hooked_system.connect(signal_name, cb)
+		_module_hooks.append({ "signal": signal_name, "callable": cb })
+
+## 卸载转发：图层退出树时调用（系统在 SWLayer._exit_tree 里被 detach，信号不会再有）。
+func _remove_module_hooks() -> void:
+	if _hooked_system != null:
+		for row: Dictionary in _module_hooks:
+			var cb: Callable = row["callable"]
+			if _hooked_system.is_connected(row["signal"], cb):
+				_hooked_system.disconnect(row["signal"], cb)
+	_module_hooks.clear()
+	_hooked_system = null
+
+## 统一转发入口：把系统信号的散参数交给模块翻译成事件。
+## 这里只负责"找到模块"，翻译规则全部在模块里（唯一的一处实现）。
+func _forward_system_signal(a = null, b = null, c = null, signal_name: StringName = &"") -> void:
+	var module = get_module()
+	if module != null and module.has_method("_publish_signal"):
+		module.call("_publish_signal", signal_name, a, b, c)
+
+## 取本图层对应的引擎模块（由装配层注入；没有装配层时为 null）。
+func get_module():
+	return LAYER_MANAGER.find_module_of(self)
+
+func _exit_tree() -> void:
+	# 先拆转发再让基类 detach 系统：系统对象此时仍有效，能安全 disconnect
+	_remove_module_hooks()
+	super._exit_tree()
 	
 func on_view_rect_changed(viewRect:Rect2,speedVec:Vector2) -> void:
 	sw_draw_manager.on_view_rect_changed(viewRect,speedVec)

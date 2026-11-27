@@ -68,6 +68,25 @@ const BUILD_REMOVED := &"build.removed"
 const BUILD_SELECTION_CHANGED := &"build.selection_changed"
 ## 后台任务进度（粘贴/删除/读档分片）。载荷：{text: String, percent: float}
 const BUILD_JOB_PROGRESS := &"build.job_progress"
+## 请求按「模板 × 格子」放置一批建筑（由手持层发出，建筑层或实体层执行）。
+## 载荷：{builds: Array, positions: Array, replace: bool, source: StringName}
+##
+## 说明：这条事件与「实体层放置机器人」是同一条通道——手持层发，谁认领谁执行。
+## 之所以不在名字里写 layer：放置的消费者随场景而变（电路场景是建筑层，
+## 机器人场景是实体层），事件名如果绑死了消费者，换个场景就得改手持层。
+const BUILD_PLACE := &"build.place"
+## 请求按格子批量移除建筑。载荷：{positions: Array, source: StringName}
+const BUILD_REMOVE := &"build.remove"
+## 请求框选建筑（矩形选择，加选）。载荷：{rect: Rect2, source: StringName}
+const BUILD_SELECT_RECT := &"build.select_rect"
+## 请求框选建筑（矩形选择，减选）。载荷：{rect: Rect2, source: StringName}
+const BUILD_DESELECT_RECT := &"build.deselect_rect"
+## 左键点到了接口元件（外部输入/输出），请求打开"端口名称编辑面板"。
+## 载荷：{build: SWBuildItemDefine, source: StringName}
+##
+## 为什么是"请求"而不是"直接调 HUD"：名称面板是 HUD 的职责，建筑层不该认识 HUD。
+## 建筑层只声明"玩家想编辑这个元件的名字"，由 HUD 模块订阅并弹面板。
+const CIRCUIT_PORT_EDIT_REQUESTED := &"circuit.port_edit_requested"
 # endregion
 
 # region 电路
@@ -86,6 +105,18 @@ const HOLD_CLEARED := &"hold.cleared"
 const HOLD_TOOL_CHANGED := &"hold.tool_changed"
 ## 鼠标悬停的建筑变化。载荷：{build}
 const HOLD_HOVER_CHANGED := &"hold.hover_changed"
+## 手持层开始了一次拖拽（放置连刷 / 擦除连刷）。载荷：{kind: StringName}
+const HOLD_DRAG_STARTED := &"hold.drag_started"
+## 手持层结束了一次拖拽。载荷：{kind: StringName}
+const HOLD_DRAG_ENDED := &"hold.drag_ended"
+## 一次放置拖拽结束（松手）。载荷：{}
+##
+## 与 HOLD_DRAG_ENDED 的区别：那边是「按住-松开」的机械事件（擦除也会发），
+## 这边专门表达"这一批放置已经全部提交完，可以开始求值电路了"。
+## 建筑层用它决定何时把推迟的电路求值一次性做掉。
+const HOLD_PLACE_ENDED := &"hold.place_ended"
+## 一次擦除拖拽结束（松手）。载荷：{}
+const HOLD_ERASE_ENDED := &"hold.erase_ended"
 # endregion
 
 # region 实体层

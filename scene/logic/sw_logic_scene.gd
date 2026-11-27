@@ -157,6 +157,10 @@ func _boot_engine_kernel() -> void:
 		return
 	engine_kernel.setup()
 	engine_kernel.system_manager = system_manager
+	#把装配层已建好的业务模块（手持层）交给内核注册。
+	#必须在 start() 之前：注册表的 start_all() 只启动"当时已注册"的模块
+	if sw_layer_manager != null:
+		sw_layer_manager.register_modules_to(engine_kernel)
 	engine_kernel.start()
 
 #分屏右侧当前打开的是哪条电路（= 存档名）。空串 = 空白 / 还没打开任何电路。

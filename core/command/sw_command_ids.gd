@@ -80,6 +80,13 @@ const CIRCUIT_EXPORT := &"circuit.export"
 const CIRCUIT_LOAD := &"circuit.load"
 ## 删除电路文件。args: {save_name: String}
 const CIRCUIT_DELETE := &"circuit.delete"
+## 给接口元件改名。args: {build: SWBuildItemDefine, name: String}
+##
+## 为什么归 CIR_ 组而不是 BUILD_ 组：改名会改变端口编号与网表，是**电路结构**改动，
+## 由电路负责重建；建筑层只持有元件对象。分组按"谁负责执行"划，不按"改的是谁"划。
+const CIRCUIT_RENAME_PORT := &"circuit.rename_port"
+## 旋转接口元件的端口朝向。args: {build: SWBuildItemDefine}
+const CIRCUIT_ROTATE_PORT := &"circuit.rotate_port"
 # endregion
 
 # region 实体层

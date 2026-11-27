@@ -303,6 +303,26 @@ func event_bus() -> SWEventBus:
 ## 命令分发器（只读用途）。
 func command_dispatcher() -> SWCommandDispatcher:
 	return _dispatcher
+
+
+## 公共事件出口：让"模块之外的东西"（图层、HUD、场景节点）也能往总线发事件，
+## 而**不必**自己持有内核 / 分发器 / 事件总线实例。
+##
+## 设计理由：视图层发出的事件需要有明确的归属模块（谁发的就挂谁名下，调试时
+## dispatcher.describe() / 事件日志能追到来源），同时视图层又不能依赖 core/runtime
+## 的那些装配对象——否则视图与引擎装配就绑死了。让模块转交是成本最低的收口方式：
+##
+##     SWLayer（视图） --call--> module.publish_event(...) --emit--> 事件总线
+##
+## @param topic   事件名（SWEventNames 里的常量）
+## @param payload 载荷（会自动补上 source = 本模块 ID）
+## @return 实际被投递到的订阅者数量；模块未激活时返回 0 且不发送
+func publish_event(topic: StringName, payload: Dictionary = {}) -> int:
+	if not is_active():
+		return 0
+	if not payload.has("source"):
+		payload["source"] = module_id()
+	return emit_event(topic, payload)
 #endregion
 
 

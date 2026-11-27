@@ -81,6 +81,9 @@ func _boot_engine_kernel() -> void:
 	engine_kernel.setup()
 	#system_manager 交给内核统一 clear，避免场景与内核两边各管一份
 	engine_kernel.system_manager = system_manager
+	#装配层建好的业务模块（手持层）先注册再启动
+	if sw_layer_manager != null:
+		sw_layer_manager.register_modules_to(engine_kernel)
 	#业务模块由各自节点在 _ready 里注册（见 SWRobotTick._register_to_engine），
 	#顺序无关：注册表 start_all() 会遍历全部已注册模块，晚注册的模块单独 start 即可
 	engine_kernel.start()

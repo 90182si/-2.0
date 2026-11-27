@@ -2,6 +2,15 @@ class_name SWBuildLayer extends SWLayer
 
 @onready var sw_draw_manager: SWDrawManager = $SWDrawManager
 
+# 图层是否由装配层（SWLayerManager）托管：由 SWLayer._enter_tree 置位。
+#
+# 设计理由：本图层自己 _ready 就能跑（拖进场景直接能用），但**不能**自己去碰
+# 命令系统与事件总线——那是模块的事。只有当装配层把它收进 SWLayerManager、
+# 由 SWLayerManager 建好对应的 SWBuildModule 之后，"图层内部发出的信号"才应该
+# 转成总线事件。用一个 has_method 能探测的标记位而不是直接引用 SWLayerManager，
+# 是为了让 view/build 不依赖 core/manager（保持单向依赖：装配层 -> 图层）。
+var managed_by_layer_manager: bool = false
+
 func create_layer_system() -> SWLayerSystem:
 	return SWBuildLayerSystem.new()
 
@@ -14,6 +23,56 @@ func _ready() -> void:
 	sw_draw_manager.signal_sync_cb = _sync_dirty_net_textures
 	# 视口变化 → 电路视野裁剪：视野外的电线与非门不刷显示，整条不可见的电路也不求值
 	sw_draw_manager.view_rect_cb = _sync_circuit_view_rect
+	# 托管模式下把系统的事件信号转成总线事件（详见下方 region 注释）
+	_install_module_hooks()
+
+
+# =========================================================
+# 托管模式：把本图层系统的事件信号转成总线事件
+# =========================================================
+# 与 SWHoldLayer 同一套做法，理由见那边的注释：装配层在本图层 _ready **之后**
+# 才建模块，模块来不及连上一个还不存在的系统；由"拥有信号的一端"负责转发，
+# 时序天然成立。两边都转会导致事件重复投递，所以用 _layer_bridges_module() 二选一
+# （判定规则写在模块里，图层只管"托管了才转"）。
+const BUILD_SIGNAL_FORWARDS := preload("res://core/event/sw_build_signal_forward.gd")
+const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
+
+var _hooked_system: SWLayerSystem = null
+var _module_hooks: Array = []
+
+## 安装转发（幂等）。
+func _install_module_hooks() -> void:
+	if not managed_by_layer_manager:
+		return
+	if _hooked_system != null or layer_system == null:
+		return
+	_hooked_system = layer_system
+	for signal_name: StringName in BUILD_SIGNAL_FORWARDS.LIST:
+		if not _hooked_system.has_signal(signal_name):
+			continue
+		var cb := Callable(self, "_forward_system_signal").bind(signal_name)
+		_hooked_system.connect(signal_name, cb)
+		_module_hooks.append({ "signal": signal_name, "callable": cb })
+
+## 卸载转发（图层退出树时，此时系统对象仍有效）。
+func _remove_module_hooks() -> void:
+	if _hooked_system != null:
+		for row: Dictionary in _module_hooks:
+			var cb: Callable = row["callable"]
+			if _hooked_system.is_connected(row["signal"], cb):
+				_hooked_system.disconnect(row["signal"], cb)
+	_module_hooks.clear()
+	_hooked_system = null
+
+## 统一转发入口：翻译规则在建筑层模块里（唯一实现）。
+func _forward_system_signal(a = null, b = null, c = null, signal_name: StringName = &"") -> void:
+	var module = LAYER_MANAGER.find_module_of(self)
+	if module != null and module.has_method("_publish_signal"):
+		module.call("_publish_signal", signal_name, a, b, c)
+
+func _exit_tree() -> void:
+	_remove_module_hooks()
+	super._exit_tree()
 
 # 把绘制层的视口范围（区块对齐 + 卸载余量圈）交给电路侧
 func _sync_circuit_view_rect() -> void:

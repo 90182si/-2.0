@@ -12,6 +12,12 @@ func _ready() -> void:
 
 func _enter_tree() -> void:
 	add_to_group("SWLayer")
+	# 「本图层被装配层托管」的标记：SWLayerManager 会把本图层收进自己的 layers 表、
+	# 并在 _build_modules() 里为它建出对应的引擎模块。图层靠 has_method 探测这个
+	# 标记来决定「内部信号要不要转成总线事件」——这样图层不必引用 core/manager，
+	# 依赖方向始终是 装配层 -> 图层，反过来没有。
+	if has_method("managed_by_layer_manager"):
+		set("managed_by_layer_manager", true)
 	
 func _exit_tree() -> void:
 	#搬进分屏壳的左视口：节点还要继续用，而且重入树不会再走 _ready，

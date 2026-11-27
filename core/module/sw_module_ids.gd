@@ -30,3 +30,9 @@ const CAMERA := &"view.camera"
 const ROBOT_TICK := &"entity.robot_tick"
 const SAVE := &"data.save"
 const CIRCUIT := &"domain.circuit"
+
+# 输出口径说明（写给将来加模块的人）：
+#   上层业务模块（VIEW/HUD 等）如果需要"在某些模块运行起来之后才生效"，就覆盖
+#   SWModule.module_depends() 声明依赖；**不要**在模块内部互相 new / 互相 call。
+#   存在依赖时，注册表会按拓扑序启动、逆序停止，单个模块 stop() 不会级联停依赖方
+#   （联动的决策权留给调用方，见 SWSceneKernel.set_module_running 的注释）。
