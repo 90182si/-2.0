@@ -3,7 +3,7 @@ extends GutTest
 # 与「p2 读输出 + p3 推右邻」两遍路径在每拍末逐位等价：data_out / led_color / led_out_* 全同。
 # 组合覆盖：dir_gather 开/关 × led_color_at_render 开/关 × io_batch 开/关（非批量回退）。
 # 依赖 user://saves 的真实 led/mcu 电路：没有就跳过。
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
 const BEATS: int = 24
 
 func _w(cell: Vector2i) -> Vector2i:

@@ -7,7 +7,7 @@ extends GutTest
 #
 # 依赖 user://saves 下的真实电路（本机存档）：没有就跳过，别在别人机器上红。
 
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
 const BEATS: int = 12
 
 

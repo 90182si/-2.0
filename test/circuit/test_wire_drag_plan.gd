@@ -17,7 +17,7 @@ extends GutTest
 #      就停——它要是恰好当隧道出口，一格放不下隧道+桥，整条判非法。
 #   godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_wire_drag_plan -gexit
 
-const Plan := preload("res://layers/hold/sw_wire_drag_plan.gd")
+const Plan := preload("res://view/hold/sw_wire_drag_plan.gd")
 
 #用字典搭一张假地图：键 = 格子，值 = 该格的占用状态（缺省 0 = FREE）
 #查询方法必须挂在测试自己身上：内部类实例是 RefCounted，而 Callable 不持有 RefCounted

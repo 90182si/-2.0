@@ -3,10 +3,10 @@ extends GutTest
 # 用户现场：output_east_1 有高电平但 LED input_west_1 恒低（bit0 正常、bit1 丢）。
 # 这里用真电路（clk->out0、clk->非门->out1）逐拍对拍两位，框住「只传 bit0」的回归。
 
-const SCENE_PATH: String = "res://scene/sw_robot_scene.tscn"
+const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 const GRID: Vector2i = SwDefine.GRID_SIZE
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
-const SESSION := preload("res://core/manager/sw_session.gd")
+const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const SESSION := preload("res://data/session/sw_session.gd")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")

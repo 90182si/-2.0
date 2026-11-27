@@ -6,10 +6,10 @@ extends GutTest
 # 跑法（只跑这个文件）：
 #   godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_robot_view_persist -gexit
 
-const SCENE_PATH: String = "res://scene/sw_robot_scene.tscn"
+const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 var VIEW_PATH: String = SWTestEnv.save_path("_robot_view")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
-const SESSION := preload("res://core/manager/sw_session.gd")
+const SESSION := preload("res://data/session/sw_session.gd")
 
 var scene: Node = null
 

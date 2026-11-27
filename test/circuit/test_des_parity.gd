@@ -7,9 +7,9 @@ extends GutTest
 # （镜像同步首拍 sent=-1 无条件推所有 link）。方向口零延迟组合传播。
 # 依赖 user://saves led/mcu，没有就跳过。
 
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
-const ITEM := preload("res://circuit/sim/sw_des_item.gd")
-const KERNEL := preload("res://circuit/sim/sw_des_kernel.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
+const ITEM := preload("res://domain/circuit/sim/sw_des_item.gd")
+const KERNEL := preload("res://domain/circuit/sim/sw_des_kernel.gd")
 
 
 func _w(cell: Vector2i) -> Vector2i:

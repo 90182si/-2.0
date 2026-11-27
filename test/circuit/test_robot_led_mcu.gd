@@ -13,8 +13,8 @@ extends GutTest
 # 电路用假 bundle：真电路文件要摆元件、导出 .swcir，测试里没必要；
 # 系统每拍只调 set_input / tick_fast / read_output_bits / output_level 四个方法。
 
-const ENTITY_SYSTEM := preload("res://scene/entity/sw_entity_layer_system.gd")
-const ACTIONS := preload("res://scene/entity/sw_robot_actions.gd")
+const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
+const ACTIONS := preload("res://domain/entity/sw_robot_actions.gd")
 
 
 # 假电路：LED 模式 = 把 led_in 原样转发到 data_out，并按 led_in 点亮（亮 = 白 7）；

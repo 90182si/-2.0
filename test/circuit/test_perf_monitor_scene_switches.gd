@@ -8,7 +8,7 @@ extends GutTest
 #   7.   打印电路输出 —— 已去掉
 #   8.   电路界面单独显示时也能调 clk 刷新率（滑条两侧都显示）
 
-const PERF_SCENE: String = "res://performance/sw_performance_monitor.tscn"
+const PERF_SCENE: String = "res://tools/perf/sw_performance_monitor.tscn"
 
 func _spawn(entities: bool, split: bool) -> Node:
 	var host := Node.new()
@@ -102,7 +102,7 @@ func test_entity_only_entries_hidden_on_circuit_side() -> void:
 # 不声明时 _scene_has_entity_layer() 缺省 true ⇒ 跟随电平开关被当成机器人专有藏掉，
 # clk 滑条也会误走机器人分支去找 SWRobotTick。
 func test_logic_scene_declares_circuit_kind() -> void:
-	var scene = load("res://scene/sw_logic_scene.tscn").instantiate()
+	var scene = load("res://scene/logic/sw_logic_scene.tscn").instantiate()
 	add_child_autofree(scene)
 	await wait_frames(2)
 	var perf = scene.get_node_or_null("SWPerformanceMonitor")

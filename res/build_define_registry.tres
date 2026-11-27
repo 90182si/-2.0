@@ -7,7 +7,7 @@ script = ExtResource("1_6vcxc")
 _version = 2
 _scan_rulesets = Array[Dictionary]([{
 &"allowed_file_extensions": Array[String]([]),
-&"class_restrictions": Array[StringName]([&"\"res://res/sw_build_define.gd\""]),
+&"class_restrictions": Array[StringName]([&"\"res://domain/build/define/sw_build_define.gd\""]),
 &"recursive_scan": false,
 &"scan_directories": Array[String]([]),
 &"scan_regex_exclude": "",

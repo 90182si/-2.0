@@ -8,8 +8,8 @@ extends GutTest
 #
 # 依赖 user://saves 的真实 led/mcu 电路：没有就跳过。
 
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
-const CHAIN_FF := preload("res://circuit/sim/sw_chain_period_ff.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
+const CHAIN_FF := preload("res://domain/circuit/sim/sw_chain_period_ff.gd")
 const R: int = 2000
 
 

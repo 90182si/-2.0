@@ -7,7 +7,7 @@ extends GutTest
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix test_build_tick_switch -gexit
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const MONITOR_SCENE := preload("res://performance/sw_performance_monitor.tscn")
+const MONITOR_SCENE := preload("res://tools/perf/sw_performance_monitor.tscn")
 
 # 起游戏 + 加载带时钟的存档，并等分帧放置收尾（放置期间 tick 是被挡掉的）
 func _boot_counting() -> Array:

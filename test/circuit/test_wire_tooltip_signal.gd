@@ -7,7 +7,7 @@ extends GutTest
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix test_wire_tooltip_signal -gexit
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const MONITOR_SCENE := preload("res://performance/sw_performance_monitor.tscn")
+const MONITOR_SCENE := preload("res://tools/perf/sw_performance_monitor.tscn")
 
 func _boot_with_wires() -> Array:
 	var harness = HARNESS_SCRIPT.new()

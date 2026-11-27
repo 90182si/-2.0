@@ -25,7 +25,7 @@ extends GutTest
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_tc_counter.gd
 # ==========================================================================
 
-const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
+const TCSim := preload("res://domain/circuit/sim/tc/sw_tc_sim.gd")
 
 const STEP_K: Array = [0, 0, 0, 1, 0, 1, 1, 1]   # 232 = 0b11101000，LSB 在前
 

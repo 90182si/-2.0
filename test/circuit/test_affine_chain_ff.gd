@@ -13,8 +13,8 @@ extends GutTest
 #   ① 矩阵幂数学本身正确（手工构造已知 GF(2) 仿射映射，_state_after 对拍逐拍迭代）；
 #   ② 安全守卫正确（真实非线性链被拒、机器人动作被拒、状态维超限被拒）。
 
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
-const AFF := preload("res://circuit/sim/sw_affine_chain_ff.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
+const AFF := preload("res://domain/circuit/sim/sw_affine_chain_ff.gd")
 
 
 func _w(cell: Vector2i) -> Vector2i:

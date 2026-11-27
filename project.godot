@@ -11,20 +11,20 @@ config_version=5
 [application]
 
 config/name="无限地图"
-run/main_scene="res://scene/sw_robot_scene.tscn"
+run/main_scene="res://scene/robot/sw_robot_scene.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://atlas/icon.svg"
 
 [autoload]
 
-SwDefine="*uid://ceq3j2fx1hgap"
-SwObjectPool="*uid://onkk3u0cap7s"
-SwCrashLogger="*res://performance/sw_crash_logger.gd"
-SwCommon="*uid://d3s671y2ttvwt"
-SwAtlas="*uid://dub4tq5e41llw"
+SwDefine="*res://data/constants/sw_define.gd"
+SwObjectPool="*res://core/resource/sw_object_pool.gd"
+SwCrashLogger="*res://tools/crash/sw_crash_logger.gd"
+SwCommon="*res://core/util/sw_common.gd"
+SwAtlas="*res://render/atlas/sw_atlas.gd"
 Ezcha="*uid://b6odi12jokac"
-SwTimeTool="*uid://cvvag6exuwjtt"
-SwStaticFunction="*uid://b1gr0wrdpxh1c"
+SwTimeTool="*res://tools/util/sw_time_tool.gd"
+SwStaticFunction="*res://core/util/sw_static_function.gd"
 
 [debug]
 

@@ -19,8 +19,8 @@ extends GutTest
 #   8. HUD 右上角面板：show 之后可见且文本与 describe 一致，传 null 就收起。
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_expr_describe -gexit
 
-const DESC := preload("res://circuit/sw_expr_describe.gd")
-const HUD_SCRIPT := preload("res://layers/hud/sw_hud_layer.gd")
+const DESC := preload("res://domain/circuit/expr/sw_expr_describe.gd")
+const HUD_SCRIPT := preload("res://view/hud/sw_hud_layer.gd")
 const LED_DEF: SWBuildDefine = preload("res://res/灯泡.tres")
 const SWITCH_DEF: SWBuildDefine = preload("res://res/开关.tres")
 const WIRE_DEF: SWBuildDefine = preload("res://res/电线A.tres")

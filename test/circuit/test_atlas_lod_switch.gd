@@ -6,7 +6,7 @@ extends GutTest
 # 跑法（只跑这个文件）：
 #   godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_atlas_lod_switch -gexit
 
-const CAM := preload("res://camera/sw_camera_2d.gd")
+const CAM := preload("res://view/camera/sw_camera_2d.gd")
 
 
 func test_zoom_levels_switch_atlas_lod() -> void:
@@ -57,7 +57,7 @@ func test_lod1_lod2_transition_crossfades() -> void:
 	var mid: float = float(mat.get_shader_parameter("fade_mix"))
 	assert_true(mid > 0.0 and mid < 1.0, "淡化中途 mix 应在 (0,1)，实得 %f" % mid)
 	# 淡化期间新区块刷 uniform（共享材质）不能把采样拽到目标档
-	var mm = preload("res://render/sw_multi_mesh_instance_2d.gd").new()
+	var mm = preload("res://render/draw/sw_multi_mesh_instance_2d.gd").new()
 	mm.material = mat
 	mm._resetShaderUniforms()
 	assert_eq(mat.get_shader_parameter("srcImg"), SwAtlas.lod_textures[0], "新区块不该打断淡化")

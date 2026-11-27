@@ -13,7 +13,7 @@ extends GutTest
 
 const STRIDE: int = 16
 const BATCH_NATIVE: String = "SWAnimBatch"
-const BATCH_GD = preload("res://scene/entity/sw_anim_batch_gd.gd")
+const BATCH_GD = preload("res://domain/entity/anim/sw_anim_batch_gd.gd")
 
 
 # 两套实现都要过同一组断言：原生没编译好时只剩 GD 一路

@@ -5,7 +5,7 @@ extends GutTest
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix test_clk_wire_after_load -gexit
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const SESSION := preload("res://core/manager/sw_session.gd")
+const SESSION := preload("res://data/session/sw_session.gd")
 const GRID: Vector2i = SwDefine.GRID_SIZE
 
 func _save_data() -> Dictionary:

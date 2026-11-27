@@ -10,7 +10,7 @@ extends GutTest
 # 编号是「放置完成后由建筑层统一重排」的，走别的路径测不到真正的重排。
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const IO_DIR := preload("res://circuit/sw_io_dir.gd")
+const IO_DIR := preload("res://domain/circuit/io/sw_io_dir.gd")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 

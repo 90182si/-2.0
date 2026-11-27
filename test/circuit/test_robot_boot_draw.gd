@@ -2,11 +2,11 @@ extends GutTest
 # 回归：重开游戏/读档后实体必须立刻上屏，不能等缩放或下一次实体活动才补刷。
 # 覆盖两条推迟路径：读档 flush 发生在视口矩形生效之前（离屏剔除推迟）；
 # 以及视口后到时 on_view_rect_changed 要兑现推迟脏区块的补刷。
-const SCENE_PATH: String = "res://scene/sw_robot_scene.tscn"
+const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 var VIEW_PATH: String = SWTestEnv.save_path("_robot_view")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 const GRID: Vector2i = SwDefine.GRID_SIZE
-const SESSION := preload("res://core/manager/sw_session.gd")
+const SESSION := preload("res://data/session/sw_session.gd")
 
 var scene: Node = null
 

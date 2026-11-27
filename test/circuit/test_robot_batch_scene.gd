@@ -10,7 +10,7 @@ extends GutTest
 # 只放 128 台（= BATCH_MIN）而不是上万台：这条用例验的是语义，不是性能；
 # 上万台的耗时由临时探针观察（不进常规回归，见 .qoder/rules/testing.md）
 
-const ENTITY_SYSTEM := preload("res://scene/entity/sw_entity_layer_system.gd")
+const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
 const SAVE_NAME := "机器人测试2"
 #刚达到批量阈值：再多就只是重复同样的代码路径
 const PAD: int = 128

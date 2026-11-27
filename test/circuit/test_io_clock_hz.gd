@@ -1,4 +1,4 @@
-﻿extends GutTest
+extends GutTest
 # 外部输入接口「clk」当时钟时的刷新率（m06748 第 4 条）：
 #   以前 _drive_io_inputs 的半拍写死 IO_HALF_USEC=125000（4Hz），跟面板 clk 滑条无关；
 #   高频档（>30Hz）cycles>1 时 _resolve_clk_slot 又不认输入接口 ⇒ 只 tick 一次；
@@ -10,7 +10,7 @@
 # 那条约 3 格长的线在这里 addBuild 会失败（相邻元件的脚没有对齐），
 # 而 SWNetlist 直接搭的路子最稳，故核心断言落在网表 + 求值引擎上。
 
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 const REG_DEF: SWBuildDefine = preload("res://res/1bit寄存器.tres")

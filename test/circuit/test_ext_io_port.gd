@@ -10,8 +10,8 @@ const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 const NOT_DEF: SWBuildDefine = preload("res://res/非门.tres")
 const LED_DEF: SWBuildDefine = preload("res://res/灯泡.tres")
 
-const EXT_IN_SCRIPT := preload("res://circuit/build/sw_build_ext_input.gd")
-const EXT_OUT_SCRIPT := preload("res://circuit/build/sw_build_ext_output.gd")
+const EXT_IN_SCRIPT := preload("res://domain/build/sw_build_ext_input.gd")
+const EXT_OUT_SCRIPT := preload("res://domain/build/sw_build_ext_output.gd")
 
 
 func _new_ctrl() -> Array:

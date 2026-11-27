@@ -14,8 +14,8 @@ extends GutTest
 #       -gdir=res://test/circuit -gprefix=test_clock_hz -gexit
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const ROBOT_SCENE := "res://scene/sw_robot_scene.tscn"
-const LOGIC_SCENE := "res://scene/sw_logic_scene.tscn"
+const ROBOT_SCENE := "res://scene/robot/sw_robot_scene.tscn"
+const LOGIC_SCENE := "res://scene/logic/sw_logic_scene.tscn"
 #1 个时钟 + 8 个寄存器的小存档：批量推进要同时有「可驱动的时钟」和「会被锁存的寄存器」
 const BATCH_SAVE := "计数器"
 

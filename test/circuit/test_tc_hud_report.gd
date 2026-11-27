@@ -4,8 +4,8 @@ extends GutTest
 # 直接驱动 SWRobotHudLayer._refresh_tc_report（不搭整场景）：
 # 用假 entity/bundle 喂一个真实 TC 内核，断言标签文本/可见性/状态色。
 
-const HUD := preload("res://layers/hud/sw_robot_hud_layer.gd")
-const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
+const HUD := preload("res://view/hud/sw_robot_hud_layer.gd")
+const TCSim := preload("res://domain/circuit/sim/tc/sw_tc_sim.gd")
 const CounterTest := preload("res://test/circuit/test_tc_counter.gd")
 
 

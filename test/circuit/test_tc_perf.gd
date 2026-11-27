@@ -7,10 +7,10 @@ extends GutTest
 #     跑同样 1000 个时钟周期的墙钟耗时与吞吐，并校验终态 Q 一致（公平对拍）。
 # 基准数字只打印不硬断言（墙钟随机器浮动）；是否需 GDExtension 看实测余量。
 
-const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
+const TCSim := preload("res://domain/circuit/sim/tc/sw_tc_sim.gd")
 const CounterTest := preload("res://test/circuit/test_tc_counter.gd")
-const SWGateCompiler := preload("res://circuit/sw_gate_compiler.gd")
-const SWLogicRuntime := preload("res://circuit/sim/sw_logic_runtime.gd")
+const SWGateCompiler := preload("res://domain/circuit/compile/sw_gate_compiler.gd")
+const SWLogicRuntime := preload("res://domain/circuit/sim/sw_logic_runtime.gd")
 
 
 # clk 作为源驱动的 8 级纹波计数器（新旧内核都能跑，公平基准）。

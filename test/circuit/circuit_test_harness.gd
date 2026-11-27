@@ -8,7 +8,7 @@
 #     即 build.onPressed(...) 后调用 sw_circuit_control.buildSignalChanged(build) 触发级联求值。
 class_name CircuitTestHarness extends Node
 
-const GAME_SCENE := "res://scene/sw_logic_scene.tscn"
+const GAME_SCENE := "res://scene/logic/sw_logic_scene.tscn"
 
 var scene: Node = null            # SWLogicScene 实例
 var layer_manager: SWLayerManager = null

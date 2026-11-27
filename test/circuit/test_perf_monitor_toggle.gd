@@ -5,7 +5,7 @@ extends GutTest
 #   3) 再点能展开回来（以前点不回来）
 # 这里不走 GUT 场景启动，直接实例化面板所在的整棵树，避免依赖主场景存档。
 
-const PERF_SCENE: String = "res://performance/sw_performance_monitor.tscn"
+const PERF_SCENE: String = "res://tools/perf/sw_performance_monitor.tscn"
 
 func _make_host() -> Node:
 	# 面板 _ready 里会 get_parent().get_node_or_null("SWLayerManager/...")，给个空壳就够

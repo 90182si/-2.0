@@ -10,7 +10,7 @@ extends GutTest
 #         -gdir=res://test/circuit -gprefix test_io_port_order -gexit
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const SESSION := preload("res://core/manager/sw_session.gd")
+const SESSION := preload("res://data/session/sw_session.gd")
 
 const GRID: Vector2i = SwDefine.GRID_SIZE
 const COL_X: int = 3

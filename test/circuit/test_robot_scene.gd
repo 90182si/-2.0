@@ -8,14 +8,14 @@ extends GutTest
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd
 #       -gdir=res://test/circuit -gprefix=test_robot_scene -gexit
 
-const SCENE_PATH: String = "res://scene/sw_robot_scene.tscn"
+const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 const GRID: Vector2i = SwDefine.GRID_SIZE
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
-const SESSION := preload("res://core/manager/sw_session.gd")
+const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const SESSION := preload("res://data/session/sw_session.gd")
 #实体层脚本：用例里要读 BATCH_MIN（多少台起走位平面批量）
-const ENTITY_SYSTEM := preload("res://scene/entity/sw_entity_layer_system.gd")
+const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
 #节拍器脚本：默认节拍改过几次，断言直接读它的常量，别再把 250ms 写死在用例里
-const ROBOT_TICK := preload("res://scene/sw_robot_tick.gd")
+const ROBOT_TICK := preload("res://domain/entity/tick/sw_robot_tick.gd")
 #切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.STATE_PATH 一致）
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 
@@ -1516,7 +1516,7 @@ func test_current_save_name_persists_in_session() -> void:
 
 func test_save_dialog_prefills_current_name() -> void:
 	lm.current_save_name = "我的存档"
-	var dlg = preload("res://ui/sw_save_dialog.tscn").instantiate()
+	var dlg = preload("res://ui/dialog/sw_save_dialog.tscn").instantiate()
 	dlg.call("set_default_name", lm.current_save_name)
 	add_child_autofree(dlg)
 	await wait_frames(1)
@@ -1569,7 +1569,7 @@ func test_logic_scene_consumes_pending_save() -> void:
 		await wait_frames(2)
 	#故意用一个不存在的存档：不走真读档，只验「取走并清空」这一步
 	SESSION.pending_load_save = "_robot_scene_no_such_save"
-	var packed: PackedScene = load("res://scene/sw_logic_scene.tscn")
+	var packed: PackedScene = load("res://scene/logic/sw_logic_scene.tscn")
 	assert_not_null(packed, "电路场景加载失败")
 	if packed == null:
 		return
@@ -1592,7 +1592,7 @@ func test_logic_scene_hud_has_robot_switch() -> void:
 		sys = null
 		entity_layer = null
 		await wait_frames(2)
-	var packed: PackedScene = load("res://scene/sw_logic_scene.tscn")
+	var packed: PackedScene = load("res://scene/logic/sw_logic_scene.tscn")
 	assert_not_null(packed, "电路场景加载失败")
 	if packed == null:
 		return
@@ -1678,7 +1678,7 @@ func test_return_without_edit_keeps_tick_state() -> void:
 
 
 # ===== 数据链物品（LED / 主控）：工具栏 -> 手持落子 -> 渲染 tint =====
-const ACTIONS := preload("res://scene/entity/sw_robot_actions.gd")
+const ACTIONS := preload("res://domain/entity/sw_robot_actions.gd")
 
 
 func test_led_tool_places_led_and_tint_bakes() -> void:

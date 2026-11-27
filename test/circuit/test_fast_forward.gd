@@ -8,7 +8,7 @@ extends GutTest
 # expr 表（供 ANF）与 seg 表（供 evaluate），保证两条读法同源。
 # ============================================================================
 
-const SWFF = preload("res://circuit/sim/sw_fast_forward.gd")
+const SWFF = preload("res://domain/circuit/sim/sw_fast_forward.gd")
 
 class Builder extends RefCounted:
 	var slot_of: Dictionary = {}

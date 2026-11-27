@@ -8,7 +8,7 @@ extends GutTest
 #   optimized = 把已实现的灰度优化全开（原生胶水 + 方向原生 + 方向事件化 + 刷色事件化）
 # 跑法：godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_perf_profile_scene.gd
 
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
 var SCENE_PATH = SWTestEnv.save_path("_robot_scene")
 const WARMUP: int = 30
 const MEASURE: int = 300

@@ -8,7 +8,7 @@ extends GutTest
 # 耗时只打印/入档，**不断言具体数值**（机器噪声不进验收门）；只断言「确实跑出了拍」。
 # 结果同时写 res://_tmp_perf_baseline.txt，方便 headless 读取入档。
 
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
 const N_LEDS: int = 88      # 对齐用户真实存档的 IO 台数规模
 const WARMUP: int = 20      # 预热拍（让组迁移/缓存到位），不计入测量
 const MEASURE: int = 200    # 测量拍

@@ -1,9 +1,9 @@
 class_name SWLayerManager extends Node
 
 #电路文件管理器：新建脚本的类名不在 headless 的全局类缓存里，一律走 preload
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
 #跨场景会话："当前是哪个存档"要跨场景活，场景切掉这一层的实例就没了
-const SESSION := preload("res://core/manager/sw_session.gd")
+const SESSION := preload("res://data/session/sw_session.gd")
 
 #当前存档名：读档/存盘成功后更新，保存对话框用它回填。
 #存在 SWSession 的静态变量里，所以另一套场景的管理器也看得到同一个值
@@ -178,7 +178,7 @@ func _notify_saved(on_saved: Callable, name: String) -> void:
 
 #弹保存框；on_saved 在存成功后回调（「应用到机器人」靠它接着往下走）
 func _prompt_save_dialog(on_saved: Callable) -> void:
-	var dialog = preload("res://ui/sw_save_dialog.tscn").instantiate()
+	var dialog = preload("res://ui/dialog/sw_save_dialog.tscn").instantiate()
 	#回填当前存档名：覆盖保存不用每次重新敲一遍
 	dialog.call("set_default_name", current_save_name)
 	dialog.save_confirmed.connect(func (name: String):
@@ -202,7 +202,7 @@ func _on_load_requested() -> void:
 	if buildSystem != null and buildSystem.is_job_running():
 		buildSystem.notify_job_busy("任务进行中，请稍候再加载")
 		return
-	var dialog = preload("res://ui/sw_load_dialog.tscn").instantiate()
+	var dialog = preload("res://ui/dialog/sw_load_dialog.tscn").instantiate()
 	dialog.load_confirmed.connect(_on_load_confirmed)
 	get_tree().paused = true
 	get_tree().root.add_child(dialog)

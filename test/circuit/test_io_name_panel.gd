@@ -15,7 +15,7 @@ extends GutTest
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 #新类的类名不在 headless 全局缓存里，一律 preload
-const IO_CATALOG := preload("res://circuit/sw_io_name_catalog.gd")
+const IO_CATALOG := preload("res://domain/circuit/io/sw_io_name_catalog.gd")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 #输出接口已合并为单一元件：move / rotation 只是实例上的 io_name 不同
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")

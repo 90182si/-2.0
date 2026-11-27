@@ -8,12 +8,12 @@ extends GutTest
 # 跑法（只跑这个文件）：
 #   godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_robot_clipboard -gexit
 
-const SCENE_PATH: String = "res://scene/sw_robot_scene.tscn"
+const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 const GRID: Vector2i = SwDefine.GRID_SIZE
-const CLIP := preload("res://circuit/sw_circuit_clipboard.gd")
-const ROBOT_CLIP := preload("res://scene/entity/sw_robot_clipboard.gd")
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
-const SESSION := preload("res://core/manager/sw_session.gd")
+const CLIP := preload("res://domain/circuit/sw_circuit_clipboard.gd")
+const ROBOT_CLIP := preload("res://domain/entity/sw_robot_clipboard.gd")
+const CIR_MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const SESSION := preload("res://data/session/sw_session.gd")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")

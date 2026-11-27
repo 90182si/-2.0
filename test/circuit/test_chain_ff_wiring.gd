@@ -12,9 +12,9 @@ extends GutTest
 # 跑法（只跑这个文件）：
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_chain_ff_wiring.gd
 
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
-const CHAIN_FF := preload("res://circuit/sim/sw_chain_period_ff.gd")
-const TICK := preload("res://scene/sw_robot_tick.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
+const CHAIN_FF := preload("res://domain/circuit/sim/sw_chain_period_ff.gd")
+const TICK := preload("res://domain/entity/tick/sw_robot_tick.gd")
 const R: int = 3000
 const FRAMES: int = 15        # 15×0.02=0.30s ≥ 0.25 窗口；15×200=3000 逻辑拍
 const DELTA: float = 0.02     # n_half=400（period_sec=0.0001）→ ff_beats=200/帧

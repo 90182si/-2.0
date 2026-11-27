@@ -11,11 +11,11 @@ extends GutTest
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd
 #       -gdir=res://test/circuit -gprefix=test_robot_runtime -gexit
 
-const ENTITY_SYSTEM := preload("res://scene/entity/sw_entity_layer_system.gd")
-const ROBOT_ENTITY := preload("res://scene/entity/sw_robot_entity.gd")
-const ROBOT_TICK := preload("res://scene/sw_robot_tick.gd")
-const MANAGER := preload("res://circuit/sw_cir_manager.gd")
-const BUNDLE := preload("res://circuit/sim/sw_circuit_bundle.gd")
+const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
+const ROBOT_ENTITY := preload("res://domain/entity/sw_robot_entity.gd")
+const ROBOT_TICK := preload("res://domain/entity/tick/sw_robot_tick.gd")
+const MANAGER := preload("res://domain/circuit/sw_cir_manager.gd")
+const BUNDLE := preload("res://domain/circuit/sim/sw_circuit_bundle.gd")
 
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 #输出接口已合并为单一定义：move / rotation 只是实例上的 io_name

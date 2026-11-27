@@ -18,8 +18,8 @@ const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const WIRE_DEF: SWBuildDefine = preload("res://res/电线A.tres")
 const BLOCK_DEF: SWBuildDefine = preload("res://res/灯泡.tres")
 const SWITCH_DEF: SWBuildDefine = preload("res://res/开关.tres")
-const PLAN := preload("res://layers/hold/sw_wire_drag_plan.gd")
-const HOLD_VIEW := preload("res://layers/hold/sw_hold_layer.gd")
+const PLAN := preload("res://view/hold/sw_wire_drag_plan.gd")
+const HOLD_VIEW := preload("res://view/hold/sw_hold_layer.gd")
 
 #一片离任何东西都很远的空地（格子坐标）：本文件不读存档，直接用编号当格子
 const BASE_CELL := Vector2i(900, 900)

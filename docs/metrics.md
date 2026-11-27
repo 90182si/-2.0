@@ -862,7 +862,7 @@ P1 的「单组输入冻结」快进对耦合链 MCU→LED 不成立（每拍输
 - **新单测 `test/circuit/test_chain_ff_wiring.gd` 27/0**：接线虚拟跳+终态对拍（beat_count=3000、period>0、虚拟频率≫实算、终态==逐拍参考）；检测期 `last_virtual=0`/入环帧 `=199`（余数，检测 1 拍实跑不扣）；长周期（detect_cap=50 模拟）→永久 disabled 回退不崩；默认关→不创建引擎、实算==虚拟。
 - **变异验证**：chain 分支 `ff_virtual=ff_beats`（误扣检测实跑）→ **26/1 失败**（虚拟≫实算断言挂），证明钉死双口径接线。已还原。
 - **回归全绿**：`test_chain_period_ff` 27/0（口径改 `n` 后 large_jump jumped=1000000 仍过）、`test_virtual_real_hz` 13/0、`test_io_fast_forward` 19/0、`test_robot_led_mcu` 127/0。
-- **端到端集成验证**：headless 加载真实机器人场景 `res://scene/sw_robot_scene.tscn`（含用户存档，现 **114 台 IO**）跑 150 帧无崩溃无脚本错误：`io=114 entities=114 beats=60 virtual_hz=48.8 real_hz=48.8 chain_ff_jumped=0 dir_skipped=0`——默认关灰度下虚拟==实算（≈50Hz 默认节拍）、快进/事件化均未介入，既有行为零回归。
+- **端到端集成验证**：headless 加载真实机器人场景 `res://scene/robot/sw_robot_scene.tscn`（含用户存档，现 **114 台 IO**）跑 150 帧无崩溃无脚本错误：`io=114 entities=114 beats=60 virtual_hz=48.8 real_hz=48.8 chain_ff_jumped=0 dir_skipped=0`——默认关灰度下虚拟==实算（≈50Hz 默认节拍）、快进/事件化均未介入，既有行为零回归。
 
 ### 剩余瓶颈 / 下一步
 

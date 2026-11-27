@@ -103,12 +103,14 @@ if ($conflicts) {
     throw "映射冲突，未做任何改动"
 }
 
-# 目标目录占用检查（目标已存在且不是本次要移动的源 -> 冲突）
+# 目标目录占用检查（目标已存在，且它也不是"本次要移动的源" -> 真冲突）
 $srcSet = @{}
 foreach ($m in $map) { $srcSet[$m.Old] = $true }
 foreach ($m in $map) {
     $dst = Join-Path $root $m.New
-    if ((Test-Path $dst) -and -not $srcSet.ContainsKey($m.New)) {
+    # 注意：必须同时检查源是否存在——上次中断后源已移走时，目标存在属于"已完成的迁移"，
+    # 不该判冲突，否则脚本无法从半途失败中恢复（配合下面 2. 的"已迁移跳过"逻辑）。
+    if ((Test-Path $dst) -and -not $srcSet.ContainsKey($m.New) -and (Test-Path (Join-Path $root $m.Old))) {
         Write-Host ("[refactor] 错误：目标已存在 {0}" -f $m.New) -ForegroundColor Red
         throw "目标路径被占用，未做任何改动"
     }
@@ -127,6 +129,12 @@ foreach ($m in $map) {
     }
     $dstDir = Split-Path -Parent $dst
     if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
+    # 就地不动：旧路径 == 新路径时跳过。git mv 对"源目标同一"会报
+    # "can not move directory into itself"，必须先拦掉判断。
+    if ($m.Old -eq $m.New) {
+        $moved.Add($m)
+        continue
+    }
     # git mv 保留历史；若文件未入版本库则退化为普通移动
     $tracked = $false
     try {

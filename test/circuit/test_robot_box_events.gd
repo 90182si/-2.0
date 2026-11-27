@@ -17,9 +17,9 @@ extends GutTest
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd
 #       -gdir=res://test/circuit -gprefix test_robot_box_events -gexit
 
-const ENTITY_SYSTEM := preload("res://scene/entity/sw_entity_layer_system.gd")
-const ACTIONS := preload("res://scene/entity/sw_robot_actions.gd")
-const BUNDLE := preload("res://circuit/sim/sw_circuit_bundle.gd")
+const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
+const ACTIONS := preload("res://domain/entity/sw_robot_actions.gd")
+const BUNDLE := preload("res://domain/circuit/sim/sw_circuit_bundle.gd")
 
 const ROBOT_DEF: SWBuildDefine = preload("res://res/机器人.tres")
 const BOX_DEF: SWBuildDefine = preload("res://res/箱子.tres")

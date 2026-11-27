@@ -11,8 +11,8 @@ extends GutTest
 # 跑法（只跑这个文件）：
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_mcu_100led_10mhz.gd
 
-const SYS := preload("res://scene/entity/sw_entity_layer_system.gd")
-const TICK := preload("res://scene/sw_robot_tick.gd")
+const SYS := preload("res://domain/entity/sw_entity_layer_system.gd")
+const TICK := preload("res://domain/entity/tick/sw_robot_tick.gd")
 const DELTA: float = 0.02
 const FRAMES: int = 30   # 足够让 0.25s 统计窗口完全落在入环后的稳态（排除首帧检测warmup）
 
