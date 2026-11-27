@@ -13,9 +13,9 @@ extends GutTest
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 #临时电路文件名：用例自己写、自己删，不要碰玩家的存档
 const TMP_SAVE := "_tmp_io_debug"
 

@@ -2,7 +2,7 @@ extends GutTest
 # 电线拖拽路径规划契约（SWWireDragPlan 纯逻辑，不拉起游戏场景）：
 #   1. 一条折线最多拐一次 90°，格子连续无缺口；
 #   2. 中间被挡的段落自动换成一对隧道（近端+远端），被挡的格子本身不落子；
-#   3. 被挡段落跨度上限 SwDefine.MAX_TUNNEL_DIS（4 格），超出整条判非法（预览要变红）；
+#   3. 被挡段落跨度上限 SWDefine.MAX_TUNNEL_DIS（4 格），超出整条判非法（预览要变红）；
 #   4. 端点被占、隧道无处可放、阻挡段正好压在拐弯处 —— 都判非法；
 #   5. 已经是同一种电线的格子算「通」（标 KEEP，不重复落子），另一种电线算阻挡；
 #   6. 拐点默认「长边先走」；玩家把鼠标踩到哪个候选拐点上就从哪个拐，
@@ -114,7 +114,7 @@ func test_blocked_span_at_max_is_valid() -> void:
 	for x in range(2, 6):
 		occ[Vector2i(x, 0)] = Plan.CellState.BLOCKED
 	var res : Dictionary = Plan.plan(Vector2i(0, 0), Vector2i(8, 0), _probe(occ))
-	assert_eq(SwDefine.MAX_TUNNEL_DIS, 4, "隧道跨度上限改了要同步改这条用例")
+	assert_eq(SWDefine.MAX_TUNNEL_DIS, 4, "隧道跨度上限改了要同步改这条用例")
 	assert_true(res["valid"], "挡 4 格正好是隧道上限，应当合法：%s" % str(res["reason"]))
 	assert_eq(res["jumped"].size(), 4, "4 格障碍应被整体跳过")
 	assert_eq(_cells(res).size(), 9 - 4, "被挡的 4 格不落子，隧道占掉挡前挡后两格")

@@ -1,4 +1,4 @@
-class_name SwCrashLogViewer
+class_name SWCrashLogViewer
 extends PanelContainer
 
 ## 崩溃日志查看弹窗：显示上次运行崩溃堆栈，并提供打开日志目录入口。
@@ -17,7 +17,7 @@ func _ready() -> void:
 func _refresh_content() -> void:
 	if not is_instance_valid(content) or not is_instance_valid(no_crash_label):
 		return
-	var logger: Node = get_tree().root.get_node_or_null("/root/SwCrashLogger")
+	var logger: Node = get_tree().root.get_node_or_null("/root/SWCrashLogger")
 	var crash_text: String = ""
 	if logger != null and "last_crash_text" in logger:
 		crash_text = logger.get_last_crash_text()
@@ -33,14 +33,14 @@ func _refresh_content() -> void:
 
 
 func _get_log_dir_placeholder() -> String:
-	var logger: Node = get_tree().root.get_node_or_null("/root/SwCrashLogger")
+	var logger: Node = get_tree().root.get_node_or_null("/root/SWCrashLogger")
 	if logger != null and logger.has_method("get_log_directory_absolute"):
 		return logger.get_log_directory_absolute()
 	return "user://crash_logs"
 
 
 func _on_open_dir() -> void:
-	var logger: Node = get_tree().root.get_node_or_null("/root/SwCrashLogger")
+	var logger: Node = get_tree().root.get_node_or_null("/root/SWCrashLogger")
 	if logger != null and logger.has_method("open_log_directory"):
 		logger.open_log_directory()
 

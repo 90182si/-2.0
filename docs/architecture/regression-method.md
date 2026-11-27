@@ -9,7 +9,7 @@
 
 - 依赖 `user://saves` 下的存档文件（会读到**玩家真实存档**）；
 - 依赖 `SWStyleTexture` / `SWSignalTexture` 这类进程级单例；
-- 依赖全局静态状态（`SwCommon.evalEpoch`、`SWObjectPool`、`SwDefine.tc_sim_enabled`）；
+- 依赖全局静态状态（`SWCommon.evalEpoch`、`SWObjectPool`、`SWDefine.tc_sim_enabled`）；
 - 受 GUT 的脚本实例化顺序影响（`addons/gut/collected_script.gd:44` 里
   `func get_new(): var inst = load_script().new()` 会把清单里**全部**测试脚本
   都实例化一次）。

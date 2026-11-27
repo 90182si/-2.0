@@ -1,10 +1,10 @@
 class_name SWMultiMeshInstance2D extends MultiMeshInstance2D
 
-var _swTransform:SwDefine.SWTransformData
-var _gridSize:Vector2 = SwDefine.GRID_SIZE
+var _swTransform:SWDefine.SWTransformData
+var _gridSize:Vector2 = SWDefine.GRID_SIZE
 # QuadMesh 尺寸是否已按 _gridSize 设置过（软缓存复用节点时尺寸不变则跳过）
 var _meshSizeInited:bool = false
-var _drawMode:SwDefine.GridDrawMode=SwDefine.GridDrawMode.Tiling
+var _drawMode:SWDefine.GridDrawMode=SWDefine.GridDrawMode.Tiling
 
 # 地图平铺（Tiling）专用缓冲：整块铺满 CHUNK_SIZE×CHUNK_SIZE 个格子
 var buffer:PackedFloat32Array
@@ -18,7 +18,7 @@ var builtVersion:int = -1
 # 实例缓冲布局版本：custom_data 语义（style/net/palette/flags）变更时 +1。
 # 软缓存复活路径按「内容版本 + 布局版本」双重比对，旧布局 buffer 绝不复用。
 const BUFFER_LAYOUT_VERSION: int = 2
-var e = Vector2i(SwDefine.CHUNK_SIZE, SwDefine.CHUNK_SIZE)
+var e = Vector2i(SWDefine.CHUNK_SIZE, SWDefine.CHUNK_SIZE)
 var n = e.x*e.y	
 var maxInstances:int = 0   #含部件叠加后的最大实例容量
 # 当前缩远简化档（0/1 = 满精度，>=2 = 只画主体部件）。
@@ -42,9 +42,9 @@ static var dbg_net_checks: int = 0
 static var dbg_cols_written: int = 0
 
 func _init() -> void:
-	_swTransform = SwDefine.SWTransformData.new()
+	_swTransform = SWDefine.SWTransformData.new()
 	n = e.x * e.y
-	maxInstances = n * SwDefine.MAX_RENDER_PARTS
+	maxInstances = n * SWDefine.MAX_RENDER_PARTS
 	if multimesh:
 		# 启用颜色支持（如果需要）
 		multimesh.use_colors = true
@@ -52,11 +52,11 @@ func _init() -> void:
 		multimesh.instance_count = 1
 
 func _ready() -> void:
-	# 运行前从全局配置 SwAtlas 取当前图集，覆盖 shader 采样用的 srcImg 与纹理 uniform
+	# 运行前从全局配置 SWAtlas 取当前图集，覆盖 shader 采样用的 srcImg 与纹理 uniform
 	# material 是场景子资源，被所有区块节点共享：参数已一致时必须跳过，
 	# 否则每新增一个区块都会触发一次全量材质更新（区块越多越慢）
-	# 登记进组：换图集/LOD 时由 SwAtlas 统一刷材质参数
-	add_to_group(SwAtlas.MESH_GROUP)
+	# 登记进组：换图集/LOD 时由 SWAtlas 统一刷材质参数
+	add_to_group(SWAtlas.MESH_GROUP)
 	_resetShaderUniforms()
 
 # 设置/刷新全部 shader uniform。池化复用（reUse）必须重新调用——池化节点不会再触发 _ready。
@@ -84,8 +84,8 @@ func _resetShaderUniforms() -> void:
 	# 按本节点视口取 LOD 上下文：分屏左右档位/淡化各自独立。
 	# 过渡期间取视觉档（旧档），避免新区块把本侧材质拽到目标档打断淡化
 	var vp: Viewport = get_viewport() if is_inside_tree() else _lod_viewport
-	var lod = SwAtlas.lod_for(vp)
-	var tex: Texture2D = lod.get_visual_texture() if lod != null else SwAtlas.current
+	var lod = SWAtlas.lod_for(vp)
+	var tex: Texture2D = lod.get_visual_texture() if lod != null else SWAtlas.current
 	if tex == null:
 		tex = _get_fallback_tex()
 	if mat.get_shader_parameter("srcImg") != tex:
@@ -138,12 +138,12 @@ func _resetShaderUniforms() -> void:
 # 全分辨率图集 1 像素 → 屏幕设备像素数。区块 MultiMesh 的局部空间就是图集像素空间，
 # 节点变换已把相机 zoom 吃进 global_transform，所以这里直接读 transform 的轴长。
 func _device_px_per_atlas_px(vp: Viewport, tex: Texture2D) -> float:
-	if vp == null or not is_inside_tree() or SwAtlas.current == null:
+	if vp == null or not is_inside_tree() or SWAtlas.current == null:
 		return 0.0
 	# 视觉档缩放：LOD 图集一个 texel 顶 scale 个全分辨率像素
 	var lod_sc: float = 1.0
-	if tex != null and tex != SwAtlas.current and tex.get_width() > 0:
-		lod_sc = float(SwAtlas.current.get_width()) / float(tex.get_width())
+	if tex != null and tex != SWAtlas.current and tex.get_width() > 0:
+		lod_sc = float(SWAtlas.current.get_width()) / float(tex.get_width())
 	# 局部单位（全分辨率图集像素）→ 设备像素
 	var unit_px: float = absf(transform.get_scale().x) * lod_sc
 	# 渲染缩放（窗口拉伸 / 高 DPI）：吸附按真正的设备像素算
@@ -154,18 +154,18 @@ func _device_px_per_atlas_px(vp: Viewport, tex: Texture2D) -> float:
 		return 0.0
 	return unit_px
 
-func setDrawMode(mode:SwDefine.GridDrawMode) -> void:
+func setDrawMode(mode:SWDefine.GridDrawMode) -> void:
 	_drawMode = mode
-	if _drawMode == SwDefine.GridDrawMode.Tiling:
+	if _drawMode == SWDefine.GridDrawMode.Tiling:
 		z_index = -100
-	elif _drawMode == SwDefine.GridDrawMode.ByContent:
+	elif _drawMode == SWDefine.GridDrawMode.ByContent:
 		z_index = 0
-	elif _drawMode == SwDefine.GridDrawMode.HoldShadow:
+	elif _drawMode == SWDefine.GridDrawMode.HoldShadow:
 		z_index = 50
-	elif _drawMode == SwDefine.GridDrawMode.ByHold:
+	elif _drawMode == SWDefine.GridDrawMode.ByHold:
 		z_index = 100
 		
-func resetOffsetAndScale(_swTf:SwDefine.SWTransformData) -> void:
+func resetOffsetAndScale(_swTf:SWDefine.SWTransformData) -> void:
 	_swTransform = _swTf
 	position = _swTransform.offset
 
@@ -182,7 +182,7 @@ func setMeshSize(size:Vector2) -> void:
 func set_use_color(enabled:bool) -> void:
 	if not multimesh:
 		return
-	if _drawMode != SwDefine.GridDrawMode.Tiling:
+	if _drawMode != SWDefine.GridDrawMode.Tiling:
 		# 内容层的实例数据块固定按含颜色的 16 floats 布局构建，不允许关闭颜色
 		return
 	multimesh.use_colors = enabled
@@ -229,16 +229,16 @@ var curMapData:Array[SWBuildItemDefine]
 # 同步绘制：函数返回时 buffer 已经提交给 MultiMesh，不再有"后台构建中"状态
 func drawMap(mapData:Array[SWBuildItemDefine], _flashDrawRegion:bool = false) -> void:
 	_gridSizeTmp = _gridSize * _swTransform.scale
-	if _drawMode == SwDefine.GridDrawMode.Tiling:
+	if _drawMode == SWDefine.GridDrawMode.Tiling:
 		if _hadDraw:
 			return
 		_hadDraw = true
 	curMapData = mapData
 	var buffer_size_per_instance = 12 if not multimesh.use_colors else 16
 	bufferSize = n * buffer_size_per_instance
-	if _drawMode == SwDefine.GridDrawMode.Tiling:
+	if _drawMode == SWDefine.GridDrawMode.Tiling:
 		_buildTiling()
-	elif _drawMode == SwDefine.GridDrawMode.ByContent:
+	elif _drawMode == SWDefine.GridDrawMode.ByContent:
 		_buildContent()
 	else:
 		_buildSparse()
@@ -280,7 +280,7 @@ func _buildTiling() -> void:
 func _buildContent() -> void:
 	if multimesh == null:
 		return
-	var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
 	var cap: int = maxInstances
 	var grid_x: float = _gridSizeTmp.x
 	var grid_y: float = _gridSizeTmp.y
@@ -289,7 +289,7 @@ func _buildContent() -> void:
 	_slotStart.clear()
 	_slotParts.clear()
 	var inst: int = 0
-	# 缩远简化档（见 SWBuildCompoentRenderable.getInstanceBlock 注释）：
+	# 缩远简化档（见 SWBuildComponentRenderable.getInstanceBlock 注释）：
 	# 缩到 LOD 区之后每格只有几个像素，端子/底板是亚像素点，只画主体即可，
 	# 实例数可降 2~5 倍。简化档下 _slotStart/_slotParts 不再可用（tint 回写会退回整块重建），
 	# 但缩远时本来就几乎不选中建筑，可以接受。
@@ -297,7 +297,7 @@ func _buildContent() -> void:
 	for mapData:SWBuildItemDefine in curMapData:
 		if inst >= cap:
 			break
-		var comp: SWBuildCompoentRenderable = mapData.getRenderableCompoent()
+		var comp: SWBuildComponentRenderable = mapData.getRenderableCompoent()
 		var block: PackedFloat32Array = comp.getInstanceBlock(
 				float(mapData.buildAxisPos.x), float(mapData.buildAxisPos.y), grid_x, grid_y,
 				mapData.buildState.mask_color, true, lod)
@@ -310,7 +310,7 @@ func _buildContent() -> void:
 			if parts <= 0:
 				break
 			block = block.slice(0, parts * stride)
-		if lod < SWBuildCompoentRenderable.LOD_SIMPLIFY_LEVEL:
+		if lod < SWBuildComponentRenderable.LOD_SIMPLIFY_LEVEL:
 			_slotStart[mapData] = inst
 			_slotParts[mapData] = parts
 		buf.append_array(block)
@@ -318,21 +318,21 @@ func _buildContent() -> void:
 	_cpuBuffer = buf
 	_usedInstances = inst
 	# 简化档下槽位表为空，patchBuilds 走 _slotsValid=false 退回整块重建
-	_slotsValid = lod < SWBuildCompoentRenderable.LOD_SIMPLIFY_LEVEL
+	_slotsValid = lod < SWBuildComponentRenderable.LOD_SIMPLIFY_LEVEL
 	_upload(inst)
 
 # 手持/阴影图层：建筑数极少，逐实例写入即可
 func _buildSparse() -> void:
 	if multimesh == null:
 		return
-	var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
 	var need: int = maxInstances * stride
 	var buf: PackedFloat32Array = _cpuBuffer
 	if buf.size() != need:
 		buf.resize(need)
 	var grid_x: float = _gridSizeTmp.x
 	var grid_y: float = _gridSizeTmp.y
-	var use_hold_alpha: bool = _drawMode == SwDefine.GridDrawMode.ByHold
+	var use_hold_alpha: bool = _drawMode == SWDefine.GridDrawMode.ByHold
 	var inst: int = 0
 	for mapData:SWBuildItemDefine in curMapData:
 		if inst >= maxInstances:
@@ -357,7 +357,7 @@ func _buildSparse() -> void:
 func patchBuilds(builds:Array, forceColor:bool = false, colorOnly:bool = false) -> bool:
 	if not _slotsValid:
 		return false
-	var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
 	var grid_x: float = _gridSizeTmp.x
 	var grid_y: float = _gridSizeTmp.y
 	var buf: PackedFloat32Array = _cpuBuffer
@@ -397,7 +397,7 @@ func _upload(inst: int) -> void:
 	if inst <= 0:
 		multimesh.visible_instance_count = 0
 		return
-	var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
 	if _cpuBuffer.size() != inst * stride:
 		_cpuBuffer.resize(inst * stride)
 	if multimesh.instance_count != inst:
@@ -411,7 +411,7 @@ func _upload(inst: int) -> void:
 # 获取实例颜色的辅助函数
 func _get_instance_color(mapData:SWBuildItemDefine, _grid_x:float, _grid_y:float) -> Color:
 	var color = mapData.buildState.mask_color
-	if _drawMode == SwDefine.GridDrawMode.ByHold:
+	if _drawMode == SWDefine.GridDrawMode.ByHold:
 		color.a *= 0.85
 	return color
 

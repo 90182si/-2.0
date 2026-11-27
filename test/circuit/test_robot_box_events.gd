@@ -24,7 +24,7 @@ const BUNDLE := preload("res://circuit/sim/sw_circuit_bundle.gd")
 const ROBOT_DEF: SWBuildDefine = preload("res://res/机器人.tres")
 const BOX_DEF: SWBuildDefine = preload("res://res/箱子.tres")
 
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 
 var _sys = null
 
@@ -56,8 +56,8 @@ const OUT_NAMES: Array[String] = [
 # 且电平要过一次 tick 才反映到输出上（与真电路一致，也是「方向来自上一拍输出」的由来）
 func _bundle_all_outputs():
 	var nl := SWNetlist.new()
-	var up: int = SwDefine.SW_Dir.UP
-	var left: int = SwDefine.SW_Dir.LEFT
+	var up: int = SWDefine.SW_Dir.UP
+	var left: int = SWDefine.SW_Dir.LEFT
 	var ins: Array = []
 	var outs: Array = []
 	# clk 源：真节拍里由实体层每拍写 0/1
@@ -518,8 +518,8 @@ func test_box_is_not_selectable() -> void:
 func test_hold_tool_dispatch_places_box_or_robot() -> void:
 	var box_cell := Vector2i(1, 1)
 	var robot_cell := Vector2i(2, 1)
-	_sys.on_hold_idle_builds([SwDefine.SWBuildCreator(Vector2i.ZERO, BOX_DEF)], [_w(box_cell)])
-	_sys.on_hold_idle_builds([SwDefine.SWBuildCreator(Vector2i.ZERO, ROBOT_DEF)], [_w(robot_cell)])
+	_sys.on_hold_idle_builds([SWDefine.SWBuildCreator(Vector2i.ZERO, BOX_DEF)], [_w(box_cell)])
+	_sys.on_hold_idle_builds([SWDefine.SWBuildCreator(Vector2i.ZERO, ROBOT_DEF)], [_w(robot_cell)])
 
 	var at_box = _sys.get_entity_at(_w(box_cell))
 	var at_robot = _sys.get_entity_at(_w(robot_cell))

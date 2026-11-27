@@ -11,7 +11,7 @@ signal build_changed()
 var version: int = 0
 
 ########
-func setBuildState(build:SWBuildItemDefine,state:SwDefine.BuildState) -> void:
+func setBuildState(build:SWBuildItemDefine,state:SWDefine.BuildState) -> void:
 	build.buildState.state = state
 	pass
 func setBuildDirty(build:SWBuildItemDefine,dirty:bool) -> void:
@@ -21,15 +21,15 @@ func setBuildDirty(build:SWBuildItemDefine,dirty:bool) -> void:
 	if not curChunk:
 		return
 	curChunk.setDirty(build,dirty)
-func setBuildsState(builds:Array[SWBuildItemDefine],state:SwDefine.BuildState) -> void:
+func setBuildsState(builds:Array[SWBuildItemDefine],state:SWDefine.BuildState) -> void:
 	for build in builds:
 		build.buildState.state = state
 	pass
 ########
 
 func getChunkOrCreate(axisPos:Vector2i,create:bool = false) -> SWChunkBuildData:
-	var chunkPos1 = (Vector2(axisPos)/Vector2(SwDefine.CHUNK_SIZE*SwDefine.GRID_SIZE)).floor()
-	var chunkPos = Vector2i(chunkPos1*SwDefine.CHUNK_SIZE*Vector2(SwDefine.GRID_SIZE))
+	var chunkPos1 = (Vector2(axisPos)/Vector2(SWDefine.CHUNK_SIZE*SWDefine.GRID_SIZE)).floor()
+	var chunkPos = Vector2i(chunkPos1*SWDefine.CHUNK_SIZE*Vector2(SWDefine.GRID_SIZE))
 	if not chunkMap.has(chunkPos):
 		if create:
 			chunkMap[chunkPos] = SWChunkBuildData.new(chunkPos)
@@ -88,7 +88,7 @@ func delBuilds(builds:Array[SWBuildItemDefine]) -> bool:
 		if seen.has(build):
 			continue      # 同一批里重复传同一个建筑：只删一次，避免二次删除报错
 		seen[build] = true
-		var chunkPos = SwCommon.GetChunkPos(build.buildAxisPos)
+		var chunkPos = SWCommon.GetChunkPos(build.buildAxisPos)
 		if not chunkBuildMap.has(chunkPos):
 			chunkBuildMap[chunkPos] = []
 		chunkBuildMap[chunkPos].append(build)
@@ -115,7 +115,7 @@ func delBuilds(builds:Array[SWBuildItemDefine]) -> bool:
 			build.on_deleted(self)
 			# 已出图的建筑一律标记成待删除：电路重建靠它把死建筑挡在重建集外
 			# （一次性删 7w 元件时，重建集里混进死建筑会白跑一遍完整重建）
-			build.buildState.state = SwDefine.BuildState.TO_BE_REMOVED
+			build.buildState.state = SWDefine.BuildState.TO_BE_REMOVED
 			# 从 id 表里摘掉：不摘的话被删的建筑永远不会被释放
 			#（7w 删除 = 7w 个对象 + 它们的组件/网络引用永久驻留）
 			buildStoreManager.erase(build.id)
@@ -164,7 +164,7 @@ func getBuildsByRect(region:Rect2i) -> Array[SWBuildItemDefine]:
 	var builds:Array[SWBuildItemDefine] = []
 	
 	# 1. 计算矩形区域覆盖的所有 chunk
-	var chunk_grid_size = SwDefine.CHUNK_SIZE * SwDefine.GRID_SIZE
+	var chunk_grid_size = SWDefine.CHUNK_SIZE * SWDefine.GRID_SIZE
 	var start_chunk_pos = (Vector2(region.position) / Vector2(chunk_grid_size)).floor()
 	var end_chunk_pos = (Vector2(region.end) / Vector2(chunk_grid_size)).ceil()
 	

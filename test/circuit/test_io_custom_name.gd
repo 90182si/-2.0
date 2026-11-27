@@ -12,13 +12,13 @@ extends GutTest
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const IO_CATALOG := preload("res://circuit/io/sw_io_name_catalog.gd")
-const IODIR := preload("res://circuit/io/sw_io_dir.gd")
+const IODIR := preload("res://circuit/io/sw_io_direction.gd")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 
 const BASE_CELL := Vector2i(720, 720)
-const OUT_CT: int = SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
-const IN_CT: int = SwDefine.CircuitComponentType.EXTERNAL_INPUT
+const OUT_CT: int = SWDefine.CircuitComponentType.EXTERNAL_OUTPUT
+const IN_CT: int = SWDefine.CircuitComponentType.EXTERNAL_INPUT
 
 var harness = null
 var _build: SWBuildLayerSystem = null
@@ -50,7 +50,7 @@ func _boot() -> bool:
 	return _build != null and _hud != null
 
 func _w(cell: Vector2i) -> Vector2i:
-	return cell * SwDefine.GRID_SIZE
+	return cell * SWDefine.GRID_SIZE
 
 func _settle() -> void:
 	var guard := 0
@@ -60,7 +60,7 @@ func _settle() -> void:
 	assert_lt(guard, 399, "放置任务一直没跑完")
 
 func _place(def: SWBuildDefine, cell: Vector2i) -> SWBuildItemDefine:
-	_build.on_hold_idle_builds([SwDefine.SWBuildCreator(Vector2i.ZERO, def, 0)], [_w(cell)])
+	_build.on_hold_idle_builds([SWDefine.SWBuildCreator(Vector2i.ZERO, def, 0)], [_w(cell)])
 	await _settle()
 	return harness.get_build(_w(cell))
 

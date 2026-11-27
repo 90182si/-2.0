@@ -13,7 +13,7 @@ extends GutTest
 #   4. 多电路文件 / 缺接口的单电路：都算可用，load_bundle 一拍把每条电路都跑一遍。
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix test_swcir_bundle -gexit
 
-const MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 #输出接口已合并为单一定义：move / rotation 只是实例上的 io_name
@@ -23,7 +23,7 @@ const WIRE_DEF: SWBuildDefine = preload("res://res/电线A.tres")
 const LED_DEF: SWBuildDefine = preload("res://res/灯泡.tres")
 const SWITCH_DEF: SWBuildDefine = preload("res://res/开关.tres")
 
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 
 # 各用例各用各的文件名，互不干扰；after_each 统一清掉
 const FILE_MAIN := "_swcir_test_main"
@@ -62,7 +62,7 @@ func _place(specs: Array) -> Array[SWBuildItemDefine]:
 	for s: Array in specs:
 		#s = [格子, 定义, 可选 io_name, 可选旋转]：接口只有一个端子，线在别的面时必须转过去
 		var rot: int = int(s[3]) if s.size() > 3 else 0
-		var build := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+		var build := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		#输出接口合并后名字靠实例属性区分（第三个元素写名字）
 		if s.size() > 2:
 			build.set("io_name", str(s[2]))

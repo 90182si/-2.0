@@ -166,7 +166,7 @@ func test_high_hz_batches_circuit_advance() -> void:
 func test_tc_kernel_check_in_performance_panel() -> void:
 	# TC 内核开关要能在性能面板找到（clk 滑条正下方），与时序面板共用同一全局旗标、
 	# 勾选态双向同步。用户反馈「在性能面板没找到 TC 事件内核」→ 补这个位置的验收。
-	var flag_before: bool = SwDefine.tc_sim_enabled
+	var flag_before: bool = SWDefine.tc_sim_enabled
 	var s: Node = (load(ROBOT_SCENE) as PackedScene).instantiate()
 	add_child_autofree(s)
 	await wait_process_frames(3)
@@ -186,15 +186,15 @@ func test_tc_kernel_check_in_performance_panel() -> void:
 	# 拨动 → 写全局旗标
 	check.button_pressed = not flag_before
 	await wait_process_frames(1)
-	assert_eq(SwDefine.tc_sim_enabled, not flag_before, "拨动没写到 SwDefine.tc_sim_enabled")
+	assert_eq(SWDefine.tc_sim_enabled, not flag_before, "拨动没写到 SWDefine.tc_sim_enabled")
 
 	# 外部改旗标（模拟在时序面板拨动）→ 面板勾选态经 _process 同步回来
-	SwDefine.tc_sim_enabled = flag_before
+	SWDefine.tc_sim_enabled = flag_before
 	await wait_process_frames(2)
 	assert_eq(check.button_pressed, flag_before, "外部旗标变化没同步回面板勾选态")
 
 	# 恢复旗标，避免影响其它用例
-	SwDefine.tc_sim_enabled = flag_before
+	SWDefine.tc_sim_enabled = flag_before
 
 # ---------- 辅助 ----------
 

@@ -5,7 +5,7 @@ extends GutTest
 const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 var VIEW_PATH: String = SWTestEnv.save_path("_robot_view")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 const SESSION := preload("res://data/session/sw_session.gd")
 
 var scene: Node = null

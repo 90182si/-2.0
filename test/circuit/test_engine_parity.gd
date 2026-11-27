@@ -32,10 +32,10 @@ func _collect_inputs(prog: SWGateProgram) -> PackedInt32Array:
 	var vals := PackedInt32Array()
 	for comp in prog.input_comps:
 		var ref = comp.buildRef
-		if comp is SWBuildCompoentCircuitClockSiggen:
+		if comp is SWBuildComponentCircuitClockSiggen:
 			var clk := ref as SWBuildClockSiggen
-			vals.append(1 if clk != null and clk.curSig == SwDefine.CircuitSignal.HIGH else 0)
-		elif comp is SWBuildCompoentCircuitSource:
+			vals.append(1 if clk != null and clk.curSig == SWDefine.CircuitSignal.HIGH else 0)
+		elif comp is SWBuildComponentCircuitSource:
 			var btn := ref as SWBuildButton
 			vals.append(1 if btn != null and btn.pressed else 0)
 		else:
@@ -83,20 +83,20 @@ func test_engine_parity() -> void:
 	var q := PackedInt32Array()
 	var lc := PackedInt32Array()
 	for i in prog.reg_slots.size():
-		var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
-		q.append(1 if reg != null and reg.qState == SwDefine.CircuitSignal.HIGH else 0)
-		lc.append(-1 if reg == null or reg.lastClk == SwDefine.CircuitSignal.NONE \
-				else (1 if reg.lastClk == SwDefine.CircuitSignal.HIGH else 0))
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+		q.append(1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0)
+		lc.append(-1 if reg == null or reg.lastClk == SWDefine.CircuitSignal.NONE \
+				else (1 if reg.lastClk == SWDefine.CircuitSignal.HIGH else 0))
 	cpu.init_reg_state(q, lc)
 	gpu.init_reg_state(q, lc)
 	var prev_slots := PackedInt32Array()
 	prev_slots.resize(prog.slot_count)
 	prev_slots.fill(0)
 	for net in prog.net_to_slot:
-		prev_slots[prog.net_to_slot[net]] = 1 if (net as SWNet).curSignal == SwDefine.CircuitSignal.HIGH else 0
+		prev_slots[prog.net_to_slot[net]] = 1 if (net as SWNet).curSignal == SWDefine.CircuitSignal.HIGH else 0
 	for i in prog.reg_slots.size():
-		var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
-		prev_slots[prog.reg_slots[i]] = 1 if reg != null and reg.qState == SwDefine.CircuitSignal.HIGH else 0
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+		prev_slots[prog.reg_slots[i]] = 1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0
 	cpu.init_prev(prev_slots)
 	gpu.init_prev(prev_slots)
 	_w("[PARITY] prog gates=%d slots=%d levels=%d regs=%d inputs=%d" % [

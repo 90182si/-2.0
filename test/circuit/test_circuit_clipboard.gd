@@ -11,10 +11,10 @@ const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const CLIP := preload("res://circuit/sw_circuit_clipboard.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 const ALIAS: Dictionary = {"输出接口move": "输出接口", "输出接口rotation": "输出接口"}
-const HIGH: int = SwDefine.CircuitSignal.HIGH
-const LOW: int = SwDefine.CircuitSignal.LOW
+const HIGH: int = SWDefine.CircuitSignal.HIGH
+const LOW: int = SWDefine.CircuitSignal.LOW
 
 var harness = null
 
@@ -45,7 +45,7 @@ func _def(name: String) -> SWBuildDefine:
 
 
 func _mk(name: String, pos: Vector2i, rot: int = 0) -> SWBuildItemDefine:
-	return SwDefine.SWBuildCreator(pos, _def(name), rot)
+	return SWDefine.SWBuildCreator(pos, _def(name), rot)
 
 
 # 等复制/粘贴的分帧克隆作业跑完（带场景树时 _start_clipboard_job 是异步的）

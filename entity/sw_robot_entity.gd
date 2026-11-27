@@ -4,8 +4,8 @@ class_name SWRobotEntity extends RefCounted
 # 机器人实体数据（纯数据 + 纯几何，不碰场景树、不碰渲染）
 #
 # 位置与朝向是**权威状态**，渲染只是跟着它刷：
-#   - grid_pos：世界格子坐标（SwCommon.GetGridPos 口径，即 GRID_SIZE 的整数倍）
-#   - dir：0..3 朝向，与 SwDefine.dir_to_vec 同序（0=上 1=右 2=下 3=左）
+#   - grid_pos：世界格子坐标（SWCommon.GetGridPos 口径，即 GRID_SIZE 的整数倍）
+#   - dir：0..3 朝向，与 SWDefine.dir_to_vec 同序（0=上 1=右 2=下 3=左）
 #   - bundle：绑定的 .swcir 电路（可为空 = 没接线，节拍里不会动）
 #
 # 「越界/被占则不动」的占用判定由实体系统注入 blocked_probe（格子查询外包），
@@ -196,11 +196,11 @@ func _init(pos: Vector2i = Vector2i.ZERO, d: int = 0) -> void:
 
 # 按当前朝向往前一格（不改状态）。dir_to_vec 给的是单位方向，这里要乘格子边长
 func next_cell() -> Vector2i:
-	return grid_pos + SwDefine.dir_to_vec(dir) * SwDefine.GRID_SIZE
+	return grid_pos + SWDefine.dir_to_vec(dir) * SWDefine.GRID_SIZE
 
 # 格子下标（grid_pos 除以格子边长）：面板标题与日志里显示这个，直接印 world 坐标不直观
 func cell() -> Vector2i:
-	return grid_pos / SwDefine.GRID_SIZE
+	return grid_pos / SWDefine.GRID_SIZE
 
 # 这一格能不能进
 func can_step() -> bool:
@@ -263,13 +263,13 @@ func _rebuild_dir_io() -> void:
 		return
 	if bundle.has_method("output_names"):
 		for n in bundle.output_names():
-			var p: Dictionary = SWIODir.parse(str(n))
+			var p: Dictionary = SWIODirection.parse(str(n))
 			if p.is_empty() or not bool(p["is_output"]):
 				continue
 			(dir_outs[int(p["dir"])] as Array).append(str(n))
 	if bundle.has_method("input_names"):
 		for n in bundle.input_names():
-			var p: Dictionary = SWIODir.parse(str(n))
+			var p: Dictionary = SWIODirection.parse(str(n))
 			if p.is_empty() or bool(p["is_output"]):
 				continue
 			(dir_ins[int(p["dir"])] as Array).append(str(n))
@@ -284,8 +284,8 @@ func _rebuild_dir_io() -> void:
 func _sort_dir_names(list: Array) -> void:
 	if list.size() > 1:
 		list.sort_custom(func(a, b):
-			return int(SWIODir.parse(str(a)).get("index", 0)) < \
-					int(SWIODir.parse(str(b)).get("index", 0)))
+			return int(SWIODirection.parse(str(a)).get("index", 0)) < \
+					int(SWIODirection.parse(str(b)).get("index", 0)))
 
 # 设置要监测的信号清单（时序面板的「添加 / 删除」调它）。
 # 传空 = 回到自动模式（把电路里 move/rotation 之外的输出名全画出来）

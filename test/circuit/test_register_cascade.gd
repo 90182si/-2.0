@@ -16,9 +16,9 @@ extends GutTest
 #   godot --headless --path . res://_tmp_gut.tscn -- res://test/circuit/test_register_cascade.gd
 
 const STAGES: int = 4
-const DIR_Q: int = SwDefine.SW_Dir.RIGHT
-const DIR_CLK: int = SwDefine.SW_Dir.UP
-const DIR_D: int = SwDefine.SW_Dir.LEFT
+const DIR_Q: int = SWDefine.SW_Dir.RIGHT
+const DIR_CLK: int = SWDefine.SW_Dir.UP
+const DIR_D: int = SWDefine.SW_Dir.LEFT
 
 
 # 搭一条 STAGES 级链，返回 {bundle, out_names}

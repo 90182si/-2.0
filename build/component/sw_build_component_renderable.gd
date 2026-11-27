@@ -1,4 +1,4 @@
-class_name SWBuildCompoentRenderable extends SWBuildCompoent
+class_name SWBuildComponentRenderable extends SWBuildComponent
 	
 var buildRef:SWBuildItemDefine = null
 var buildHasBase:bool = false
@@ -98,7 +98,7 @@ func setFrameState(high: bool) -> void:
 func _frameOwner() -> SWCircuitControl:
 	if buildRef == null:
 		return null
-	var cir: SwDefine.SWCircuitData = buildRef.circuit
+	var cir: SWDefine.SWCircuitData = buildRef.circuit
 	if cir == null:
 		return null
 	return _activeOwner
@@ -209,7 +209,7 @@ func _bakeSimplified(_lod: int) -> void:
 # 这里不再乘任何绝对色（否则与 signalTex 双重乘法，历史 bug）。
 func _applyColors(maskColor: Color) -> void:
 	var inLoop: bool = buildRef.in_loop
-	var loopColor: Color = SwCommon.GetLoopColor() if inLoop else Color()
+	var loopColor: Color = SWCommon.GetLoopColor() if inLoop else Color()
 	# 元件自带的颜色（LED 的 8 色就走这里）。默认白 = 不影响任何现有元件
 	var own: Color = buildRef.tint_color
 	var hasOwn: bool = own != Color(1.0, 1.0, 1.0, 1.0)
@@ -308,7 +308,7 @@ func writeInstances(target: PackedFloat32Array, startInstance: int, baseX: float
 	var halfX: float = gridX * 0.5
 	var halfY: float = gridY * 0.5
 	var inLoop: bool = buildRef.in_loop
-	var loopColor: Color = SwCommon.GetLoopColor() if inLoop else Color()
+	var loopColor: Color = SWCommon.GetLoopColor() if inLoop else Color()
 	var styleTex: SWStyleTexture = SWStyleTexture.instance
 	var written: int = 0
 	var n: int = _partCount()
@@ -389,7 +389,7 @@ func _atlas_sample_net() -> SWNet:
 		return null
 	_self_tint_net = SWNet.new()
 	_self_tint_net.netId = tex.alloc_frame_slot()
-	# 颜色口径与默认线别一致：低=暗绿、高=亮绿（SwCommon.GetWireColor）
+	# 颜色口径与默认线别一致：低=暗绿、高=亮绿（SWCommon.GetWireColor）
 	_self_tint_net.paletteId = SWSignalTexture.palette_id_for("")
 	# 槽位是刚分配的：槽里现在还是 0（或回收前的残值），把已知电平立刻补写进去，
 	# 别等下一次「电平变了」—— 静态为 1 的口永远不会再有下一次（见 _self_tint_high 注释）
@@ -437,17 +437,17 @@ func _buildRenderParts() -> void:
 		_appendPart(buildRef.buildDefine.atlasBuildBase.region, Vector2i.ZERO, 0, true, null)
 	if buildRef.buildDefine and buildRef.buildDefine.build_pin.size() > 0:
 		#预览建筑不挂电路：所有端口都按无 net 处理，也不去取电路组件
-		var cir: SWBuildCompoentCircuit = null
+		var cir: SWBuildComponentCircuit = null
 		if not buildRef.is_preview:
 			cir = buildRef.getCircuitCompoent()
 		var wire:bool = false
-		if buildRef.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE:
+		if buildRef.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE:
 			var pinShowCount = 4
 			for pinDir in 4:
 				var net0:SWNet = cir.pinNetMap.get(pinDir,null) if cir != null else null
 				if not net0:
 					pinShowCount -= 1
-			if buildRef.buildState.state != SwDefine.BuildState.HOLDING and pinShowCount!=0:
+			if buildRef.buildState.state != SWDefine.BuildState.HOLDING and pinShowCount!=0:
 				wire = true
 		for p:SWBuildPinDefine in buildRef.buildDefine.build_pin:
 			var net:SWNet = cir.pinNetMap.get(posmod(p.pin_dir+buildRef.rotation,4),null) if cir != null else null

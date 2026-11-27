@@ -1,4 +1,4 @@
-class_name SWBuildCompoentCircuitExtInput extends SWBuildCompoentCircuitSource
+class_name SWBuildComponentCircuitExtInput extends SWBuildComponentCircuitSource
 
 # 外部输入接口（clk）：与按钮/开关同属信号源（网表里也是 DEV_SOURCE），
 # 区别只在电平来源 —— 不是交互状态，而是建筑实例上的 level 字段（由边界层写入）。
@@ -8,10 +8,10 @@ class_name SWBuildCompoentCircuitExtInput extends SWBuildCompoentCircuitSource
 func levelOf() -> int:
 	return 1 if int(buildRef.get("level")) != 0 else 0
 
-func getValue(dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
+func getValue(dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
 	if dir != buildRef.rotation:
-		return SwDefine.CircuitSignal.NONE
-	return SwDefine.CircuitSignal.HIGH if levelOf() == 1 else SwDefine.CircuitSignal.LOW
+		return SWDefine.CircuitSignal.NONE
+	return SWDefine.CircuitSignal.HIGH if levelOf() == 1 else SWDefine.CircuitSignal.LOW
 
 func evaluate() -> int:
 	return levelOf()

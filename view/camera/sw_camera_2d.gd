@@ -31,9 +31,9 @@ func delLayerNotify(swLayer:SWLayer) -> void:
 	_layerObjList.erase(swLayer)
 
 func _on_zoomCom_zoom(vec:Vector2, instant:bool = false) -> void:
-	if view_scale_level < SwDefine.VIEW_MIN_LEVEL and vec.y < 0:
+	if view_scale_level < SWDefine.VIEW_MIN_LEVEL and vec.y < 0:
 		return
-	if view_scale_level > SwDefine.VIEW_MAX_LEVEL and vec.y > 0:
+	if view_scale_level > SWDefine.VIEW_MAX_LEVEL and vec.y > 0:
 		return
 	_sync_logic_from_external()
 	if vec.y > 0:
@@ -97,7 +97,7 @@ func _finish_zoom() -> void:
 	_update_atlas_lod()
 	#缩远时切换到简化内容 LOD（只画主体部件），避免视野变大后实例数暴涨导致的持续卡顿。
 	#只通知本场景的绘制层：分屏调试时另一边的相机会有自己的 scale level，全局 call_group 会互相覆盖
-	for dm in SwCommon.GetNodesInGroupInScene(self, "DrawManager"):
+	for dm in SWCommon.GetNodesInGroupInScene(self, "DrawManager"):
 		if dm.has_method("set_scale_level"):
 			dm.call("set_scale_level", view_scale_level)
 	view_rect_changed()
@@ -238,12 +238,12 @@ func set_view(pos:Vector2, zoom_vec:Vector2, level:int) -> void:
 # 缩到阈值以外换低分辨率图集：只换纹理，不触发区块重绘。
 # 按本相机所在视口切档：分屏左右各持一份 LOD 状态，互不影响
 func _update_atlas_lod() -> void:
-	var lod = SwAtlas.lod_for(get_viewport())
+	var lod = SWAtlas.lod_for(get_viewport())
 	if lod == null:
 		return
-	if view_scale_level <= SwDefine.VIEW_LOD2_LEVEL:
+	if view_scale_level <= SWDefine.VIEW_LOD2_LEVEL:
 		lod.set_lod(2)
-	elif view_scale_level <= SwDefine.VIEW_LOD_LEVEL:
+	elif view_scale_level <= SWDefine.VIEW_LOD_LEVEL:
 		lod.set_lod(1)
 	else:
 		lod.set_lod(0)

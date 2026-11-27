@@ -2,10 +2,10 @@ extends GutTest
 # 寄存器 reset（南向 DOWN，高电平异步清零）验收。
 # 用 SWNetlist 构造 API 搭「clk / d / reset 三源 + 单寄存器 + Q 输出」，
 # 验证：reset=1 异步清 0（无需时钟沿）；reset=0 恢复锁存；未接 reset 不影响既有语义。
-const D_LEFT: int = SwDefine.SW_Dir.LEFT
-const D_UP: int = SwDefine.SW_Dir.UP
-const D_RIGHT: int = SwDefine.SW_Dir.RIGHT
-const D_DOWN: int = SwDefine.SW_Dir.DOWN
+const D_LEFT: int = SWDefine.SW_Dir.LEFT
+const D_UP: int = SWDefine.SW_Dir.UP
+const D_RIGHT: int = SWDefine.SW_Dir.RIGHT
+const D_DOWN: int = SWDefine.SW_Dir.DOWN
 
 var nl: SWNetlist
 var _next_net: int = 100
@@ -105,7 +105,7 @@ func test_tres_has_down_reset_pin() -> void:
 	var def: SWBuildDefine = preload("res://res/1bit寄存器.tres")
 	var found := false
 	for p in def.build_pin:
-		if int(p.pin_dir) == SwDefine.SW_Dir.DOWN and int(p.pin_define) == SwDefine.CircuitPinType.INPUT:
+		if int(p.pin_dir) == SWDefine.SW_Dir.DOWN and int(p.pin_define) == SWDefine.CircuitPinType.INPUT:
 			found = true
 	assert_true(found, "1bit寄存器.tres 应含南向(DOWN)输入脚 reset")
 

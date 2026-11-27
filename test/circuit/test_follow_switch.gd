@@ -26,7 +26,7 @@ func _boot() -> bool:
 	if data.is_empty():
 		push_error("存档加载失败: " + SAVE_NAME)
 		return false
-	SwAtlas.set_lod(0)
+	SWAtlas.set_lod(0)
 	assert_gt(harness.force_load_all_chunks(), 0, "没有任何区块被构建出来")
 	return true
 
@@ -44,17 +44,17 @@ func _sample(sys: SWBuildLayerSystem) -> Dictionary:
 	var gates: Array = []
 	for b in sys.build_manager.getAllBuilds():
 		if b != null and b.buildDefine != null \
-				and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.NOT_GATE:
+				and b.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.NOT_GATE:
 			gates.append(b)
 	var tex = SWSignalTexture.instance
 	var sc := ""
 	var st := ""
 	for n in nets:
-		sc += "1" if n.curSignal == SwDefine.CircuitSignal.HIGH else "0"
+		sc += "1" if n.curSignal == SWDefine.CircuitSignal.HIGH else "0"
 		st += "1" if tex.image.get_pixel(n.netId % SWSignalTexture.TEX_COLS, n.netId / SWSignalTexture.TEX_COLS).r > 0.5 else "0"
 	var sg := ""
 	for g in gates:
-		sg += "1" if g.signal_state == SwDefine.CircuitSignal.HIGH else "0"
+		sg += "1" if g.signal_state == SWDefine.CircuitSignal.HIGH else "0"
 	return {"cur": sc, "tex": st, "gates": sg, "nets": nets.size(), "gates_n": gates.size()}
 
 func _tick(sys: SWBuildLayerSystem, clocks: Array[SWBuildItemDefine]) -> void:
@@ -138,7 +138,7 @@ func test_on_matches_always_on_world() -> void:
 	# 世界 B：重新加载同一存档，先关 12 拍再开 12 拍（总拍数相同）
 	var data: Dictionary = await harness.load_save(SAVE_NAME)
 	assert_false(data.is_empty(), "重载存档失败")
-	SwAtlas.set_lod(0)
+	SWAtlas.set_lod(0)
 	harness.force_load_all_chunks()
 	sys = harness.build_layer.layer_system
 	cc = sys.circuit_control

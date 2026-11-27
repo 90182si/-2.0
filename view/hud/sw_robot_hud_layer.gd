@@ -23,7 +23,7 @@ const BOX_TOOL_NAME: String = "箱子"
 #数据链物品：名字就是定义资源名（res/led.tres、res/mcu.tres）
 const LED_TOOL_NAME: String = "led"
 const MCU_TOOL_NAME: String = "mcu"
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 #跨场景会话：「修改电路」要告诉电路场景该读哪个存档
 const SESSION := preload("res://data/session/sw_session.gd")
 #时序图绘制控件
@@ -193,7 +193,7 @@ func is_toolbar_visible() -> bool:
 
 
 # ========== 电路绑定面板（阶段 4）：单击机器人弹出 ==========
-# 数据全部来自 SWCirManager：list_files 列文件，summarize 给「能不能用 + 原因 + 接口清单」。
+# 数据全部来自 SWCircuitManager：list_files 列文件，summarize 给「能不能用 + 原因 + 接口清单」。
 # 面板不直接调实体系统，只发 circuit_bind_requested，由场景根接线（UI 与逻辑分离）。
 var _bind_panel: PanelContainer = null
 var _bind_title: Label = null
@@ -623,7 +623,7 @@ const TIMING_TRACE_CAP: int = 16
 var _timing_signal_menu: MenuButton = null
 var _timing_signal_popup: PopupMenu = null
 var _timing_clear_btn: Button = null
-#TC 事件内核灰度开关（只写 SwDefine.tc_sim_enabled，各 bundle 下一拍懒同步）
+#TC 事件内核灰度开关（只写 SWDefine.tc_sim_enabled，各 bundle 下一拍懒同步）
 var _timing_tc_check: CheckButton = null
 #TC 时序分析读数标签 + 缓存键（bundle 实例 id + 内核态）：拓扑静态，不每帧重算
 var _timing_tc_report: Label = null
@@ -714,7 +714,7 @@ func _build_timing_panel() -> void:
 	_timing_tc_check.text = "TC 事件内核（门级离散事件）"
 	_timing_tc_check.tooltip_text = "灰度开关：开 = 新加载与正在跑的电路都切到 TC 事件驱动内核（下一拍生效）；关 = 回退旧逐拍内核。寄存器状态在切换时搬运，不倒带。"
 	_timing_tc_check.add_theme_font_size_override("font_size", 14)
-	_timing_tc_check.button_pressed = SwDefine.tc_sim_enabled
+	_timing_tc_check.button_pressed = SWDefine.tc_sim_enabled
 	_timing_tc_check.toggled.connect(_on_tc_kernel_toggled)
 	tc_row.add_child(_timing_tc_check)
 
@@ -943,7 +943,7 @@ func request_step() -> int:
 #TC 内核开关：只写全局旗标——各 bundle 在下一次 tick 察觉旗标变化就自动换心
 #（SWCircuitBundle._tc_sync_flag），这里不必枚举活 bundle。
 func _on_tc_kernel_toggled(on: bool) -> void:
-	SwDefine.tc_sim_enabled = on
+	SWDefine.tc_sim_enabled = on
 
 #按钮禁用态跟着真实运行态走：运行中不能点「运行」，暂停中不能点「暂停」
 func _sync_tick_buttons() -> void:
@@ -1182,6 +1182,6 @@ func _process(_delta: float) -> void:
 		#外部改了节拍（比如脚本里启用/禁用）也能让按钮禁用态跟上
 		_sync_tick_buttons()
 		#外部改了 TC 旗标（脚本/存档）也让勾选态跟上；同值赋值不会触发 toggled
-		if _timing_tc_check != null and _timing_tc_check.button_pressed != SwDefine.tc_sim_enabled:
-			_timing_tc_check.button_pressed = SwDefine.tc_sim_enabled
+		if _timing_tc_check != null and _timing_tc_check.button_pressed != SWDefine.tc_sim_enabled:
+			_timing_tc_check.button_pressed = SWDefine.tc_sim_enabled
 		refresh_timing()

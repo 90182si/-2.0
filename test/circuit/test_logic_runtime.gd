@@ -138,7 +138,7 @@ func test_pure_runtime_self_contained() -> void:
 		var net := prog.net_list[i] as SWNet
 		if net == null:
 			continue
-		var got: int = 1 if net.curSignal == SwDefine.CircuitSignal.HIGH else 0
+		var got: int = 1 if net.curSignal == SWDefine.CircuitSignal.HIGH else 0
 		if got != res_a.net_levels[i]:
 			bad += 1
 	assert_eq(bad, 0, "apply_pure_result 之后有 %d 根 net 的 curSignal 与结果不一致" % bad)
@@ -147,12 +147,12 @@ func test_pure_runtime_self_contained() -> void:
 # 把实体侧状态改到与运行时不符（用例只关心「纯逻辑一侧是否被影响」）
 func _mutate_entity_state(prog: SWGateProgram) -> void:
 	for i in prog.reg_comps.size():
-		var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
 		if reg == null:
 			continue
-		var next_q: SwDefine.CircuitSignal = SwDefine.CircuitSignal.HIGH
-		if reg.qState == SwDefine.CircuitSignal.HIGH:
-			next_q = SwDefine.CircuitSignal.LOW
+		var next_q: SWDefine.CircuitSignal = SWDefine.CircuitSignal.HIGH
+		if reg.qState == SWDefine.CircuitSignal.HIGH:
+			next_q = SWDefine.CircuitSignal.LOW
 		reg.qState = next_q
 		return
 	for i in prog.input_comps.size():

@@ -14,10 +14,10 @@ extends GutTest
 const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
 const TCHeap := preload("res://circuit/sim/tc/sw_tc_event_heap.gdatlas/sw_atlas.gd")
 
-const DIR_Q: int = SwDefine.SW_Dir.RIGHT
-const DIR_CLK: int = SwDefine.SW_Dir.UP
-const DIR_D: int = SwDefine.SW_Dir.LEFT
-const DIR_A: int = SwDefine.SW_Dir.LEFT
+const DIR_Q: int = SWDefine.SW_Dir.RIGHT
+const DIR_CLK: int = SWDefine.SW_Dir.UP
+const DIR_D: int = SWDefine.SW_Dir.LEFT
+const DIR_A: int = SWDefine.SW_Dir.LEFT
 
 
 # ===== 网表搭建工具 =====
@@ -466,11 +466,11 @@ func test_led_or_inputs() -> void:
 	var nl := SWNetlist.new()
 	var s0: int = nl.add_device(SWNetlist.DEV_SOURCE, 1 << DIR_Q, 0)
 	var s1: int = nl.add_device(SWNetlist.DEV_SOURCE, 1 << DIR_Q, 0)
-	var led: int = nl.add_device(SWNetlist.DEV_LED, 0, (1 << DIR_A) | (1 << SwDefine.SW_Dir.DOWN))
+	var led: int = nl.add_device(SWNetlist.DEV_LED, 0, (1 << DIR_A) | (1 << SWDefine.SW_Dir.DOWN))
 	nl.set_pin(s0, DIR_Q, 1)
 	nl.set_pin(s1, DIR_Q, 2)
 	nl.set_pin(led, DIR_A, 1)
-	nl.set_pin(led, SwDefine.SW_Dir.DOWN, 2)
+	nl.set_pin(led, SWDefine.SW_Dir.DOWN, 2)
 	nl.add_net(1)
 	nl.add_net(2)
 	nl.add_driver(0, s0)

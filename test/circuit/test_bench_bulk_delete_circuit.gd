@@ -33,7 +33,7 @@ func _fill(mgr: SWBuildManager, side: int) -> Array[SWBuildItemDefine]:
 		for x in side:
 			n += 1
 			var def: SWBuildDefine = NOT_DEF if n % GATE_EVERY == 0 else WIRE_DEF
-			var b := SwDefine.SWBuildCreator(Vector2i(x, y) * SwDefine.GRID_SIZE, def, 0)
+			var b := SWDefine.SWBuildCreator(Vector2i(x, y) * SWDefine.GRID_SIZE, def, 0)
 			if mgr.addBuild(b):
 				arr.append(b)
 	return arr

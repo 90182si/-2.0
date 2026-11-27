@@ -47,7 +47,7 @@ var _follow_check: CheckButton = null
 # 电路时钟开关「电路时钟 tick」（对应 SWBuildLayerSystem.tick_enabled）：
 # 关掉后每拍时钟推进整条链不执行，用来分离「电路 tick 吃帧」与「渲染吃帧」。
 var _tick_check: CheckButton = null
-# LOD 级别一行：图集精度档（SwAtlas）/ 内容简化档（区块烘培）/ 相机缩放档（触发源）
+# LOD 级别一行：图集精度档（SWAtlas）/ 内容简化档（区块烘培）/ 相机缩放档（触发源）
 var _lod_label: Label = null
 # 视口移动速度一行：世界单位/秒 + 屏幕像素/秒 + 低速通知阈值（每帧刷新，瞬时值即读数）
 var _speed_label: Label = null
@@ -83,7 +83,7 @@ const OPT_SPLIT_PREFIX := "split:"
 var _val_pending: Dictionary = {}
 ## 已经写进全局的唯一开关：只有「全局那一面板」的勾选变化会写它，避免左右两面板互相打架
 var _opt_state: Dictionary = {}
-# TC 事件内核开关：与时序面板的「TC 事件内核」共用全局旗标 SwDefine.tc_sim_enabled，
+# TC 事件内核开关：与时序面板的「TC 事件内核」共用全局旗标 SWDefine.tc_sim_enabled，
 # 各 bundle 下一拍懒同步换心。两处勾选态经旗标互相同步（见 _process）
 var _tc_kernel_check: CheckButton = null
 const CLOCK_HZ_MIN: float = 1.0
@@ -144,8 +144,8 @@ func _process(delta: float) -> void:
 	_update_speed_label()
 	_update_actual_hz_label()
 	# TC 开关也可能在时序面板被拨动：经全局旗标同步勾选态（同值赋值不触发 toggled）
-	if _tc_kernel_check != null and _tc_kernel_check.button_pressed != SwDefine.tc_sim_enabled:
-		_tc_kernel_check.set_pressed_no_signal(SwDefine.tc_sim_enabled)
+	if _tc_kernel_check != null and _tc_kernel_check.button_pressed != SWDefine.tc_sim_enabled:
+		_tc_kernel_check.set_pressed_no_signal(SWDefine.tc_sim_enabled)
 
 	# 内存 / 对象 / 渲染 按间隔更新，避免每帧读大量 Monitor
 	_stats_timer += delta
@@ -509,7 +509,7 @@ func _update_lod_label() -> void:
 	var cam := get_viewport().get_camera_2d() as SWCamera2D
 	if cam != null:
 		scale_text = str(cam.view_scale_level)
-	var lod = SwAtlas.lod_for(get_viewport())
+	var lod = SWAtlas.lod_for(get_viewport())
 	var atlas_lod: int = lod.level if lod != null else 0
 	_lod_label.text = "LOD: 图集 %d  内容 %d  缩放档 %s" % [atlas_lod, content, scale_text]
 
@@ -1014,7 +1014,7 @@ func _update_clock_hz_label(hz: float) -> void:
 		_clock_hz_slider.tooltip_text = tip
 
 
-## 面板上的「TC 事件内核」开关：与时序面板的同名开关共用全局旗标 SwDefine.tc_sim_enabled。
+## 面板上的「TC 事件内核」开关：与时序面板的同名开关共用全局旗标 SWDefine.tc_sim_enabled。
 ## 各 bundle 下一拍懒同步换心（寄存器状态搬运、不倒带）；两处勾选态经旗标互相同步。
 ## 放在 clk 滑条正下方：调频与换内核都是「电路怎么推进」的设置，找的速度快。
 func _build_tc_kernel_check() -> void:
@@ -1028,7 +1028,7 @@ func _build_tc_kernel_check() -> void:
 			"把电路仿真内核换成 TC 门级离散事件（真门延迟 / 两相寄存器 / 时序分析 / 如实环振）。"
 			+ "\n下一拍生效，寄存器状态搬运不倒带；取消勾选回旧逐拍内核。与时序面板里是同一个开关。")
 	_tc_kernel_check.mouse_filter = Control.MOUSE_FILTER_PASS
-	_tc_kernel_check.set_pressed_no_signal(SwDefine.tc_sim_enabled)
+	_tc_kernel_check.set_pressed_no_signal(SWDefine.tc_sim_enabled)
 	_tc_kernel_check.toggled.connect(_on_tc_kernel_toggled)
 	box.add_child(_tc_kernel_check)
 	#紧跟 clk 滑条那一行下面（实际刷新率行被顺次挤到再下一行）
@@ -1038,7 +1038,7 @@ func _build_tc_kernel_check() -> void:
 
 
 func _on_tc_kernel_toggled(toggled_on: bool) -> void:
-	SwDefine.tc_sim_enabled = toggled_on
+	SWDefine.tc_sim_enabled = toggled_on
 
 
 ## 面板上的「实际刷新率」：节拍器窗口内真跑掉的拍数 / 真实时间。
@@ -1156,8 +1156,8 @@ func _update_build_tooltip() -> void:
 	elif _build_layer == null or _build_layer.sw_build_manager == null:
 		show = false
 	else:
-		var world_pos = SwCommon.GetGlobalPosByViewPos(mouse_view_pos, viewport)
-		var grid_pos:Vector2i = SwCommon.GetGridPos(Vector2i(world_pos))
+		var world_pos = SWCommon.GetGlobalPosByViewPos(mouse_view_pos, viewport)
+		var grid_pos:Vector2i = SWCommon.GetGridPos(Vector2i(world_pos))
 		var build:SWBuildItemDefine = _build_layer.sw_build_manager.getBuild(grid_pos)
 		if build != null:
 			build_info_label.text = _format_build_info(build)
@@ -1172,8 +1172,8 @@ func _format_build_info(build: SWBuildItemDefine) -> String:
 		lines.append("名称: %s" % build.buildDefine.buildName)
 	#接口元件的名字是实例属性（可在 HUD 里改），光看元件定义名分不出 move / rotation
 	var _ct:int = build.buildDefine.circuit_component_type if build.buildDefine else 0
-	if _ct == SwDefine.CircuitComponentType.EXTERNAL_INPUT \
-			or _ct == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+	if _ct == SWDefine.CircuitComponentType.EXTERNAL_INPUT \
+			or _ct == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		lines.append("接口名: %s" % str(build.get("io_name")))
 		lines.append(_port_wiring_text(build))
 	lines.append("ID: %d" % build.id)
@@ -1184,7 +1184,7 @@ func _format_build_info(build: SWBuildItemDefine) -> String:
 	#输出接口在分屏里会被「实体镜像」接管（live_level >= 0 时 outputLevel() 直接返回镜像值），
 	#而上面「端子」那行读的是本电路 net 的本地电平。两份仿真一旦不同步，同一个框里就会
 	#出现「端子: net X (高)」+「信号: 输入低电平」这种自相矛盾 —— 这里把两份值摊开写明来源
-	if _ct == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+	if _ct == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		var live = build.get("live_level")
 		if live != null and int(live) >= 0:
 			var comp = build.getCircuitCompoent()
@@ -1194,21 +1194,21 @@ func _format_build_info(build: SWBuildItemDefine) -> String:
 			lines.append("电平来源: 实体镜像 %d / 本地 %d" % [int(live), local_lv])
 	#灯泡：悬空引脚与「接在低电平线上」在 signal_state 上是同一个 LOW，光看「信号」
 	#分不出是没接上还是真接到了低电平，这里补一行引脚摘要（悬空方向 + 驱动数）
-	if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.LED:
+	if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.LED:
 		lines.append(_format_pin_summary(build))
 	lines.append("电路: %s" % _circuit_to_text(build.circuit))
 	#分阶段重建/孤立电线时 net 可能还没建出来，取组名要先判空
-	if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE:
+	if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE:
 		var wireBuild:SWBuildWire = build as SWBuildWire
 		var wireNet:SWNet = wireBuild.getCircuitCompoent().net
 		lines.append("WireGroup: %s" % _wire_group_to_text(wireNet.wireGroup if wireNet != null else null))
-	elif build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE_BRIDGE:
+	elif build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE_BRIDGE:
 		var wireBuild:SWBuildWireCross = build as SWBuildWireCross
 		var vNet:SWNet = wireBuild.getCircuitCompoent().v_net
 		var hNet:SWNet = wireBuild.getCircuitCompoent().h_net
 		lines.append("VerticalWireGroup: %s" % _wire_group_to_text(vNet.wireGroup if vNet != null else null))
 		lines.append("HorizontalWireGroup: %s" % _wire_group_to_text(hNet.wireGroup if hNet != null else null))
-	if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE_TUNNEL:
+	if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE_TUNNEL:
 		var tunnelBuild:SWBuildWireTunnel = build as SWBuildWireTunnel
 		lines.append("Tunnel PairId: %d" % tunnelBuild.pairId)
 	if build.circuit_on:
@@ -1220,7 +1220,7 @@ func _format_build_info(build: SWBuildItemDefine) -> String:
 ## 所以 tooltip 的「信号」对「悬空」和「接到低电平」都显示低电平；
 ## 这里把「已连接几个方向 / 高低分布 / 驱动数 / 哪些方向悬空」摊开，接线断点一眼可见。
 func _format_pin_summary(build: SWBuildItemDefine) -> String:
-	var comp := build.getCircuitCompoent() as SWBuildCompoentCircuit
+	var comp := build.getCircuitCompoent() as SWBuildComponentCircuit
 	if comp == null:
 		return "引脚: 组件未创建"
 	var linked: int = 0
@@ -1235,7 +1235,7 @@ func _format_pin_summary(build: SWBuildItemDefine) -> String:
 			continue
 		linked += 1
 		drivers += net.getDrivers().size()
-		if net.curSignal == SwDefine.CircuitSignal.HIGH:
+		if net.curSignal == SWDefine.CircuitSignal.HIGH:
 			high += 1
 		else:
 			low += 1
@@ -1262,41 +1262,41 @@ func _port_wiring_text(build: SWBuildItemDefine) -> String:
 	if net == null:
 		return "端子: %s  线: 悬空（这一面没有线）" % _dir_to_text(world_dir)
 	return "端子: %s  线: net %d (%s)" % [_dir_to_text(world_dir), net.netId,
-			"高" if net.curSignal == SwDefine.CircuitSignal.HIGH else "低"]
+			"高" if net.curSignal == SWDefine.CircuitSignal.HIGH else "低"]
 
 
 func _dir_to_text(dir: int) -> String:
 	match dir:
-		SwDefine.SW_Dir.UP: return "上"
-		SwDefine.SW_Dir.RIGHT: return "右"
-		SwDefine.SW_Dir.DOWN: return "下"
-		SwDefine.SW_Dir.LEFT: return "左"
+		SWDefine.SW_Dir.UP: return "上"
+		SWDefine.SW_Dir.RIGHT: return "右"
+		SWDefine.SW_Dir.DOWN: return "下"
+		SWDefine.SW_Dir.LEFT: return "左"
 	return "未知"
 
 
 func _comp_type_to_text(comp_type: int) -> String:
 	match comp_type:
-		SwDefine.CircuitComponentType.BUTTON: return "按钮"
-		SwDefine.CircuitComponentType.SWITCH: return "开关"
-		SwDefine.CircuitComponentType.LED: return "灯泡"
-		SwDefine.CircuitComponentType.WIRE: return "电线"
-		SwDefine.CircuitComponentType.WIRE_STRAIGHT: return "直线电线"
-		SwDefine.CircuitComponentType.WIRE_BENT: return "弯头电线"
-		SwDefine.CircuitComponentType.WIRE_BRIDGE: return "桥梁电线"
-		SwDefine.CircuitComponentType.NOT_GATE: return "非门"
-		SwDefine.CircuitComponentType.WIRE_TUNNEL: return "隧道电线"
-		SwDefine.CircuitComponentType.CLOCK: return "时钟"
-		SwDefine.CircuitComponentType.ONE_BIT_REGISTER: return "1bit寄存器"
-		SwDefine.CircuitComponentType.AND_GATE: return "与门"
-		SwDefine.CircuitComponentType.EXTERNAL_INPUT: return "外部输入接口"
-		SwDefine.CircuitComponentType.EXTERNAL_OUTPUT: return "外部输出接口"
+		SWDefine.CircuitComponentType.BUTTON: return "按钮"
+		SWDefine.CircuitComponentType.SWITCH: return "开关"
+		SWDefine.CircuitComponentType.LED: return "灯泡"
+		SWDefine.CircuitComponentType.WIRE: return "电线"
+		SWDefine.CircuitComponentType.WIRE_STRAIGHT: return "直线电线"
+		SWDefine.CircuitComponentType.WIRE_BENT: return "弯头电线"
+		SWDefine.CircuitComponentType.WIRE_BRIDGE: return "桥梁电线"
+		SWDefine.CircuitComponentType.NOT_GATE: return "非门"
+		SWDefine.CircuitComponentType.WIRE_TUNNEL: return "隧道电线"
+		SWDefine.CircuitComponentType.CLOCK: return "时钟"
+		SWDefine.CircuitComponentType.ONE_BIT_REGISTER: return "1bit寄存器"
+		SWDefine.CircuitComponentType.AND_GATE: return "与门"
+		SWDefine.CircuitComponentType.EXTERNAL_INPUT: return "外部输入接口"
+		SWDefine.CircuitComponentType.EXTERNAL_OUTPUT: return "外部输出接口"
 	return "无"
 
 
 func _signal_to_text(signal_value: int) -> String:
 	match signal_value:
-		SwDefine.CircuitSignal.LOW: return "输入低电平"
-		SwDefine.CircuitSignal.HIGH: return "输入高电平"
+		SWDefine.CircuitSignal.LOW: return "输入低电平"
+		SWDefine.CircuitSignal.HIGH: return "输入高电平"
 	return "输入无信号"
 
 
@@ -1306,13 +1306,13 @@ func _signal_to_text(signal_value: int) -> String:
 ## 桥梁有竖/横两根独立 net，摊开写；其余元件仍走 signal_state。
 func _build_signal_text(build: SWBuildItemDefine) -> String:
 	var comp := build.getCircuitCompoent()
-	if comp is SWBuildCompoentCircuitWireCross:
-		var cross := comp as SWBuildCompoentCircuitWireCross
+	if comp is SWBuildComponentCircuitWireCross:
+		var cross := comp as SWBuildComponentCircuitWireCross
 		return "竖 %s / 横 %s" % [_net_signal_text(cross.v_net), _net_signal_text(cross.h_net)]
-	if comp is SWBuildCompoentCircuitTunnel:
-		return _net_signal_text((comp as SWBuildCompoentCircuitTunnel).net)
-	if comp is SWBuildCompoentCircuitWire:
-		return _net_signal_text((comp as SWBuildCompoentCircuitWire).net)
+	if comp is SWBuildComponentCircuitTunnel:
+		return _net_signal_text((comp as SWBuildComponentCircuitTunnel).net)
+	if comp is SWBuildComponentCircuitWire:
+		return _net_signal_text((comp as SWBuildComponentCircuitWire).net)
 	return _signal_to_text(build.signal_state)
 
 
@@ -1320,16 +1320,16 @@ func _net_signal_text(net: SWNet) -> String:
 	if net == null:
 		return "无信号（未连网）"
 	match net.curSignal:
-		SwDefine.CircuitSignal.HIGH: return "高电平"
-		SwDefine.CircuitSignal.LOW: return "低电平"
+		SWDefine.CircuitSignal.HIGH: return "高电平"
+		SWDefine.CircuitSignal.LOW: return "低电平"
 	return "无信号（无驱动）"
 
-func _circuit_to_text(circuit: SwDefine.SWCircuitData) -> String:
+func _circuit_to_text(circuit: SWDefine.SWCircuitData) -> String:
 	if circuit:
 		return str(circuit.circuitID)
 	return "无电路"
 
-func _wire_group_to_text(wiregroup:SwDefine.SWWireGroup) -> String:
+func _wire_group_to_text(wiregroup:SWDefine.SWWireGroup) -> String:
 	if wiregroup:
 		return str(wiregroup.wireGroupID)
 	return "无WireGroup"

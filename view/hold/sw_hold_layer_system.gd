@@ -76,7 +76,7 @@ const WIRE_DRAG_PLAN := preload("res://view/hold/sw_wire_drag_plan.gd")
 
 func _init() -> void:
 	system_name = &"core.layer.hold"
-	run_order = SwDefine.ORDER_LAYER_HOLD
+	run_order = SWDefine.ORDER_LAYER_HOLD
 	receives_frame = true
 
 func _get_view() -> SWHoldLayer:
@@ -154,12 +154,12 @@ func _rot_hold(times:int = 1) -> void:
 	for data:SWBuildItemDefine in drawData.mapDatas:
 		for time in times:
 			@warning_ignore("static_called_on_instance","integer_division")
-			data.buildAxisPos = SwCommon.RotationPos(
-				data.buildAxisPos+SwDefine.GRID_SIZE/2,90,Vector2.ZERO
-			)-Vector2(SwDefine.GRID_SIZE/2)
-			data.buildAxisPos = data.buildAxisPos.snapped(SwDefine.GRID_SIZE)
+			data.buildAxisPos = SWCommon.RotationPos(
+				data.buildAxisPos+SWDefine.GRID_SIZE/2,90,Vector2.ZERO
+			)-Vector2(SWDefine.GRID_SIZE/2)
+			data.buildAxisPos = data.buildAxisPos.snapped(SWDefine.GRID_SIZE)
 			@warning_ignore("static_called_on_instance")
-			chunk_map[SwCommon.GetChunkPos(data.buildAxisPos)]=true
+			chunk_map[SWCommon.GetChunkPos(data.buildAxisPos)]=true
 			data.rotOnce()
 	
 	var shadowData = v.get_shadow_draw_data()
@@ -185,7 +185,7 @@ func _clear_hold() -> void:
 func _paint_between(from_world_pos: Vector2, to_world_pos: Vector2) -> void:
 	if _hold_builds.is_empty() and _left_mouse_pressed:
 		return
-	var grid_size_v := Vector2(SwDefine.GRID_SIZE)
+	var grid_size_v := Vector2(SWDefine.GRID_SIZE)
 	var last_grid_index:Vector2i = Vector2i(from_world_pos / grid_size_v)
 	var cur_grid_index:Vector2i = Vector2i(to_world_pos / grid_size_v)
 	if last_grid_index == cur_grid_index:
@@ -220,7 +220,7 @@ func _paint_between(from_world_pos: Vector2, to_world_pos: Vector2) -> void:
 		if e2 <= dx:
 			err += dx
 			y += sy
-		poss.append(Vector2i(x, y) * SwDefine.GRID_SIZE)
+		poss.append(Vector2i(x, y) * SWDefine.GRID_SIZE)
 
 	if poss.size() == 0:
 		return
@@ -238,7 +238,7 @@ func _paint_between(from_world_pos: Vector2, to_world_pos: Vector2) -> void:
 func _is_wire_tool() -> bool:
 	if _hold_builds.size() != 1:
 		return false
-	return _hold_builds[0].buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE
+	return _hold_builds[0].buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE
 
 #鼠标当前对应哪一个格子（拿 anchor 而不是裸世界坐标：anchor 已经补过手持模板的中心偏移）
 func _mouse_cell(v:SWHoldLayer) -> Vector2i:
@@ -285,7 +285,7 @@ func _probe_cell(cell:Vector2i) -> int:
 
 #这一格的电线在哪些轴上与自己那一头连着别的电线（非电线建筑返 0）
 func _wire_axis(build:SWBuildItemDefine, cell:Vector2i) -> int:
-	if not SwCommon.IsWireBuild(build):
+	if not SWCommon.IsWireBuild(build):
 		return 0
 	var axis:int = 0
 	if _wire_linked(build, cell + Vector2i(1, 0)) or _wire_linked(build, cell + Vector2i(-1, 0)):
@@ -297,14 +297,14 @@ func _wire_axis(build:SWBuildItemDefine, cell:Vector2i) -> int:
 #邻居是不是与本格连通的一根电线：桥梁两边什么都接，普通电线只连同名电线
 func _wire_linked(build:SWBuildItemDefine, nb_cell:Vector2i) -> bool:
 	var nb:SWBuildItemDefine = _cell_probe.call(WIRE_DRAG_PLAN.world_of(nb_cell))
-	if nb == null or nb.bIsToBeRemoved() or not SwCommon.IsWireBuild(nb):
+	if nb == null or nb.bIsToBeRemoved() or not SWCommon.IsWireBuild(nb):
 		return false
 	if build is SWBuildWireCross or nb is SWBuildWireCross:
 		return true
 	return nb.buildDefine.buildName == build.buildDefine.buildName
 
 func _preview_point(cell:Vector2i) -> Vector2:
-	return Vector2(WIRE_DRAG_PLAN.world_of(cell) + _wire_place_offset + SwDefine.GRID_SIZE / 2)
+	return Vector2(WIRE_DRAG_PLAN.world_of(cell) + _wire_place_offset + SWDefine.GRID_SIZE / 2)
 
 func begin_wire_drag(from_cell:Vector2i) -> void:
 	if _hold_builds.is_empty():
@@ -374,7 +374,7 @@ func _refresh_wire_preview() -> void:
 	if line.size() == 1 or line[0] == line[line.size() - 1]:
 		#原地一笔没拖动：折线退化成一个点看不见，改成横跨这一格的小短条
 		var c := _preview_point(_wire_from_cell)
-		var half := Vector2(SwDefine.GRID_SIZE.x * 0.5, 0.0)
+		var half := Vector2(SWDefine.GRID_SIZE.x * 0.5, 0.0)
 		pts = PackedVector2Array([c - half, c + half])
 	v.show_wire_preview(pts, bool(_wire_plan["valid"]))
 
@@ -408,12 +408,12 @@ func _emit_wire_plan(plan:Dictionary) -> int:
 		hold_idle_builds.emit(_hold_builds, wire_positions, _replace_mode)
 	if not bridge_positions.is_empty():
 		#相交那一格原本已有电线，必须先拆掉才能放桥（一格一建筑）
-		var bridge:SWBuildItemDefine = SwDefine.SWBuildCreator(_wire_place_offset, BRIDGE_DEFINE, 0, true)
+		var bridge:SWBuildItemDefine = SWDefine.SWBuildCreator(_wire_place_offset, BRIDGE_DEFINE, 0, true)
 		var bridge_builds:Array[SWBuildItemDefine] = [bridge]
 		hold_idle_builds.emit(bridge_builds, bridge_positions, true)
 	for rot:int in tunnel_positions.keys():
 		#预览克隆（preview=true）只当描述子用：定以后只提供 define/旋转/格子偏移
-		var tmpl:SWBuildItemDefine = SwDefine.SWBuildCreator(_wire_place_offset, TUNNEL_DEFINE, rot, true)
+		var tmpl:SWBuildItemDefine = SWDefine.SWBuildCreator(_wire_place_offset, TUNNEL_DEFINE, rot, true)
 		var tunnel_builds:Array[SWBuildItemDefine] = [tmpl]
 		hold_idle_builds.emit(tunnel_builds, tunnel_positions[rot], false)
 	return cells.size()

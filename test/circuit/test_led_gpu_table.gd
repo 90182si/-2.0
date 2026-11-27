@@ -69,7 +69,7 @@ func test_led_table_layout_and_slot_indexing() -> void:
 
 	# 2) 模拟烘焙：给本电路每个灯泡的渲染组件分配帧槽
 	for i in prog.led_comps.size():
-		var rc0 := prog.led_refresh_comps[i] as SWBuildCompoentRenderable
+		var rc0 := prog.led_refresh_comps[i] as SWBuildComponentRenderable
 		if rc0 != null and rc0._frameSlot < 0:
 			rc0._frameSlot = tex.alloc_frame_slot()
 
@@ -110,7 +110,7 @@ func test_led_table_layout_and_slot_indexing() -> void:
 
 	var fs_to_li := {}
 	for i in prog.led_comps.size():
-		var rc1 := prog.led_refresh_comps[i] as SWBuildCompoentRenderable
+		var rc1 := prog.led_refresh_comps[i] as SWBuildComponentRenderable
 		if rc1 != null and rc1._frameSlot >= 0:
 			fs_to_li[rc1._frameSlot] = i
 

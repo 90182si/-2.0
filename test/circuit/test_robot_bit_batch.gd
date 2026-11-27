@@ -17,7 +17,7 @@ func _all_names() -> Array:
 
 
 func test_bitbatch_matches_bundle() -> void:
-	var src = SWCirManager.load_bundle(SAVE_NAME)
+	var src = SWCircuitManager.load_bundle(SAVE_NAME)
 	assert_not_null(src, "电路没加载出来")
 
 	var grp := GROUP.new()
@@ -41,7 +41,7 @@ func test_bitbatch_matches_bundle() -> void:
 	# 参考实现：每台一份独立 bundle（状态互不影响）
 	var refs: Array = []
 	for i in N:
-		var b = SWCirManager.load_bundle(SAVE_NAME)
+		var b = SWCircuitManager.load_bundle(SAVE_NAME)
 		assert_not_null(b, "第 %d 台的电路没加载出来" % i)
 		refs.append(b)
 		grp.alloc_bit()
@@ -76,7 +76,7 @@ func test_bitbatch_matches_bundle() -> void:
 
 # 扩容不能丢寄存器状态：先跑几拍，再扩容，再继续跑，结果应与参考一致
 func test_bitbatch_grow_keeps_state() -> void:
-	var src = SWCirManager.load_bundle(SAVE_NAME)
+	var src = SWCircuitManager.load_bundle(SAVE_NAME)
 	var grp := GROUP.new()
 	grp.setup(src)
 	var names: Array = _all_names()
@@ -86,7 +86,7 @@ func test_bitbatch_grow_keeps_state() -> void:
 	var out_offs: PackedInt32Array = ro["offs"]
 	var clk_flat: PackedInt32Array = clk_in["flat"]
 
-	var ref = SWCirManager.load_bundle(SAVE_NAME)
+	var ref = SWCircuitManager.load_bundle(SAVE_NAME)
 	grp.alloc_bit()
 
 	# 第一阶段：跑 6 拍把寄存器推到某个状态
@@ -114,7 +114,7 @@ func test_bitbatch_grow_keeps_state() -> void:
 
 # 删掉的槽位不能影响别人：清 bit 后其它实例输出不变
 func test_bitbatch_clear_bit_isolated() -> void:
-	var src = SWCirManager.load_bundle(SAVE_NAME)
+	var src = SWCircuitManager.load_bundle(SAVE_NAME)
 	var grp := GROUP.new()
 	grp.setup(src)
 	var names: Array = _all_names()
@@ -124,7 +124,7 @@ func test_bitbatch_clear_bit_isolated() -> void:
 	var out_offs: PackedInt32Array = ro["offs"]
 	var clk_flat: PackedInt32Array = clk_in["flat"]
 
-	var ref = SWCirManager.load_bundle(SAVE_NAME)
+	var ref = SWCircuitManager.load_bundle(SAVE_NAME)
 	grp.alloc_bit()
 	grp.alloc_bit()
 
@@ -149,7 +149,7 @@ func test_bitbatch_clear_bit_isolated() -> void:
 
 # 字级稳态跳过开启后，逐台对拍底线不变（与 test_bitbatch_matches_bundle 同序列）
 func test_bitbatch_steady_skip_matches_bundle() -> void:
-	var src = SWCirManager.load_bundle(SAVE_NAME)
+	var src = SWCircuitManager.load_bundle(SAVE_NAME)
 	assert_not_null(src, "电路没加载出来")
 	var grp := GROUP.new()
 	grp.setup(src)
@@ -167,7 +167,7 @@ func test_bitbatch_steady_skip_matches_bundle() -> void:
 
 	var refs: Array = []
 	for i in N:
-		var b = SWCirManager.load_bundle(SAVE_NAME)
+		var b = SWCircuitManager.load_bundle(SAVE_NAME)
 		assert_not_null(b, "第 %d 台的电路没加载出来" % i)
 		refs.append(b)
 		grp.alloc_bit()
@@ -197,7 +197,7 @@ func test_bitbatch_steady_skip_matches_bundle() -> void:
 # 冻结→真的跳过→再激活：输入冻结后无寄存器子电路的字必须进入跳过态，
 # 冻结期间输出仍与逐台参考一致；输入再变后必须立刻重新求值
 func test_bitbatch_steady_skip_freeze_reactivate() -> void:
-	var src = SWCirManager.load_bundle(SAVE_NAME)
+	var src = SWCircuitManager.load_bundle(SAVE_NAME)
 	var grp := GROUP.new()
 	grp.setup(src)
 	grp.set_steady_skip(true)
@@ -213,7 +213,7 @@ func test_bitbatch_steady_skip_freeze_reactivate() -> void:
 
 	var refs: Array = []
 	for i in N:
-		refs.append(SWCirManager.load_bundle(SAVE_NAME))
+		refs.append(SWCircuitManager.load_bundle(SAVE_NAME))
 		grp.alloc_bit()
 
 	var code: int = 0x5A
@@ -249,11 +249,11 @@ func test_bitbatch_steady_skip_freeze_reactivate() -> void:
 # 原生批量求值器 vs GDScript 兜底：同一份网表、同一输入序列，
 # 每拍后整块 buf 逐字相等（C++ 移植的逐位底线，含稳态跳过的部分活跃字路径）
 func test_bitbatch_native_matches_gdscript() -> void:
-	var src = SWCirManager.load_bundle(SAVE_NAME)
+	var src = SWCircuitManager.load_bundle(SAVE_NAME)
 	var gA := GROUP.new()
 	gA.setup(src)
 	var gB := GROUP.new()
-	gB.setup(SWCirManager.load_bundle(SAVE_NAME))
+	gB.setup(SWCircuitManager.load_bundle(SAVE_NAME))
 	# B 组强制走 GDScript 兜底；A 组有原生就用原生（没有则本用例退化为自比，
 	# 由下面的 assert 明示）
 	var native_seen: bool = false

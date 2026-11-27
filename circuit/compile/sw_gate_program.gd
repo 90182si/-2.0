@@ -45,7 +45,7 @@ var cse_merged := 0
 
 # SWNet → net slot
 var net_to_slot: Dictionary = {}
-# SWBuildCompoentCircuit → comp slot
+# SWBuildComponentCircuit → comp slot
 var comp_to_slot: Dictionary = {}
 # netId → net slot（信号纹理写入 / readback 用；netId 是全局唯一的渲染索引）
 var net_id_to_slot: Dictionary = {}

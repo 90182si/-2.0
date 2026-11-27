@@ -9,8 +9,8 @@ extends GutTest
 #       -gdir=res://test/circuit -gprefix=test_robot_scene -gexit
 
 const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
-const GRID: Vector2i = SwDefine.GRID_SIZE
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const GRID: Vector2i = SWDefine.GRID_SIZE
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 #实体层脚本：用例里要读 BATCH_MIN（多少台起走位平面批量）
 const ENTITY_SYSTEM := preload("res://entity/sw_entity_layer_system.gd")
@@ -110,7 +110,7 @@ func _export_circuit(name: String, specs: Array) -> bool:
 		#s = [格子, 定义, 可选 io_name, 可选旋转]。
 		#输出接口只有一个朝上的端子：线接在别的面时，必须把元件转过去（旋转 2 = 端子朝南）
 		var rot: int = int(s[3]) if s.size() > 3 else 0
-		var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+		var b := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		#输出接口合并后名字靠实例属性区分（第三个元素写名字）
 		if s.size() > 2:
 			b.set("io_name", str(s[2]))
@@ -188,7 +188,7 @@ func _export_two_circuit_file() -> bool:
 		var part: Array[SWBuildItemDefine] = []
 		for s: Array in g:
 			var rot: int = int(s[3]) if s.size() > 3 else 0
-			var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+			var b := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 			if s.size() > 2:
 				b.set("io_name", str(s[2]))
 			if not mgr.addBuild(b):
@@ -374,12 +374,12 @@ func test_hold_idle_builds_spawns_robot() -> void:
 	#最本质的一条：按渲染链真正的取法烘一次实例块。preview 克隆在这里拿到空数组，
 	#而 ByContent 图层就是靠这个数组生成 MultiMesh 实例的，空了就等于「放上去也看不见」。
 	#这一步依赖 SWStyleTexture 单例，所以只能放在已经 boot 过场景的用例里（纯逻辑用例跑不了）
-	var renderable: SWBuildCompoentRenderable = e.draw_item.getRenderableCompoent()
+	var renderable: SWBuildComponentRenderable = e.draw_item.getRenderableCompoent()
 	var block: PackedFloat32Array = renderable.getInstanceBlock(
 			float(e.draw_item.buildAxisPos.x), float(e.draw_item.buildAxisPos.y),
 			float(GRID.x), float(GRID.y), e.draw_item.buildState.mask_color, true, 0)
 	assert_gt(block.size(), 0, "机器人烧出来的实例块是空的：实体层画不出来")
-	assert_eq(block.size() % SWBuildCompoentRenderable.INSTANCE_STRIDE, 0,
+	assert_eq(block.size() % SWBuildComponentRenderable.INSTANCE_STRIDE, 0,
 			"实例块长度不是 stride 的整数倍")
 
 	#同一格再落一次不叠加
@@ -425,7 +425,7 @@ func test_entity_chunk_builds_visible_instance() -> void:
 	#这样一次就能把机器人所在的区块真正建出来
 	dm.async_loading = false
 	dm._curViewRect = Rect2(-1e9, -1e9, 2e9, 2e9)
-	var chunk: Vector2i = SwCommon.GetChunkPos(world_pos)
+	var chunk: Vector2i = SWCommon.GetChunkPos(world_pos)
 	var chunks: Array[Vector2i] = [chunk]
 	dm.updataChunks(chunks)
 	var guard := 0
@@ -1702,7 +1702,7 @@ func test_led_tool_places_led_and_tint_bakes() -> void:
 	assert_true(bool(e.is_io), "LED 必须进数据链物品那一类")
 	assert_eq(int(e.led_color), 0, "没绑电路时应当是「灭」")
 	#刚放下时 tint 就是灭色（渲染链真正的取法：实例块的第 8..10 个 float）
-	var renderable: SWBuildCompoentRenderable = e.draw_item.getRenderableCompoent()
+	var renderable: SWBuildComponentRenderable = e.draw_item.getRenderableCompoent()
 	var block: PackedFloat32Array = renderable.getInstanceBlock(
 			float(e.draw_item.buildAxisPos.x), float(e.draw_item.buildAxisPos.y),
 			float(GRID.x), float(GRID.y), Color(1, 1, 1, 1), true, 0)
@@ -1996,7 +1996,7 @@ func test_dir_signal_works_on_negative_coords() -> void:
 # 期望：LED 收到的电平**每拍都在变**（不是恒定值），这样灯泡才会闪
 func test_dir_signal_carries_toggling_register() -> void:
 	assert_true(_export_circuit(FILE_MCU_TICK, [
-		#寄存器约定：UP=CLK、LEFT=D、RIGHT=Q（见 SWBuildCompoentCircuitRegister）
+		#寄存器约定：UP=CLK、LEFT=D、RIGHT=Q（见 SWBuildComponentCircuitRegister）
 		[Vector2i(2, 4), IN_DEF, "clk", 2],   # 端子朝南 -> (2,5)
 		[Vector2i(2, 5), WIRE_DEF],           # -> 寄存器上脚 = CLK
 		[Vector2i(2, 6), REG_DEF],

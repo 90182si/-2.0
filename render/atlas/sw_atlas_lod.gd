@@ -1,7 +1,7 @@
 extends RefCounted
 # 单个视口的图集 LOD 状态（档位 + 交叉淡化）。
 # 分屏时左右两个 SubViewport 各持一份：各自相机按自己的缩放切档，互不影响。
-# 全屏场景只有一个根视口，行为与旧全局 SwAtlas.lod_level 完全一致。
+# 全屏场景只有一个根视口，行为与旧全局 SWAtlas.lod_level 完全一致。
 # 材质 uniform 只刷「本视口内」的 MESH_GROUP 节点；区块材质已是 local_to_scene，
 # 每节点独立，左右不会共用一份 uniform 互相拽。
 
@@ -23,14 +23,14 @@ var _fade_to_scale: float = 1.0
 
 
 func _lod_texture_at(l: int) -> Texture2D:
-	if l <= 0 or l > SwAtlas.lod_textures.size():
+	if l <= 0 or l > SWAtlas.lod_textures.size():
 		return null
-	return SwAtlas.lod_textures[l - 1]
+	return SWAtlas.lod_textures[l - 1]
 
 
 func get_texture() -> Texture2D:
 	var lod_tex: Texture2D = _lod_texture_at(level)
-	return lod_tex if lod_tex != null else SwAtlas.current
+	return lod_tex if lod_tex != null else SWAtlas.current
 
 
 func get_rect_scale() -> float:
@@ -42,7 +42,7 @@ func is_lod_active() -> bool:
 
 
 func is_frame_updates_frozen() -> bool:
-	return is_lod_active() and level >= SwAtlas.LOD_FREEZE_FRAMES_LEVEL
+	return is_lod_active() and level >= SWAtlas.LOD_FREEZE_FRAMES_LEVEL
 
 
 ## 视觉侧当前采样档：过渡期间材质停旧档（逻辑档 level 已是目标档）
@@ -69,7 +69,7 @@ func get_fade_mix() -> float:
 ## 切换 LOD：只改材质参数，不动实例缓冲，建筑不会重绘。
 ## 档位上限为已加载的 LOD 图集数量，缺图时退到能用的最高一级。
 func set_lod(want_level: int) -> void:
-	var want: int = clampi(want_level, 0, SwAtlas.lod_textures.size())
+	var want: int = clampi(want_level, 0, SWAtlas.lod_textures.size())
 	while want > 0 and _lod_texture_at(want) == null:
 		want -= 1
 	if want == level:
@@ -80,8 +80,8 @@ func set_lod(want_level: int) -> void:
 	level = want
 	scale = 1.0
 	var lod_tex: Texture2D = _lod_texture_at(level)
-	if lod_tex != null and SwAtlas.current != null:
-		var w0: int = SwAtlas.current.get_width()
+	if lod_tex != null and SWAtlas.current != null:
+		var w0: int = SWAtlas.current.get_width()
 		var w1: int = lod_tex.get_width()
 		if w0 > 0 and w1 > 0:
 			scale = float(w0) / float(w1)
@@ -104,7 +104,7 @@ func set_lod(want_level: int) -> void:
 func tick(delta: float) -> void:
 	if not _fade_active:
 		return
-	_fade_mix = minf(1.0, _fade_mix + delta / SwAtlas.LOD_FADE_DURATION)
+	_fade_mix = minf(1.0, _fade_mix + delta / SWAtlas.LOD_FADE_DURATION)
 	if _fade_mix >= 1.0:
 		_fade_active = false
 		_fade_mix = 0.0
@@ -133,7 +133,7 @@ func apply() -> void:
 	var fscale: float = get_fade_scale()
 	var mix_value: float = get_fade_mix()
 	var frozen: float = 1.0 if is_lod_active() else 0.0
-	for node in viewport.get_tree().get_nodes_in_group(SwAtlas.MESH_GROUP):
+	for node in viewport.get_tree().get_nodes_in_group(SWAtlas.MESH_GROUP):
 		var ci := node as CanvasItem
 		if ci == null or ci.get_viewport() != viewport:
 			continue
@@ -157,7 +157,7 @@ func apply() -> void:
 func _apply_mix() -> void:
 	if viewport == null or not viewport.is_inside_tree():
 		return
-	for node in viewport.get_tree().get_nodes_in_group(SwAtlas.MESH_GROUP):
+	for node in viewport.get_tree().get_nodes_in_group(SWAtlas.MESH_GROUP):
 		var ci := node as CanvasItem
 		if ci == null or ci.get_viewport() != viewport:
 			continue

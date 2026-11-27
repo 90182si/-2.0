@@ -83,7 +83,7 @@ func test_bench_16x() -> void:
 		t_flush.append(float(t3 - t2) / 1000.0)
 		t_total.append(float(t3 - t0) / 1000.0)
 		notify_max = maxi(notify_max, changed.size())
-		dbg_q_max = maxi(dbg_q_max, SwCommon.dbgQueue)
+		dbg_q_max = maxi(dbg_q_max, SWCommon.dbgQueue)
 	_w("eval    med=%s avg=%s p90=%s max=%s" % [
 		str(_med(t_eval)), str(_avg(t_eval)), str(_p(t_eval, 0.9)), str(_max(t_eval))])
 	_w("refresh med=%s avg=%s max=%s" % [

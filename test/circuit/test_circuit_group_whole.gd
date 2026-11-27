@@ -33,7 +33,7 @@ func test_single_build_rebuild_keeps_circuit_whole() -> void:
 	var target: SWBuildItemDefine = null
 	var best_size: int = 0
 	for b: SWBuildItemDefine in manager.getAllBuilds():
-		if SwCommon.IsWireBuild(b) or b.circuit == null:
+		if SWCommon.IsWireBuild(b) or b.circuit == null:
 			continue
 		var size: int = b.circuit.buildArr.size()
 		if size > best_size:
@@ -51,7 +51,7 @@ func test_single_build_rebuild_keeps_circuit_whole() -> void:
 	assert_true(affect.size() >= before_count,
 		"重建范围只有 %d 栋，少于原电路成员数 %d：没有整组展开" % [affect.size(), before_count])
 
-	var cir: SwDefine.SWCircuitData = target.circuit
+	var cir: SWDefine.SWCircuitData = target.circuit
 	assert_not_null(cir, "重建后被操作建筑没有电路")
 	if cir == null:
 		return
@@ -79,7 +79,7 @@ func test_already_split_circuit_gets_merged() -> void:
 	var target: SWBuildItemDefine = null
 	var best_size: int = 0
 	for b: SWBuildItemDefine in manager.getAllBuilds():
-		if SwCommon.IsWireBuild(b) or b.circuit == null:
+		if SWCommon.IsWireBuild(b) or b.circuit == null:
 			continue
 		var size: int = b.circuit.buildArr.size()
 		if size > best_size:
@@ -92,8 +92,8 @@ func test_already_split_circuit_gets_merged() -> void:
 	var whole: Array[SWBuildItemDefine] = []
 	whole.assign(target.circuit.buildArr)
 	var cut: int = whole.size() / 2
-	var half_a := SwDefine.SWCircuitData.new()
-	var half_b := SwDefine.SWCircuitData.new()
+	var half_a := SWDefine.SWCircuitData.new()
+	var half_b := SWDefine.SWCircuitData.new()
 	half_a.buildArr.assign(whole.slice(0, cut))
 	half_b.buildArr.assign(whole.slice(cut, whole.size()))
 	for b: SWBuildItemDefine in half_a.buildArr:
@@ -105,7 +105,7 @@ func test_already_split_circuit_gets_merged() -> void:
 	var seeds: Array[SWBuildItemDefine] = [half_a.buildArr[0]]
 	cc.updateBuildCircuit(seeds)
 
-	var cir: SwDefine.SWCircuitData = half_a.buildArr[0].circuit
+	var cir: SWDefine.SWCircuitData = half_a.buildArr[0].circuit
 	assert_not_null(cir, "重建后没有电路")
 	if cir == null:
 		return

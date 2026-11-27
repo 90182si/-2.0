@@ -12,9 +12,9 @@ extends GutTest
 #
 # 跑法：godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_mod24_counter.gd
 
-const D_LEFT: int = SwDefine.SW_Dir.LEFT
-const D_UP: int = SwDefine.SW_Dir.UP
-const D_RIGHT: int = SwDefine.SW_Dir.RIGHT
+const D_LEFT: int = SWDefine.SW_Dir.LEFT
+const D_UP: int = SWDefine.SW_Dir.UP
+const D_RIGHT: int = SWDefine.SW_Dir.RIGHT
 
 var nl: SWNetlist
 var _next_net: int = 100

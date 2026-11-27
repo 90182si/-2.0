@@ -1,9 +1,9 @@
-class_name SWBuildCompoentCircuitTunnel extends SWBuildCompoentCircuit
+class_name SWBuildComponentCircuitTunnel extends SWBuildComponentCircuit
 
 var net:SWNet = null
 
 func setPortFlag(_buildDef:SWBuildDefine) -> void:
-	setPinDefine(SwDefine.SW_Dir.LEFT,SwDefine.CircuitPinType.WIRE)
+	setPinDefine(SWDefine.SW_Dir.LEFT,SWDefine.CircuitPinType.WIRE)
 	
 func setDriverOrLoader(drivers:Array,loaders:Array) -> void:
 	loaders = []
@@ -32,21 +32,21 @@ func getNet(swBuildManager:SWBuildManager) -> Array:
 		var nextBuild:SWBuildItemDefine = buildRef.getDirBuild(swBuildManager,pinIndex)
 		if nextBuild == null:
 			continue
-		var nextBuildCircuitCom:SWBuildCompoentCircuit = nextBuild.getCircuitCompoent()
+		var nextBuildCircuitCom:SWBuildComponentCircuit = nextBuild.getCircuitCompoent()
 		if nextBuildCircuitCom == null:
 			continue
-		var antiDir:SwDefine.SW_Dir = SwDefine.getAntiDir(pinIndex)
+		var antiDir:SWDefine.SW_Dir = SWDefine.getAntiDir(pinIndex)
 		#标记两个建筑物相应端口占用
-		if SwCommon.IsWireBuild(nextBuild):
+		if SWCommon.IsWireBuild(nextBuild):
 			continue
 		if nextBuildCircuitCom.portIsInput(antiDir):
 			setLinkedPort(pinIndex)
 			nextBuildCircuitCom.setLinkedPort(antiDir)
-			if pinIndex == SwDefine.getAntiDir(posmod(buildRef.rotation-1,4)):
+			if pinIndex == SWDefine.getAntiDir(posmod(buildRef.rotation-1,4)):
 				net.addLoader({"build":nextBuild,"pinDir":antiDir})
 	return []
 
-func setNet(srcNet:SWNet,_dir:SwDefine.SW_Dir) -> void:
+func setNet(srcNet:SWNet,_dir:SWDefine.SW_Dir) -> void:
 	net = srcNet
 	#隧道是等电位导线：两个物理口（入口 rotation+3 / 出口 rotation+1）必须指向同一根 net。
 	#原先只按传入的 dir 写一个口，而 dir 是 BFS 的「从上一个建筑看本建筑」方向，
@@ -63,8 +63,8 @@ func assign_both_pins(srcNet:SWNet) -> void:
 	pinNetMap[posmod(buildRef.rotation+1,4)] = srcNet
 	invalidateDirMasks()
 
-func getValue(_dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
-	return SwDefine.CircuitSignal.NONE
+func getValue(_dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
+	return SWDefine.CircuitSignal.NONE
 	
 func connectWireGroup(swBuildManager:SWBuildManager) -> void:
 	if net == null:
@@ -93,6 +93,6 @@ func resetPortState() -> void:
 	super.resetPortState()
 	setNet(null,0)
 
-func setValue(dir:SwDefine.SW_Dir,value:SwDefine.CircuitSignal) -> void:
+func setValue(dir:SWDefine.SW_Dir,value:SWDefine.CircuitSignal) -> void:
 	buildRef.buildStateChanged(value)
 	pass

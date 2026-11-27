@@ -19,7 +19,7 @@ const SEED: int = 20261116
 
 
 func _w(cell: Vector2i) -> Vector2i:
-	return cell * SwDefine.GRID_SIZE
+	return cell * SWDefine.GRID_SIZE
 
 
 # 占格表签名：格子 -> uid/是否箱子（排序后拼字符串，两边可直接比）
@@ -77,7 +77,7 @@ func populate(sys) -> Array:
 		if placed >= N_BOXES:
 			break
 		var r = robots[i]
-		var ahead: Vector2i = r.grid_pos + DIR4_VECS_LOCAL[int(r.dir)] * SwDefine.GRID_SIZE
+		var ahead: Vector2i = r.grid_pos + DIR4_VECS_LOCAL[int(r.dir)] * SWDefine.GRID_SIZE
 		if sys.spawn_box(ahead) != null:
 			placed += 1
 	return robots

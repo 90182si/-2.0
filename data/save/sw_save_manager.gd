@@ -2,7 +2,7 @@ class_name SWSaveManager extends RefCounted
 
 const SAVE_VERSION: int = 1
 const SAVE_DIR_NAME: String = "saves"
-#同名电路文件（由 SWCirManager 导出）的扩展名
+#同名电路文件（由 SWCircuitManager 导出）的扩展名
 const CIRCUIT_EXT: String = ".swcir"
 const THUMBNAIL_SIZE: Vector2i = Vector2i(1920, 1080)
 

@@ -40,7 +40,7 @@ func test_delete_stops_circuit() -> void:
 		_force_tick(sys)
 	var ctrl_circuits: int = ctrl.circuits.size()
 	var backends: int = ctrl._cpu_backends.size() + ctrl._gpu_backends.size()
-	var epoch_alive: int = SwCommon.evalEpoch
+	var epoch_alive: int = SWCommon.evalEpoch
 	_w("删除前跑 3 拍后：电路数=%d 后端数=%d evalEpoch=%d" % [
 		ctrl_circuits, backends, epoch_alive])
 	assert_gt(backends, 0, "删除前应有已建好的求值后端（否则测试无效）")
@@ -49,7 +49,7 @@ func test_delete_stops_circuit() -> void:
 	var clocks: Array = sys.clockBuildArr.keys()
 	for c in clocks:
 		sys._pendingRemovedBuilds[c] = true
-		c.buildState.state = SwDefine.BuildState.TO_BE_REMOVED
+		c.buildState.state = SWDefine.BuildState.TO_BE_REMOVED
 	sys.build_manager.delBuilds(clocks)
 	# 走删除善后（与 _do_delete_selected / _do_cut 相同的统一入口）
 	var notify: Array = sys.getNotifyChunkPosArr(clocks)
@@ -60,11 +60,11 @@ func test_delete_stops_circuit() -> void:
 	assert_eq(clocks_after, 0, "删除时钟后注册表应清空（否则电路会继续跑）")
 
 	# 再手动跑几次 tick：不应再有任何求值动作
-	var eval_before: int = SwCommon.evalEpoch
+	var eval_before: int = SWCommon.evalEpoch
 	for i in 5:
 		sys._last_clock_usec = 0   # 强制允许 tick
 		sys.tick_clocks() if sys.has_method("tick_clocks") else _force_tick(sys)
-	var eval_after: int = SwCommon.evalEpoch
+	var eval_after: int = SWCommon.evalEpoch
 	_w("删除后连续 tick 5 次：evalEpoch %d -> %d" % [eval_before, eval_after])
 	assert_eq(eval_after, eval_before,
 			"删除全部时钟后电路仍在求值（evalEpoch 前进了 %d）" % (eval_after - eval_before))

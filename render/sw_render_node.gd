@@ -25,7 +25,7 @@ func on_view_rect_changed(viewRect:Rect2 = get_viewport().get_visible_rect(),spe
 	_render_system.set_view_rect(viewRect)
 	pass
 	
-func setDrawMode(drawMode:SwDefine.GridDrawMode) -> void:
+func setDrawMode(drawMode:SWDefine.GridDrawMode) -> void:
 	_render_system.setDrawMode(drawMode)
 	
 func draw(data) -> void:

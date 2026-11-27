@@ -10,7 +10,7 @@ const BEATS: int = 12
 
 
 func _w(cell: Vector2i) -> Vector2i:
-	return cell * SwDefine.GRID_SIZE
+	return cell * SWDefine.GRID_SIZE
 
 
 func make_sys(gd_only: bool):

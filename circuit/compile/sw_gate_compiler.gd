@@ -63,13 +63,13 @@ func _compile_legacy(builds: Array) -> SWGateProgram:
 	for b in builds:
 		if b == null:
 			continue
-		if SwCommon.IsWireBuild(b):
+		if SWCommon.IsWireBuild(b):
 			continue
 		var comp = b.getCircuitCompoent()
 		if comp == null:
 			continue
 		comps.append(comp)
-		if comp is SWBuildCompoentCircuitLed:
+		if comp is SWBuildComponentCircuitLed:
 			prog.led_comps.append(comp)
 			prog.led_refresh_comps.append(b.getRenderableCompoent())
 		# 每拍要刷显示的非时序组件：编译期定死扁平表，回填阶段直接遍历，
@@ -146,14 +146,14 @@ func _compile_legacy(builds: Array) -> SWGateProgram:
 		prog.gate_out_slots.append(out_slot)
 		prog.gate_refresh_comps.append(comp.buildRef.getRenderableCompoent())
 		prog.gate_prev_level.append(-1)
-		# 非门贴图按输入电平选帧（见 SWBuildCompoentCircuitNot.evaluate），输出位要取反才是显示位
-		prog.gate_display_invert.append(1 if comp is SWBuildCompoentCircuitNot else 0)
+		# 非门贴图按输入电平选帧（见 SWBuildComponentCircuitNot.evaluate），输出位要取反才是显示位
+		prog.gate_display_invert.append(1 if comp is SWBuildComponentCircuitNot else 0)
 	# 组件层兜底刷新表：LED 走 led_comps、组合门走 gate_out_slots，剩下的才进这里
 	# （64x 存档里通常只剩时钟/按钮等源类显示件，数量极少）
 	for comp in comps:
 		if comp.isStateful():
 			continue
-		if comp is SWBuildCompoentCircuitLed:
+		if comp is SWBuildComponentCircuitLed:
 			continue
 		if comp_slot.has(comp):
 			continue   # 组合门已由 gate_out_slots 批量处理
@@ -275,7 +275,7 @@ func _build_raw(prog: SWGateProgram, comp_list: Array, net_list: Array,
 				var net: SWNet = comp.inNets[d]
 				if net != null and net_slot.has(net):
 					in_slots.append(net_slot[net])
-		var op: int = SWGateProgram.OP_NOT if comp is SWBuildCompoentCircuitNot else SWGateProgram.OP_AND
+		var op: int = SWGateProgram.OP_NOT if comp is SWBuildComponentCircuitNot else SWGateProgram.OP_AND
 		gate_records.append({"op": op, "dst": dst, "srcs": in_slots, "synthetic": false})
 
 	# net 线与 gate（驱动者输出 AND；>4 驱动折叠链）
@@ -431,8 +431,8 @@ func _is_driver(comp, net_slot: Dictionary) -> bool:
 
 
 func _is_source(comp) -> bool:
-	return comp is SWBuildCompoentCircuitClockSiggen \
-			or comp is SWBuildCompoentCircuitSource
+	return comp is SWBuildComponentCircuitClockSiggen \
+			or comp is SWBuildComponentCircuitSource
 
 
 # ==========================================================================

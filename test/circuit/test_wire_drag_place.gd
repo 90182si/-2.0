@@ -43,7 +43,7 @@ func _boot() -> void:
 	_hold.set_hold_tool(WIRE_DEF)
 
 func _w(cell: Vector2i) -> Vector2i:
-	return cell * SwDefine.GRID_SIZE
+	return cell * SWDefine.GRID_SIZE
 
 #等放置队列跑完（分帧任务：入图 + 电路重建都要过几帧）
 func _settle() -> void:
@@ -100,7 +100,7 @@ func test_drag_jumps_blocking_build_with_paired_tunnel() -> void:
 	var b := BASE_CELL + Vector2i(6, 0)
 	var block_cell := BASE_CELL + Vector2i(3, 0)
 	#先用真实入口在路中间放个灯泡当障碍
-	var blocker := SwDefine.SWBuildCreator(_w(block_cell), BLOCK_DEF, 0)
+	var blocker := SWDefine.SWBuildCreator(_w(block_cell), BLOCK_DEF, 0)
 	assert_true(_build.build_manager.addBuild(blocker), "障碍建筑没能入图")
 	_hold.begin_wire_drag(a)
 	_hold.update_wire_drag(b)
@@ -117,8 +117,8 @@ func test_drag_jumps_blocking_build_with_paired_tunnel() -> void:
 	assert_eq(near.pairId, far.id, "两根隧道没配上对")
 	assert_eq(far.pairId, near.id, "反向配对也断了")
 	#两根隧道旋转互反：出口都朝对方（见 SWBuildWireTunnel.pinFaces）
-	assert_eq(posmod(near.rotation + 1, 4), SwDefine.SW_Dir.RIGHT, "近端出口应当朝行进方向")
-	assert_eq(posmod(far.rotation + 1, 4), SwDefine.SW_Dir.LEFT, "远端出口应当朝回近端")
+	assert_eq(posmod(near.rotation + 1, 4), SWDefine.SW_Dir.RIGHT, "近端出口应当朝行进方向")
+	assert_eq(posmod(far.rotation + 1, 4), SWDefine.SW_Dir.LEFT, "远端出口应当朝回近端")
 	#电的连通性：隧道是等电位导线，整条线必须落在同一根 net 上
 	var head_net := _net_at(_w(a))
 	var tail_net := _net_at(_w(b))
@@ -129,10 +129,10 @@ func test_drag_jumps_blocking_build_with_paired_tunnel() -> void:
 func test_long_blocked_turns_preview_red_and_places_nothing() -> void:
 	await _boot()
 	var a := BASE_CELL
-	var b := BASE_CELL + Vector2i(2 + SwDefine.MAX_TUNNEL_DIS + 2, 0)
+	var b := BASE_CELL + Vector2i(2 + SWDefine.MAX_TUNNEL_DIS + 2, 0)
 	#连续挡 MAX_TUNNEL_DIS+1 格：隧道跨不过去
-	for x in range(a.x + 2, a.x + 2 + SwDefine.MAX_TUNNEL_DIS + 1):
-		var block := SwDefine.SWBuildCreator(_w(Vector2i(x, a.y)), BLOCK_DEF, 0)
+	for x in range(a.x + 2, a.x + 2 + SWDefine.MAX_TUNNEL_DIS + 1):
+		var block := SWDefine.SWBuildCreator(_w(Vector2i(x, a.y)), BLOCK_DEF, 0)
 		assert_true(_build.build_manager.addBuild(block), "障碍建筑没能入图")
 	_hold.begin_wire_drag(a)
 	_hold.update_wire_drag(b)
@@ -201,9 +201,9 @@ func lm_hold_view() -> SWHoldLayer:
 func test_replace_builds_over_an_existing_one() -> void:
 	await _boot()
 	var cell := BASE_CELL + Vector2i(20, 20)
-	var old = SwDefine.SWBuildCreator(_w(cell), SWITCH_DEF, 0)
+	var old = SWDefine.SWBuildCreator(_w(cell), SWITCH_DEF, 0)
 	assert_true(_build.build_manager.addBuild(old), "旧元件没能入图")
-	var tmpl:SWBuildItemDefine = SwDefine.SWBuildCreator(Vector2i.ZERO, BLOCK_DEF, 0)
+	var tmpl:SWBuildItemDefine = SWDefine.SWBuildCreator(Vector2i.ZERO, BLOCK_DEF, 0)
 	var builds:Array[SWBuildItemDefine] = [tmpl]
 	#一格一建筑：不抢位置就什么也放不上，旧的还在
 	_build.on_hold_idle_builds(builds, [_w(cell)], false)
@@ -225,7 +225,7 @@ func test_ctrl_drag_replaces_blocking_build() -> void:
 	var a := BASE_CELL + Vector2i(0, 30)
 	var b := a + Vector2i(6, 0)
 	var block_cell := a + Vector2i(3, 0)
-	var blocker = SwDefine.SWBuildCreator(_w(block_cell), SWITCH_DEF, 0)
+	var blocker = SWDefine.SWBuildCreator(_w(block_cell), SWITCH_DEF, 0)
 	assert_true(_build.build_manager.addBuild(blocker), "障碍建筑没能入图")
 	var plain : Dictionary = _hold_plan(a, b)
 	assert_true(bool(plain["valid"]), "不覆盖时应当改为绕隧道：%s" % str(plain["reason"]))
@@ -248,7 +248,7 @@ func test_drag_across_existing_wire_makes_a_bridge() -> void:
 	await _boot()
 	var mid := BASE_CELL + Vector2i(40, 40)
 	for dy in range(-1, 2):
-		var v:SWBuildItemDefine = SwDefine.SWBuildCreator(_w(mid + Vector2i(0, dy)), WIRE_DEF, 0)
+		var v:SWBuildItemDefine = SWDefine.SWBuildCreator(_w(mid + Vector2i(0, dy)), WIRE_DEF, 0)
 		assert_true(_build.build_manager.addBuild(v), "竖着的电线没能入图")
 	var a := mid + Vector2i(-3, 0)
 	var b := mid + Vector2i(3, 0)
@@ -280,7 +280,7 @@ func test_corner_on_existing_wire_turns_preview_red() -> void:
 	var b := a + Vector2i(4, 4)
 	#长边一样长时先横，所以拐点是 (a.x+4, a.y)
 	var corner := a + Vector2i(4, 0)
-	var on_corner:SWBuildItemDefine = SwDefine.SWBuildCreator(_w(corner), WIRE_DEF, 0)
+	var on_corner:SWBuildItemDefine = SWDefine.SWBuildCreator(_w(corner), WIRE_DEF, 0)
 	assert_true(_build.build_manager.addBuild(on_corner), "拐点上的电线没能入图")
 	var plan : Dictionary = _hold_plan(a, b)
 	assert_false(bool(plan["valid"]), "拐点被占应当判非法")

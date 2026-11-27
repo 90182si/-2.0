@@ -32,7 +32,7 @@ extends Node2D
 #这样滑块的像素表现和烘焙出来的那台逐像素一致，不会一格白一格黄
 const MM_SCENE := preload("res://render/draw/sw_multi_mesh_instance_2d.tscn")
 #动画状态与实例缓冲的 GDScript 实现（原生类不可用时的兜底）
-const BATCH_GD := preload("res://entity/anim/sw_anim_batch_gd.gd")
+const BATCH_GD := preload("res://entity/anim/sw_anim_batch.gd")
 #原生实现（gdext/src/sw_anim_batch.{h,cpp}）的全局类名
 const BATCH_NATIVE := &"SWAnimBatch"
 
@@ -226,7 +226,7 @@ func _ensure_batch():
 	if _batch == null:
 		_batch = BATCH_GD.new()
 	if _batch != null:
-		_batch.setup(SwDefine.GRID_SIZE)
+		_batch.setup(SWDefine.GRID_SIZE)
 		_can_rotate_tpl = _batch.has_method("rotate_tpl")
 	return _batch
 
@@ -306,7 +306,7 @@ func _reset_buffer() -> void:
 #「模板原点 + 位移」。不重跑 writeInstances 是因为它每台要做 cos/sin +
 #图集登记 + 混色，实测 9us/台/帧 —— 一万台就是 90ms 白费
 func _make_tpl(e, comp, pos: Vector2, parts: int) -> PackedFloat32Array:
-	var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
 	var tmp := PackedFloat32Array()
 	tmp.resize(parts * stride)
 	# tint = 选中底色 × 元件自带的颜色。后者默认白（乘了等于没乘），只有 LED 这类
@@ -318,7 +318,7 @@ func _make_tpl(e, comp, pos: Vector2, parts: int) -> PackedFloat32Array:
 	if own != Color(1.0, 1.0, 1.0, 1.0):
 		tint = Color(tint.r * own.r, tint.g * own.g, tint.b * own.b, tint.a * own.a)
 	var written: int = comp.writeInstances(tmp, 0, pos.x, pos.y,
-			float(SwDefine.GRID_SIZE.x), float(SwDefine.GRID_SIZE.y),
+			float(SWDefine.GRID_SIZE.x), float(SWDefine.GRID_SIZE.y),
 			tint, parts)
 	#部件数对不上就不接管：接管了也会在后续每帧的段长校验里被丢掉
 	if written != parts:
@@ -370,7 +370,7 @@ func _flush_buf() -> void:
 		return
 	var data: PackedFloat32Array = _batch.get_buffer()
 	#set_buffer 要求长度与 instance_count 严格匹配（多了少了都会报错）
-	if data.size() != cap * SWBuildCompoentRenderable.INSTANCE_STRIDE:
+	if data.size() != cap * SWBuildComponentRenderable.INSTANCE_STRIDE:
 		return
 	if mm.instance_count != cap:
 		mm.instance_count = cap
@@ -392,8 +392,8 @@ func _ensure_mesh() -> SWMultiMeshInstance2D:
 	#实例坐标就是世界坐标，节点本身摆在原点（ByContent 模式 offset = 0）
 	_mm.position = Vector2.ZERO
 	#z_index 与烘焙区块同层，靠树序（本节点是 SWDrawManager 的弟弟）排在它上面
-	_mm.setDrawMode(SwDefine.GridDrawMode.ByContent)
-	_mm.setMeshSize(SwDefine.GRID_SIZE)
+	_mm.setDrawMode(SWDefine.GridDrawMode.ByContent)
+	_mm.setMeshSize(SWDefine.GRID_SIZE)
 	#画在本节点自己的 _draw 之后：否则选中光框会被正在滑的那个盖住，
 	#看上去就像「移动中的机器人没有高亮」
 	_mm.show_behind_parent = true
@@ -541,7 +541,7 @@ func _draw_glow() -> void:
 	var a: float = _glow_alpha()
 	if a <= 0.001:
 		return
-	var cell := Vector2(SwDefine.GRID_SIZE)
+	var cell := Vector2(SWDefine.GRID_SIZE)
 	var pos: Vector2 = _glow_draw_pos()
 	#进场：1.3 倍收到 1.0 倍，之后定形
 	var grow: float = 1.0

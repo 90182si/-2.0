@@ -1,4 +1,4 @@
-class_name SWBuildCompoentCircuitRegister extends SWBuildCompoentCircuit
+class_name SWBuildComponentCircuitRegister extends SWBuildComponentCircuit
 
 # 1bit 寄存器（D 触发器，CLK 上升沿锁存）组件
 # 端口约定（参考 rotation=0 的坐标系，随机身旋转）：
@@ -10,26 +10,26 @@ class_name SWBuildCompoentCircuitRegister extends SWBuildCompoentCircuit
 # Q 方向是一个自源叶子（读取 qState），下游按普通信号源取用。
 
 # 逻辑端口在参考坐标系中的方向
-const CLK_REF:int = SwDefine.SW_Dir.UP
-const D_REF:int = SwDefine.SW_Dir.LEFT
-const Q_REF:int = SwDefine.SW_Dir.RIGHT
+const CLK_REF:int = SWDefine.SW_Dir.UP
+const D_REF:int = SWDefine.SW_Dir.LEFT
+const Q_REF:int = SWDefine.SW_Dir.RIGHT
 # 复位输入（南向，空闲方向）：高电平异步清零，Q 立即/持续为 0
-const RESET_REF:int = SwDefine.SW_Dir.DOWN
+const RESET_REF:int = SWDefine.SW_Dir.DOWN
 
 # 锁存输出的状态（Q 电平）
-var qState:SwDefine.CircuitSignal = SwDefine.CircuitSignal.LOW
+var qState:SWDefine.CircuitSignal = SWDefine.CircuitSignal.LOW
 # 上一次采样到的 CLK 电平，用于上升沿检测；NONE 表示尚未对齐过时钟相位
-var lastClk:SwDefine.CircuitSignal = SwDefine.CircuitSignal.NONE
+var lastClk:SWDefine.CircuitSignal = SWDefine.CircuitSignal.NONE
 
 # 参考方向 + 机身旋转 = 世界方向
 func _worldDir(refDir:int) -> int:
 	return posmod(refDir + buildRef.rotation, 4)
 
 func setPortFlag(_buildDef:SWBuildDefine) -> void:
-	setPinDefine(CLK_REF, SwDefine.CircuitPinType.INPUT)
-	setPinDefine(D_REF, SwDefine.CircuitPinType.INPUT)
-	setPinDefine(Q_REF, SwDefine.CircuitPinType.OUTPUT)
-	setPinDefine(RESET_REF, SwDefine.CircuitPinType.INPUT)
+	setPinDefine(CLK_REF, SWDefine.CircuitPinType.INPUT)
+	setPinDefine(D_REF, SWDefine.CircuitPinType.INPUT)
+	setPinDefine(Q_REF, SWDefine.CircuitPinType.OUTPUT)
+	setPinDefine(RESET_REF, SWDefine.CircuitPinType.INPUT)
 
 func getBuildExpr() -> void:
 	for dir in range(3,-1,-1):
@@ -43,9 +43,9 @@ func getBuildExpr() -> void:
 		if not net:
 			continue
 		#该部件的函数是需要线与and
-		pinExprMap[dir] = SwDefine.SWCircuitStruct.new()
-		pinExprMap[dir].optFunc = SwCommon.AndValues
-		pinExprMap[dir].optFuncName = "SwCommon.AndValues"
+		pinExprMap[dir] = SWDefine.SWCircuitStruct.new()
+		pinExprMap[dir].optFunc = SWCommon.AndValues
+		pinExprMap[dir].optFuncName = "SWCommon.AndValues"
 		#把每个条件加到args里面
 		#获取net的驱动端口们（穿越寄存器的反馈不判环）
 		#appendDriverExprs(pinExprMap[dir], net)
@@ -71,10 +71,10 @@ func getBuildExpr() -> void:
 		var net:SWNet = pinNetMap.get(dir,null)
 		if not net:
 			continue
-		pinExprMap[dir] = SwDefine.SWCircuitStruct.new()
-		pinExprMap[dir].optFunc = SwCommon.EqualValues
-		pinExprMap[dir].optFuncName = "SwCommon.EqualValues"
-		pinExprMap[dir].args = [SwDefine.SWBuildPinStruct.new(buildRef,dir)]
+		pinExprMap[dir] = SWDefine.SWCircuitStruct.new()
+		pinExprMap[dir].optFunc = SWCommon.EqualValues
+		pinExprMap[dir].optFuncName = "SWCommon.EqualValues"
+		pinExprMap[dir].args = [SWDefine.SWBuildPinStruct.new(buildRef,dir)]
 	#if _buildingExpr:
 		#return
 	#_buildingExpr = true
@@ -86,10 +86,10 @@ func getBuildExpr() -> void:
 		##_buildingExpr = false
 		#return
 	#if not pinExprMap.has(qDir):
-		#pinExprMap[qDir] = SwDefine.SWCircuitStruct.new()
-		#pinExprMap[qDir].optFunc = SwCommon.EqualValues
-		#pinExprMap[qDir].optFuncName = "SwCommon.EqualValues"
-		#pinExprMap[qDir].args = [SwDefine.SWBuildPinStruct.new(buildRef, qDir)]
+		#pinExprMap[qDir] = SWDefine.SWCircuitStruct.new()
+		#pinExprMap[qDir].optFunc = SWCommon.EqualValues
+		#pinExprMap[qDir].optFuncName = "SWCommon.EqualValues"
+		#pinExprMap[qDir].args = [SWDefine.SWBuildPinStruct.new(buildRef, qDir)]
 		#var drivers = net.getDrivers()
 		#for driver:Dictionary in drivers:
 			#var build = driver["build"]
@@ -104,40 +104,40 @@ func getBuildExpr() -> void:
 				#pinExprMap[qDir].args.append(expr)
 		#_buildingExpr = false
 
-func getExpr(pinDir:SwDefine.SW_Dir) -> SwDefine.SWCircuitStruct:
+func getExpr(pinDir:SWDefine.SW_Dir) -> SWDefine.SWCircuitStruct:
 	# 仅输出端口（Q）对外提供表达式
 	if portIsOutput(pinDir):
 		return pinExprMap.get(pinDir, null)
 	return null
 
-var curClk:SwDefine.CircuitSignal = SwDefine.CircuitSignal.NONE
-var curD:SwDefine.CircuitSignal = SwDefine.CircuitSignal.NONE
+var curClk:SWDefine.CircuitSignal = SWDefine.CircuitSignal.NONE
+var curD:SWDefine.CircuitSignal = SWDefine.CircuitSignal.NONE
 
-func netValue(dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
+func netValue(dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
 	if not _dirMaskValid:
 		refreshDirMasks()
 	var net:SWNet = inNets[dir]
 	if net == null:
-		return SwDefine.CircuitSignal.NONE
+		return SWDefine.CircuitSignal.NONE
 	return net.signalNow()
 
 #数据输入取本拍开始前的电平：既不触发上游求值，也不受同拍传播影响
-func epochNetValue(dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
+func epochNetValue(dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
 	if not _dirMaskValid:
 		refreshDirMasks()
 	var net:SWNet = inNets[dir]
 	if net == null:
-		return SwDefine.CircuitSignal.NONE
+		return SWDefine.CircuitSignal.NONE
 	return net.epochSignal()
 
-func getValue(dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
+func getValue(dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
 	if dir == _worldDir(Q_REF):
 		return qState
 	return netValue(dir)
 
 #输出电平只看锁存状态
 func evalOutput() -> int:
-	return 1 if qState == SwDefine.CircuitSignal.HIGH else 0
+	return 1 if qState == SWDefine.CircuitSignal.HIGH else 0
 
 #时序元件：一轮求值只允许锁存一次，避免同拍内上游反复翻转把寄存器采样多次
 func isStateful() -> bool:
@@ -151,18 +151,18 @@ func evaluate() -> int:
 	curClk = netValue(clkDir)
 	curD = epochNetValue(dDir)
 	#还没有已知时钟相位（首次求值/旧存档）：只对齐电平，不采样可能未稳定的 D
-	if lastClk == SwDefine.CircuitSignal.NONE:
+	if lastClk == SWDefine.CircuitSignal.NONE:
 		lastClk = curClk
-	elif lastClk == SwDefine.CircuitSignal.LOW and curClk == SwDefine.CircuitSignal.HIGH:
+	elif lastClk == SWDefine.CircuitSignal.LOW and curClk == SWDefine.CircuitSignal.HIGH:
 		qState = curD
 		lastClk = curClk
 	else:
 		lastClk = curClk
 	# 复位（南向）高电平异步清零：优先于锁存，reset=1 期间 Q 恒 0；回 0 后恢复正常锁存
-	if netValue(_worldDir(RESET_REF)) == SwDefine.CircuitSignal.HIGH:
-		qState = SwDefine.CircuitSignal.LOW
+	if netValue(_worldDir(RESET_REF)) == SWDefine.CircuitSignal.HIGH:
+		qState = SWDefine.CircuitSignal.LOW
 	buildRef.buildStateChanged(qState)
-	return 1 if qState == SwDefine.CircuitSignal.HIGH else 0
+	return 1 if qState == SWDefine.CircuitSignal.HIGH else 0
 
 func reCalSignals() -> void:
 	evaluate()

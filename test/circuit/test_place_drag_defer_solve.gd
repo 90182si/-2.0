@@ -31,14 +31,14 @@ func _hold() -> Variant:
 
 
 func _tmpl(def: Resource) -> Array[SWBuildItemDefine]:
-	var t: SWBuildItemDefine = SwDefine.SWBuildCreator(Vector2i.ZERO, def, 0, true)
+	var t: SWBuildItemDefine = SWDefine.SWBuildCreator(Vector2i.ZERO, def, 0, true)
 	return [t]
 
 
 func _row(def: Resource, y: int, x0: int, x1: int) -> Array:
 	var poss: Array = []
 	for x in range(x0, x1 + 1):
-		poss.append(Vector2i(x, y) * SwDefine.GRID_SIZE)
+		poss.append(Vector2i(x, y) * SWDefine.GRID_SIZE)
 	return poss
 
 
@@ -66,7 +66,7 @@ func test_brush_held_defers_solve_until_release() -> void:
 	bs.on_hold_idle_builds(_tmpl(WIRE_DEF), _row(WIRE_DEF, 1, 0, 15), false)
 	await _frames(12)
 	# 建筑已入图（放置分片在跑），但电路组件还没建（求解被推迟）
-	var b0: SWBuildItemDefine = bs.build_manager.getBuild(Vector2i(0, 0) * SwDefine.GRID_SIZE)
+	var b0: SWBuildItemDefine = bs.build_manager.getBuild(Vector2i(0, 0) * SWDefine.GRID_SIZE)
 	assert_ne(b0, null, "held 期间建筑应已入图")
 	assert_eq(bs.circuit_control.get("_netById").size(), 0, "held 期间不应求解（未建 net）")
 	assert_false(bs.get("_pendingPlacedBuilds").is_empty(), "held 期间待求解批次应积压")
@@ -92,7 +92,7 @@ func test_brush_multiple_ticks_accumulate_then_solve_once() -> void:
 	bs.on_place_drag_ended()
 	assert_true(await _wait_idle(), "松手后应统一求解收尾")
 	assert_true(bs.get("_pendingPlacedBuilds").is_empty(), "松手后 20 台全部求解清空")
-	assert_gt(bs.build_manager.getBuild(Vector2i(5, 1) * SwDefine.GRID_SIZE).getCircuitCompoent().pinNetMap.size(), 0,
+	assert_gt(bs.build_manager.getBuild(Vector2i(5, 1) * SWDefine.GRID_SIZE).getCircuitCompoent().pinNetMap.size(), 0,
 		"松手后两笔电线应被求解建 net")
 
 

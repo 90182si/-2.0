@@ -10,7 +10,7 @@ extends GutTest
 # 编号是「放置完成后由建筑层统一重排」的，走别的路径测不到真正的重排。
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
-const IO_DIR := preload("res://circuit/io/sw_io_dir.gd")
+const IO_DIR := preload("res://circuit/io/sw_io_direction.gd")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 
@@ -41,7 +41,7 @@ func _boot() -> bool:
 
 
 func _w(cell: Vector2i) -> Vector2i:
-	return cell * SwDefine.GRID_SIZE
+	return cell * SWDefine.GRID_SIZE
 
 
 func _settle() -> void:
@@ -54,7 +54,7 @@ func _settle() -> void:
 
 # 用真实放置队列放一个接口（rot = 0 上 / 1 右 / 2 下 / 3 左）
 func _place(def: SWBuildDefine, cell: Vector2i, rot: int = 0) -> SWBuildItemDefine:
-	_build.on_hold_idle_builds([SwDefine.SWBuildCreator(Vector2i.ZERO, def, rot)], [_w(cell)])
+	_build.on_hold_idle_builds([SWDefine.SWBuildCreator(Vector2i.ZERO, def, rot)], [_w(cell)])
 	await _settle()
 	return harness.get_build(_w(cell))
 

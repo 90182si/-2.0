@@ -84,13 +84,13 @@ func reload() -> void:
 	var path := ATLAS_PATHS[atlas_index]
 	current = load(path)
 	if current == null:
-		push_error("[SwAtlas] 图集加载失败: " + path)
+		push_error("[SWAtlas] 图集加载失败: " + path)
 	lod_textures.clear()
 	var lod_paths: Array = ATLAS_LOD_PATHS.get(atlas_index, [])
 	for lod_path: String in lod_paths:
 		var lod_tex: Texture2D = load(lod_path)
 		if lod_tex == null:
-			push_error("[SwAtlas] LOD 图集加载失败: " + lod_path)
+			push_error("[SWAtlas] LOD 图集加载失败: " + lod_path)
 		lod_textures.append(lod_tex)
 	# 换图集时若之前在 LOD 档位，颜色是冻结的：各视口回全分辨率后补齐
 	for ctx in _lods.values():

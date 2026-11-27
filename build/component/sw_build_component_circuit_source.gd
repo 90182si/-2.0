@@ -1,28 +1,28 @@
-class_name SWBuildCompoentCircuitSource extends SWBuildCompoentCircuit
+class_name SWBuildComponentCircuitSource extends SWBuildComponentCircuit
 
 # 信号源组件（按钮/开关共用）
 # 负责构建 EqualValues 表达式，并直接依据 buildRef 的按下状态输出信号。
 
 func setPortFlag(_buildDef:SWBuildDefine) -> void:
-	setPinDefine(SwDefine.SW_Dir.UP,SwDefine.CircuitPinType.OUTPUT)
+	setPinDefine(SWDefine.SW_Dir.UP,SWDefine.CircuitPinType.OUTPUT)
 
 func getBuildExpr() -> void:
 	if not pinExprMap.has(buildRef.rotation):
-		pinExprMap[buildRef.rotation] = SwDefine.SWCircuitStruct.new()
-		pinExprMap[buildRef.rotation].optFunc = SwCommon.EqualValues
-		pinExprMap[buildRef.rotation].optFuncName = "SwCommon.EqualValues"
-		pinExprMap[buildRef.rotation].args = [SwDefine.SWBuildPinStruct.new(buildRef,buildRef.rotation)]
+		pinExprMap[buildRef.rotation] = SWDefine.SWCircuitStruct.new()
+		pinExprMap[buildRef.rotation].optFunc = SWCommon.EqualValues
+		pinExprMap[buildRef.rotation].optFuncName = "SWCommon.EqualValues"
+		pinExprMap[buildRef.rotation].args = [SWDefine.SWBuildPinStruct.new(buildRef,buildRef.rotation)]
 
-func getExpr(pinDir:SwDefine.SW_Dir) -> SwDefine.SWCircuitStruct:
+func getExpr(pinDir:SWDefine.SW_Dir) -> SWDefine.SWCircuitStruct:
 	return pinExprMap.get(pinDir,null)
 
-func getValue(dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
+func getValue(dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
 	var btn := buildRef as SWBuildButton
 	if btn == null:
-		return SwDefine.CircuitSignal.NONE
+		return SWDefine.CircuitSignal.NONE
 	if dir != buildRef.rotation:
-		return SwDefine.CircuitSignal.NONE
-	var value = SwDefine.CircuitSignal.HIGH if btn.pressed else SwDefine.CircuitSignal.LOW
+		return SWDefine.CircuitSignal.NONE
+	var value = SWDefine.CircuitSignal.HIGH if btn.pressed else SWDefine.CircuitSignal.LOW
 	#var net:SWNet = pinNetMap.get(buildRef.rotation, null)
 	#if net:
 		#net.curSignal = value

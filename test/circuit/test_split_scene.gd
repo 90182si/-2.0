@@ -10,8 +10,8 @@ extends GutTest
 
 const SPLIT_SCENE_PATH: String = "res://scene/split/sw_split_scene.tscn"
 const ROBOT_SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
-const GRID: Vector2i = SwDefine.GRID_SIZE
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const GRID: Vector2i = SWDefine.GRID_SIZE
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 #切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.STATE_PATH 一致）
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
@@ -75,7 +75,7 @@ func _export_and_save(name: String, specs: Array) -> bool:
 	var all: Array[SWBuildItemDefine] = []
 	for s: Array in specs:
 		var rot: int = int(s[3]) if s.size() > 3 else 0
-		var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+		var b := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		if s.size() > 2:
 			b.set("io_name", str(s[2]))
 		if not mgr.addBuild(b):
@@ -105,7 +105,7 @@ func _export_circuit(name: String, specs: Array) -> bool:
 		#s = [格子, 定义, 可选 io_name, 可选旋转]：输出接口只有一个朝上的端子，
 		#线接在别的面时必须把元件转过去（旋转 2 = 端子朝南）
 		var rot: int = int(s[3]) if s.size() > 3 else 0
-		var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+		var b := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		if s.size() > 2:
 			b.set("io_name", str(s[2]))
 		if not mgr.addBuild(b):
@@ -883,20 +883,20 @@ func test_editor_reset_clears_register_immediately() -> void:
 	await wait_frames(3)
 	assert_true(bool(rb.call("click_build_at", Vector2i(1, 5) * GRID)), "没点中 clk 开关")
 	await wait_frames(3)
-	assert_eq(int(comp.qState), int(SwDefine.CircuitSignal.HIGH), "d=1 上升沿应锁存 1")
+	assert_eq(int(comp.qState), int(SWDefine.CircuitSignal.HIGH), "d=1 上升沿应锁存 1")
 	assert_true(bool(rb.call("click_build_at", Vector2i(1, 7) * GRID)), "没点中 reset 开关")
 	await wait_frames(3)
-	assert_eq(int(comp.qState), int(SwDefine.CircuitSignal.LOW), "reset 高电平应立即异步清 0（编辑器后端路径）")
+	assert_eq(int(comp.qState), int(SWDefine.CircuitSignal.LOW), "reset 高电平应立即异步清 0（编辑器后端路径）")
 	# reset 撤销（下降沿）不得把 Q 置回 1：后端内部锁存必须真的被清掉
 	assert_true(bool(rb.call("click_build_at", Vector2i(1, 7) * GRID)), "没点中 reset 开关（撤销）")
 	await wait_frames(3)
-	assert_eq(int(comp.qState), int(SwDefine.CircuitSignal.LOW), "reset 下降沿不应把 Q 置回 1")
+	assert_eq(int(comp.qState), int(SWDefine.CircuitSignal.LOW), "reset 下降沿不应把 Q 置回 1")
 	# 撤销后正常时钟沿应恢复锁存
 	assert_true(bool(rb.call("click_build_at", Vector2i(1, 5) * GRID)), "没点中 clk 开关（回 0）")
 	await wait_frames(2)
 	assert_true(bool(rb.call("click_build_at", Vector2i(1, 5) * GRID)), "没点中 clk 开关（再上升）")
 	await wait_frames(3)
-	assert_eq(int(comp.qState), int(SwDefine.CircuitSignal.HIGH), "reset 撤销后时钟上升沿应恢复锁存 1")
+	assert_eq(int(comp.qState), int(SWDefine.CircuitSignal.HIGH), "reset 撤销后时钟上升沿应恢复锁存 1")
 
 
 # 寄存器数值也要存在物品内部：每台各自一份，改一台的寄存器不影响别台
@@ -1510,7 +1510,7 @@ func test_right_output_ports_mirror_entity() -> void:
 	shell.right_build.call("apply_output_levels", {"led_out_2": 1})
 	assert_eq(int(out_build.call("outputLevel")), 1, "镜像没生效")
 	assert_eq(int(out_build.get("_display_level")), 1, "显示槽没跟着写（主体不会变色）")
-	assert_eq(int(out_build.get("signal_state")), SwDefine.CircuitSignal.HIGH,
+	assert_eq(int(out_build.get("signal_state")), SWDefine.CircuitSignal.HIGH,
 			"signal_state 没跟着写（元件信息面板的「信号」还显示旧值）")
 
 	shell.right_build.call("apply_output_levels", {"led_out_2": 0})

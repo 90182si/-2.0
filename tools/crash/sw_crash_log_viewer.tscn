@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://g2axgs8o8tcd" path="res://tools/crash/sw_crash_log_viewer.gd" id="1_crash"]
 
-[node name="SwCrashLogViewer" type="PanelContainer"]
+[node name="SWCrashLogViewer" type="PanelContainer"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

@@ -91,7 +91,7 @@ func resetFrameSlots() -> void:
 
 
 # ---------- GPU LED resolve（可选能力；不支持的 backend 返回 false，调用方走 CPU 遍历） ----------
-# 灯泡亮灭 = OR(输入 slot)，语义与 SWBuildCompoentCircuitLed.reCalSignals 一致。
+# 灯泡亮灭 = OR(输入 slot)，语义与 SWBuildComponentCircuitLed.reCalSignals 一致。
 # 按组处理：同组灯泡的输入集合完全相同（典型情况就是多个灯泡接同一根 net），亮灭必然相同。
 # 组表格式（stride 8）：[src_count, gs0..gs3, dst_off, dst_count, 0]，gs = 全局 slot 下标；
 # dsts = 帧槽表，组记录的 dst_off/dst_count 指向它的连续一段（dst_count = 0 表示空/填位）。
@@ -124,7 +124,7 @@ var dbg_set_level_count: int = 0
 
 # ---------- 调色板（静态，与后端无关） ----------
 # wireName(String) -> paletteId(int)；首次遇到线别时经 GetWireColor 惰性注册。
-# 颜色单一真源 SwCommon.GetWireColor(wireName)；实例 custom_data.z 携带 palette_id。
+# 颜色单一真源 SWCommon.GetWireColor(wireName)；实例 custom_data.z 携带 palette_id。
 static var _palette_id_by_wire: Dictionary = {}
 static var _palette_colors: Array = []          # Array[Array[Color]]：每线别 [low, high]
 static var palette_image: Image = null          # RGBA8 2×P：texel(level, palette_id)
@@ -148,7 +148,7 @@ static func _ensure_palette_preregistered() -> void:
 static func register_palette(wire_name: String) -> int:
 	if _palette_id_by_wire.has(wire_name):
 		return _palette_id_by_wire[wire_name]
-	var colors: Array[Color] = SwCommon.GetWireColor(wire_name)
+	var colors: Array[Color] = SWCommon.GetWireColor(wire_name)
 	var id: int = _palette_colors.size()
 	_palette_id_by_wire[wire_name] = id
 	_palette_colors.append(colors)

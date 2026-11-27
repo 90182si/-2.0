@@ -109,7 +109,7 @@ func _init() -> void:
 #纹理扩容/调色板重建后刷新全部共享材质 uniform（遍历 MESH_GROUP）
 func _refresh_texture_uniforms() -> void:
 	if is_inside_tree():
-		get_tree().call_group(SwAtlas.MESH_GROUP, "_resetShaderUniforms")
+		get_tree().call_group(SWAtlas.MESH_GROUP, "_resetShaderUniforms")
 
 func _ready() -> void:
 	#两个子场景同时在树里：告诉它们别在 _exit_tree 里清共享对象池

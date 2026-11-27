@@ -33,7 +33,7 @@ func create_layer_system() -> SWLayerSystem:
 
 func _ready() -> void:
 	sw_draw_manager.set_name("entityDrawManager")
-	sw_draw_manager.setDrawMode(SwDefine.GridDrawMode.ByContent)
+	sw_draw_manager.setDrawMode(SWDefine.GridDrawMode.ByContent)
 	sw_draw_manager.useName = "Entity"
 	_ensure_entity_manager()
 	_ensure_visual()

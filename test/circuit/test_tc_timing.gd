@@ -25,10 +25,10 @@ const CounterTest := preload("res://test/circuit/test_tc_counter.gd")
 # ===== 网表搭建器（与 test_tc_counter 同款）=====
 class Builder:
 	extends RefCounted
-	const DQ: int = SwDefine.SW_Dir.RIGHT
-	const DCLK: int = SwDefine.SW_Dir.UP
-	const DD: int = SwDefine.SW_Dir.LEFT
-	const IN_DIRS: Array = [SwDefine.SW_Dir.LEFT, SwDefine.SW_Dir.DOWN, SwDefine.SW_Dir.UP]
+	const DQ: int = SWDefine.SW_Dir.RIGHT
+	const DCLK: int = SWDefine.SW_Dir.UP
+	const DD: int = SWDefine.SW_Dir.LEFT
+	const IN_DIRS: Array = [SWDefine.SW_Dir.LEFT, SWDefine.SW_Dir.DOWN, SWDefine.SW_Dir.UP]
 	var nl: SWNetlist = SWNetlist.new()
 	var _ids: Array = []
 	var _drv: Array = []

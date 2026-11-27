@@ -49,7 +49,7 @@ func export_netlist(builds: Array) -> SWNetlist:
 	for b in builds:
 		if b == null:
 			continue
-		if SwCommon.IsWireBuild(b):
+		if SWCommon.IsWireBuild(b):
 			continue
 		var comp = b.getCircuitCompoent()
 		if comp == null:
@@ -169,13 +169,13 @@ func bind_program(prog: SWGateProgram) -> void:
 
 # 组件 → 网表元件类型（判据与 SWGateCompiler.compile 的老分支同口径）
 func _classify(comp) -> int:
-	if comp is SWBuildCompoentCircuitClockSiggen or comp is SWBuildCompoentCircuitSource:
+	if comp is SWBuildComponentCircuitClockSiggen or comp is SWBuildComponentCircuitSource:
 		return SWNetlist.DEV_SOURCE
-	if comp is SWBuildCompoentCircuitLed:
+	if comp is SWBuildComponentCircuitLed:
 		return SWNetlist.DEV_LED
 	if comp.isStateful():
 		return SWNetlist.DEV_REG
-	if comp is SWBuildCompoentCircuitNot:
+	if comp is SWBuildComponentCircuitNot:
 		return SWNetlist.DEV_NOT
 	return SWNetlist.DEV_AND
 
@@ -186,9 +186,9 @@ func _io_role(b) -> int:
 	var def = b.buildDefine
 	if def == null:
 		return SWNetlist.ROLE_INTERNAL
-	if def.circuit_component_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+	if def.circuit_component_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 		return SWNetlist.ROLE_INPUT
-	if def.circuit_component_type == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+	if def.circuit_component_type == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		return SWNetlist.ROLE_OUTPUT
 	return SWNetlist.ROLE_INTERNAL
 

@@ -18,7 +18,7 @@ const PHASES: int = 20
 
 
 func _w(cell: Vector2i) -> Vector2i:
-	return cell * SwDefine.GRID_SIZE
+	return cell * SWDefine.GRID_SIZE
 
 
 func test_batch_matches_per_entity() -> void:
@@ -34,7 +34,7 @@ func test_batch_matches_per_entity() -> void:
 	#参考台：手动塞独立 bundle（不走批量），离 pad 足够远不互相挡
 	var ref = sys.spawn_robot(_w(Vector2i(1000, 3000)), 0)
 	assert_not_null(ref, "参考台没放上")
-	ref.set_bundle(SWCirManager.load_bundle(SAVE_NAME))
+	ref.set_bundle(SWCircuitManager.load_bundle(SAVE_NAME))
 	var obs = pad[pad.size() - 1]
 	assert_not_null(obs.batch_grp, "达到阈值后应当走批量")
 	assert_null(ref.batch_grp, "参考台应当走逐台")

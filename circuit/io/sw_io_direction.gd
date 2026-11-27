@@ -1,4 +1,4 @@
-class_name SWIODir extends RefCounted
+class_name SWIODirection extends RefCounted
 
 # ==========================================================================
 # 接口元件的「方向命名」规则（唯一定义处）
@@ -17,7 +17,7 @@ class_name SWIODir extends RefCounted
 # 这套编号：它们没有方向性，接口怎么转都还是原来那个名字、原来那个语义。
 # ==========================================================================
 
-# 下标 = 朝向 / 方向（SwDefine.SW_Dir：0 上/北，1 右/东，2 下/南，3 左/西）
+# 下标 = 朝向 / 方向（SWDefine.SW_Dir：0 上/北，1 右/东，2 下/南，3 左/西）
 const DIR_WORDS: Array[String] = ["north", "east", "south", "west"]
 
 const OUTPUT_PREFIX: String = "output_"

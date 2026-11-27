@@ -1,4 +1,4 @@
-class_name SWBuildCompoentCircuit extends SWBuildCompoent
+class_name SWBuildComponentCircuit extends SWBuildComponent
 
 var buildRef:SWBuildItemDefine = null
 #var expr:String = ""
@@ -45,8 +45,8 @@ func refreshDirMasks() -> void:
 func invalidateDirMasks() -> void:
 	_dirMaskValid = false
 
-var pinNetMap:Dictionary[SwDefine.SW_Dir,SWNet] = {}
-var pinExprMap:Dictionary[SwDefine.SW_Dir,SwDefine.SWCircuitStruct] = {}
+var pinNetMap:Dictionary[SWDefine.SW_Dir,SWNet] = {}
+var pinExprMap:Dictionary[SWDefine.SW_Dir,SWDefine.SWCircuitStruct] = {}
 #表达式构建中标记（防环），由具体电路组件的 getBuildExpr 维护
 var _buildingExpr:bool = false
 
@@ -54,7 +54,7 @@ func setBuildRef(build:SWBuildItemDefine) -> void:
 	buildRef = build
 
 func _init() -> void:
-	#pinExprMap = SwDefine.SWCircuitStruct.new()
+	#pinExprMap = SWDefine.SWCircuitStruct.new()
 	pass
 
 func getBuildIOConnectBuildArr(swBuildManager:SWBuildManager) -> Array:
@@ -67,17 +67,17 @@ func getBuildIOConnectBuildArr(swBuildManager:SWBuildManager) -> Array:
 			linkedBuilds.append({"build":nextBuild,"dir":pinIndex})
 	return linkedBuilds
 	
-func getDirBuild(swBuildManager:SWBuildManager,rot:SwDefine.SW_Dir) -> SWBuildItemDefine:
+func getDirBuild(swBuildManager:SWBuildManager,rot:SWDefine.SW_Dir) -> SWBuildItemDefine:
 	var nextBuild:SWBuildItemDefine = buildRef.getDirBuild(swBuildManager,rot)
 	if not nextBuild:
 		return null
 	var nextCircuitCom = nextBuild.getCircuitCompoent()
 	if not nextCircuitCom:
 		return null
-	var antiDir:SwDefine.SW_Dir = SwDefine.getAntiDir(rot)
+	var antiDir:SWDefine.SW_Dir = SWDefine.getAntiDir(rot)
 	if not nextCircuitCom.isPort(antiDir):
 		return null
-	if SwCommon.IsWireBuild(buildRef) or SwCommon.IsWireBuild(nextBuild):
+	if SWCommon.IsWireBuild(buildRef) or SWCommon.IsWireBuild(nextBuild):
 		return nextBuild
 	if portIsOutput(rot) and nextCircuitCom.portIsInput(antiDir):
 		return nextBuild
@@ -101,24 +101,24 @@ func getNet(swBuildManager:SWBuildManager) -> Array:
 		var nextBuild:SWBuildItemDefine = getDirBuild(swBuildManager,pinIndex)
 		if nextBuild == null:
 			continue
-		var nextBuildCircuitCom:SWBuildCompoentCircuit = nextBuild.getCircuitCompoent()
+		var nextBuildCircuitCom:SWBuildComponentCircuit = nextBuild.getCircuitCompoent()
 		if nextBuildCircuitCom == null:
 			continue
-		var antiDir:SwDefine.SW_Dir = SwDefine.getAntiDir(pinIndex)
+		var antiDir:SWDefine.SW_Dir = SWDefine.getAntiDir(pinIndex)
 		#标记两个建筑物相应端口占用
 		setLinkedPort(pinIndex)
 		nextBuildCircuitCom.setLinkedPort(antiDir)
 		nextBuildCircuitCom.setDriverOrLoader([{"build":buildRef,"pinDir":pinIndex}],[{"build":nextBuildCircuitCom.buildRef,"pinDir":antiDir}])
 	return []
 
-#func getExpr(pinDir:SwDefine.SW_Dir) -> SwDefine.SWCircuitStruct:
+#func getExpr(pinDir:SWDefine.SW_Dir) -> SWDefine.SWCircuitStruct:
 	#return null
 
 #以下为电路逻辑入口，默认空实现，子类按需覆盖
 func getBuildExpr() -> void:
 	pass
 
-func getExpr(_pinDir:SwDefine.SW_Dir) -> SwDefine.SWCircuitStruct:
+func getExpr(_pinDir:SWDefine.SW_Dir) -> SWDefine.SWCircuitStruct:
 	return null
 	
 var _setDriverOrLoaderCallable:Callable = Callable()
@@ -134,28 +134,28 @@ func setDriverOrLoader(drivers:Array,loaders:Array) -> void:
 		var net:SWNet = SWNet.new()
 		net.setNet(drivers,loaders)
 	
-func getValue(dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
-	var sig:SwDefine.CircuitSignal = SwDefine.CircuitSignal.NONE
+func getValue(dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
+	var sig:SWDefine.CircuitSignal = SWDefine.CircuitSignal.NONE
 	if not pinExprMap.has(dir):
 		return sig
-	var cirStr:SwDefine.SWCircuitStruct = pinExprMap[dir]
-	var v = SwCommon.EvalStruct(cirStr)
+	var cirStr:SWDefine.SWCircuitStruct = pinExprMap[dir]
+	var v = SWCommon.EvalStruct(cirStr)
 	if v == 1:
-		sig = SwDefine.CircuitSignal.HIGH
+		sig = SWDefine.CircuitSignal.HIGH
 	else:
-		sig = SwDefine.CircuitSignal.LOW
+		sig = SWDefine.CircuitSignal.LOW
 	return sig
 
-func ff(cirStruct:SwDefine.SWCircuitStruct,visited:Dictionary = {}) -> Array:
+func ff(cirStruct:SWDefine.SWCircuitStruct,visited:Dictionary = {}) -> Array:
 	var result:Array = []
 	if cirStruct == null or visited.has(cirStruct):
 		return result
 	visited[cirStruct]=true
 	for arg in cirStruct.args:
-		if arg is SwDefine.SWBuildPinStruct:
+		if arg is SWDefine.SWBuildPinStruct:
 			#叶子：直接依赖的引脚
 			result.append(arg.build.id)
-		elif arg is SwDefine.SWCircuitStruct:
+		elif arg is SWDefine.SWCircuitStruct:
 			#子树：继续向下递归
 			result.append_array(ff(arg,visited))
 	return result
@@ -171,20 +171,20 @@ func getDependBuildIds() -> Array[int]:
 func setPortFlag(_buildDef:SWBuildDefine) -> void:
 	pass
 
-func setPinDefine(pinDir:SwDefine.SW_Dir,define:SwDefine.CircuitPinType) -> void:
+func setPinDefine(pinDir:SWDefine.SW_Dir,define:SWDefine.CircuitPinType) -> void:
 	_dirMaskValid = false
-	if define == SwDefine.CircuitPinType.INPUT:
+	if define == SWDefine.CircuitPinType.INPUT:
 		pinDefineBit = pinDefineBit & (0b11111-(1<<pinDir))
-	elif define == SwDefine.CircuitPinType.OUTPUT:
+	elif define == SWDefine.CircuitPinType.OUTPUT:
 		pinDefineBit = pinDefineBit | (1<<pinDir)
-	elif define == SwDefine.CircuitPinType.WIRE:
+	elif define == SWDefine.CircuitPinType.WIRE:
 		pinDefineBit = 0b10000
 	pinConBit = pinConBit | (1<<pinDir)
 	
-func setPinValue(pinDir:SwDefine.SW_Dir,value:SwDefine.CircuitSignal) -> void:
-	if value == SwDefine.CircuitSignal.HIGH:
+func setPinValue(pinDir:SWDefine.SW_Dir,value:SWDefine.CircuitSignal) -> void:
+	if value == SWDefine.CircuitSignal.HIGH:
 		pinValueBit = pinValueBit & (1<<(3-pinDir))
-	elif value == SwDefine.CircuitSignal.LOW or value == SwDefine.CircuitSignal.NONE:
+	elif value == SWDefine.CircuitSignal.LOW or value == SWDefine.CircuitSignal.NONE:
 		pinValueBit = pinValueBit & (0b11111-(1<<(3-pinDir)))
 
 func isPort(value:int) -> bool:
@@ -207,11 +207,11 @@ func portIsInput(value:int) -> bool:
 		return true
 	return pinDefineBit&(1<<newValue) == 0
 
-func isLinkedPort(dir:SwDefine.SW_Dir) -> bool:
+func isLinkedPort(dir:SWDefine.SW_Dir) -> bool:
 	var newValue = posmod(dir - buildRef.rotation, 4)
 	return (linkedPort&(1<<newValue)) > 0
 
-func setLinkedPort(dir:SwDefine.SW_Dir) -> void:
+func setLinkedPort(dir:SWDefine.SW_Dir) -> void:
 	var newValue = posmod(dir - buildRef.rotation, 4)
 	linkedPort|=(1<<newValue)
 	
@@ -222,7 +222,7 @@ func resetPortState() -> void:
 	_buildingExpr = false
 	_dirMaskValid = false
 
-func getWireGroupBuilds(swBuildManager:SWBuildManager,wireBuild:SWBuildItemDefine,srcDir:SwDefine.SW_Dir) -> Array:
+func getWireGroupBuilds(swBuildManager:SWBuildManager,wireBuild:SWBuildItemDefine,srcDir:SWDefine.SW_Dir) -> Array:
 	var wireGroup:Array = []
 	var visited:Dictionary[Vector2i,bool] = {}
 	var wireBuildQueue:Array = [{"build":wireBuild,"dir":srcDir}]
@@ -236,10 +236,10 @@ func getWireGroupBuilds(swBuildManager:SWBuildManager,wireBuild:SWBuildItemDefin
 		for neiBuildItem:Dictionary in neiBuilds:
 			var neiBuild = neiBuildItem["build"]
 			var neiDir = neiBuildItem["dir"]
-			if not SwCommon.IsWireBuild(neiBuild):
+			if not SWCommon.IsWireBuild(neiBuild):
 				continue
 			if wBuild is SWBuildWireCross:
-				if neiDir != dir and neiDir != SwDefine.getAntiDir(dir):
+				if neiDir != dir and neiDir != SWDefine.getAntiDir(dir):
 					continue
 			if visited.has(neiBuild.buildAxisPos):
 				continue
@@ -271,7 +271,7 @@ func evalOutput() -> int:
 
 #某方向所连 net 的电平（HIGH 记为 1）。
 #按源输入解析：上游驱动门在本轮内会先算好，读到的永远不是中间电平
-func netBit(dir:SwDefine.SW_Dir) -> int:
+func netBit(dir:SWDefine.SW_Dir) -> int:
 	if not _dirMaskValid:
 		refreshDirMasks()
 	var net:SWNet = inNets[dir]
@@ -284,7 +284,7 @@ func netBit(dir:SwDefine.SW_Dir) -> int:
 	var cc:SWCircuitControl = net.circuit
 	if cc != null and cc.backfill_net_signal and net.sigEpoch != cc._curEpoch:
 		cc.resolveNetSignal(net)
-	return 1 if net.curSignal == SwDefine.CircuitSignal.HIGH else 0
+	return 1 if net.curSignal == SWDefine.CircuitSignal.HIGH else 0
 
 func initPortState(swBuildManager:SWBuildManager) -> void:
 	pass

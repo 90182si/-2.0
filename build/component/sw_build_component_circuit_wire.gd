@@ -1,28 +1,28 @@
-class_name SWBuildCompoentCircuitWire extends SWBuildCompoentCircuit
+class_name SWBuildComponentCircuitWire extends SWBuildComponentCircuit
 
 var net:SWNet = null
 
 func setPortFlag(_buildDef:SWBuildDefine) -> void:
-	setPinDefine(SwDefine.SW_Dir.UP,SwDefine.CircuitPinType.WIRE)
-	setPinDefine(SwDefine.SW_Dir.RIGHT,SwDefine.CircuitPinType.WIRE)
-	setPinDefine(SwDefine.SW_Dir.DOWN,SwDefine.CircuitPinType.WIRE)
-	setPinDefine(SwDefine.SW_Dir.LEFT,SwDefine.CircuitPinType.WIRE)
+	setPinDefine(SWDefine.SW_Dir.UP,SWDefine.CircuitPinType.WIRE)
+	setPinDefine(SWDefine.SW_Dir.RIGHT,SWDefine.CircuitPinType.WIRE)
+	setPinDefine(SWDefine.SW_Dir.DOWN,SWDefine.CircuitPinType.WIRE)
+	setPinDefine(SWDefine.SW_Dir.LEFT,SWDefine.CircuitPinType.WIRE)
 
 func setDriverOrLoader(drivers:Array,loaders:Array) -> void:
 	loaders = []
 	net.setNet(drivers,loaders)
 		
-#func getDirBuild(swBuildManager:SWBuildManager,rot:SwDefine.SW_Dir) -> SWBuildItemDefine:
+#func getDirBuild(swBuildManager:SWBuildManager,rot:SWDefine.SW_Dir) -> SWBuildItemDefine:
 	#var nextBuild:SWBuildItemDefine = buildRef.getDirBuild(swBuildManager,rot)
 	#if not nextBuild:
 		#return null
 	#var nextCircuitCom = nextBuild.getCircuitCompoent()
 	#if not nextCircuitCom:
 		#return null
-	#var antiDir:SwDefine.SW_Dir = SwDefine.getAntiDir(rot)
+	#var antiDir:SWDefine.SW_Dir = SWDefine.getAntiDir(rot)
 	#if not nextCircuitCom.isPort(antiDir):
 		#return null
-	#if SwCommon.IsWireBuild(buildRef) or SwCommon.IsWireBuild(nextBuild):
+	#if SWCommon.IsWireBuild(buildRef) or SWCommon.IsWireBuild(nextBuild):
 		#return nextBuild
 	#if portIsOutput(rot) and nextCircuitCom.portIsInput(antiDir):
 		#return nextBuild
@@ -41,12 +41,12 @@ func getNet(swBuildManager:SWBuildManager) -> Array:
 		var nextBuild:SWBuildItemDefine = getDirBuild(swBuildManager,pinIndex)
 		if nextBuild == null:
 			continue
-		var nextBuildCircuitCom:SWBuildCompoentCircuit = nextBuild.getCircuitCompoent()
+		var nextBuildCircuitCom:SWBuildComponentCircuit = nextBuild.getCircuitCompoent()
 		if nextBuildCircuitCom == null:
 			continue
-		var antiDir:SwDefine.SW_Dir = SwDefine.getAntiDir(pinIndex)
+		var antiDir:SWDefine.SW_Dir = SWDefine.getAntiDir(pinIndex)
 		#标记两个建筑物相应端口占用
-		if SwCommon.IsWireBuild(nextBuild):
+		if SWCommon.IsWireBuild(nextBuild):
 			continue
 		if nextBuildCircuitCom.portIsInput(antiDir):
 			setLinkedPort(pinIndex)
@@ -65,10 +65,10 @@ func connectWireGroup(swBuildManager:SWBuildManager) -> void:
 			wireNet.wireGroup.addWireBuild(wBuild)
 		wireNet.buildChunkIndex()
 
-func getValue(_dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
-	return SwDefine.CircuitSignal.NONE
+func getValue(_dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
+	return SWDefine.CircuitSignal.NONE
 
-func setNet(srcNet:SWNet,dir:SwDefine.SW_Dir) -> void:
+func setNet(srcNet:SWNet,dir:SWDefine.SW_Dir) -> void:
 	net = srcNet
 	if srcNet:
 		net.wireGroup.wireName = buildRef.buildDefine.buildName
@@ -76,7 +76,7 @@ func setNet(srcNet:SWNet,dir:SwDefine.SW_Dir) -> void:
 		pinNetMap[pinIndex] = srcNet
 	invalidateDirMasks()
 	
-func setValue(dir:SwDefine.SW_Dir,value:SwDefine.CircuitSignal) -> void:
+func setValue(dir:SWDefine.SW_Dir,value:SWDefine.CircuitSignal) -> void:
 	buildRef.buildStateChanged(value)
 	pass
 

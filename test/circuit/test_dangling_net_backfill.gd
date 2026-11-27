@@ -41,7 +41,7 @@ func _prog_with_dangling() -> SWGateProgram:
 	var bs: Variant = _bs()
 	var hold: Variant = _hold()
 	hold._left_mouse_pressed = true
-	var t: SWBuildItemDefine = SwDefine.SWBuildCreator(Vector2i.ZERO, IO_DEF, 0, true)
+	var t: SWBuildItemDefine = SWDefine.SWBuildCreator(Vector2i.ZERO, IO_DEF, 0, true)
 	var builds: Array[SWBuildItemDefine] = [t]
 	bs.on_hold_idle_builds(builds, [Vector2i.ZERO], false)
 	await _frames(6)

@@ -1,6 +1,6 @@
 class_name SWObjectPool extends Node
-
-# 启动预热数量：够撑过首屏即可；超过首屏的 chunk 按需 new 并在归还时自然入池，
+# 注意：autoload 名是 SWObjectPoolNode（project.godot），**不能**与这里的 class_name 同名，
+# 否则报 Parse Error: Class "SWObjectPool" hides an autoload singleton。
 # 不再启动就 instantiate 上千个 MultiMeshInstance2D 占内存。
 const max_chunk_pool = 128
 # 按照 GridDrawMode 分池：地图平铺 / 内容 / 手持 / 手持阴影 各自一组对象
@@ -14,26 +14,26 @@ static func _get_pool(dict:Dictionary, mode:int) -> Dictionary:
 
 static func InitSWChunkDataObject() -> void:
 	# 预热地图平铺（Tiling）用的对象池；其他模式按需创建
-	var del_pool := _get_pool(delChunkDataObjectArr, SwDefine.GridDrawMode.Tiling)
+	var del_pool := _get_pool(delChunkDataObjectArr, SWDefine.GridDrawMode.Tiling)
 	#幂等：已预热则跳过，避免反复实例化场景时向 static 池重复追加
 	if del_pool.size() > 0:
 		return
 	for index in range(max_chunk_pool):
-		var chunkData:SwDefine.SWDrawChunkData = SwDefine.SWDrawChunkData.new()
+		var chunkData:SWDefine.SWDrawChunkData = SWDefine.SWDrawChunkData.new()
 		chunkData.init()
 		del_pool[chunkData] = true
 		
-static func GetSWChunkDataObject(drawMode:SwDefine.GridDrawMode) -> SwDefine.SWDrawChunkData:
+static func GetSWChunkDataObject(drawMode:SWDefine.GridDrawMode) -> SWDefine.SWDrawChunkData:
 	var used_pool := _get_pool(chunkDataObjectArr, drawMode)
 	var del_pool := _get_pool(delChunkDataObjectArr, drawMode)
 	if del_pool.size() == 0:
-		var chunkData:SwDefine.SWDrawChunkData = SwDefine.SWDrawChunkData.new()
+		var chunkData:SWDefine.SWDrawChunkData = SWDefine.SWDrawChunkData.new()
 		chunkData.init()
 		used_pool[chunkData] = true
 		return chunkData
 	else:
 		# 直接取第一个 key，避免 keys() 每帧复制整个空闲池（池内有上千个对象）
-		var chunkData:SwDefine.SWDrawChunkData = null
+		var chunkData:SWDefine.SWDrawChunkData = null
 		for k in del_pool:
 			chunkData = k
 			break
@@ -43,9 +43,9 @@ static func GetSWChunkDataObject(drawMode:SwDefine.GridDrawMode) -> SwDefine.SWD
 		chunkData.init()
 		return chunkData
 	
-static func DelSWChunkDataObject(chunkData:SwDefine.SWDrawChunkData) -> void:
+static func DelSWChunkDataObject(chunkData:SWDefine.SWDrawChunkData) -> void:
 	# 根据当前 mesh_instance 使用的绘制模式，归还到对应的池中
-	var mode: int = SwDefine.GridDrawMode.Tiling
+	var mode: int = SWDefine.GridDrawMode.Tiling
 	if chunkData.mesh_instance:
 		mode = chunkData.mesh_instance._drawMode
 	var used_pool := _get_pool(chunkDataObjectArr, mode)

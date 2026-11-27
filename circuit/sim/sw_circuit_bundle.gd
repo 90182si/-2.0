@@ -7,7 +7,7 @@ class_name SWCircuitBundle extends RefCounted
 #   外：名称接口（clk / move / rotation → 写入源槽 / 读取 net 槽）
 #   里：prog（compile_netlist 的产物）+ SWLogicRuntime（自持状态）
 #
-# 为什么要它：机器人场景没有电路层，拿不到 SWBuildCompoentCircuit / SWNet；
+# 为什么要它：机器人场景没有电路层，拿不到 SWBuildComponentCircuit / SWNet；
 # 但 SWNetlist → SWGateCompiler.compile_netlist → SWLogicRuntime 这条链本来就只吃整数表，
 # 所以「导出一次、离线跑很多次」是免费的。
 #
@@ -23,7 +23,7 @@ var netlist: SWNetlist = null
 var prog: SWGateProgram = null
 var runtime: SWLogicRuntime = null
 
-# ===== TC 事件内核（灰度，见 SwDefine.tc_sim_enabled）=====
+# ===== TC 事件内核（灰度，见 SWDefine.tc_sim_enabled）=====
 # use_tc=true 时 tick / 读写全部走 SWTCSim（门级事件驱动）；旧 runtime 仍建好并
 # 同步接收源写入，作为回退基线与对拍参照（切回 use_tc=false 不丢输入状态）。
 # 寄存器状态在 enable_tc 切换时从 runtime 搬运（接管边界不倒带）。
@@ -122,9 +122,9 @@ func setup_from_netlist(nl: SWNetlist, ins: Array, outs: Array, src_levels: Arra
 			break
 	_needs_cascade = _compute_needs_cascade()
 	_src_dirty = true
-	# 灰度开关在 setup 时读取：默认旧内核，SwDefine.tc_sim_enabled=true 才换心
-	_tc_flag_seen = SwDefine.tc_sim_enabled
-	if SwDefine.tc_sim_enabled:
+	# 灰度开关在 setup 时读取：默认旧内核，SWDefine.tc_sim_enabled=true 才换心
+	_tc_flag_seen = SWDefine.tc_sim_enabled
+	if SWDefine.tc_sim_enabled:
 		_set_tc(true)              # 经旗标启用 → 不钉住，UI 旗标变化照常接管
 
 
@@ -278,12 +278,12 @@ func apply_regs(regs: Array) -> void:
 		var idx: int = netlist.reg_devs.find(dev)
 		if idx < 0 or idx >= q.size():
 			continue
-		if int(rec.get("q", SwDefine.CircuitSignal.LOW)) == SwDefine.CircuitSignal.HIGH:
+		if int(rec.get("q", SWDefine.CircuitSignal.LOW)) == SWDefine.CircuitSignal.HIGH:
 			q[idx] = 1
-		var clk: int = int(rec.get("clk", SwDefine.CircuitSignal.LOW))
-		if clk == SwDefine.CircuitSignal.HIGH:
+		var clk: int = int(rec.get("clk", SWDefine.CircuitSignal.LOW))
+		if clk == SWDefine.CircuitSignal.HIGH:
 			lc[idx] = 1
-		elif clk == SwDefine.CircuitSignal.LOW:
+		elif clk == SWDefine.CircuitSignal.LOW:
 			lc[idx] = 0
 	runtime.init_reg_state(q, lc)
 	if tc != null:
@@ -699,11 +699,11 @@ func describe() -> String:
 
 
 # ===== TC 内核切换与结果打包 =====
-# 全局灰度旗标懒同步：UI 只改 SwDefine.tc_sim_enabled，各 bundle 在下一次 tick
+# 全局灰度旗标懒同步：UI 只改 SWDefine.tc_sim_enabled，各 bundle 在下一次 tick
 # 察觉旗标变化就自动换心（UI 不必枚举活 bundle）。只对「旗标变化」反应，不与
 # use_tc 比对——显式 enable_tc(true) 的单 bundle 覆盖（对拍测试用）不会被回退。
 func _tc_sync_flag() -> void:
-	var flag: bool = SwDefine.tc_sim_enabled
+	var flag: bool = SWDefine.tc_sim_enabled
 	if flag == _tc_flag_seen:
 		return
 	_tc_flag_seen = flag

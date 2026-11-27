@@ -10,11 +10,11 @@ extends GutTest
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_tc_bundle_parity.gd
 # ==========================================================================
 
-const DIR_Q: int = SwDefine.SW_Dir.RIGHT
-const DIR_CLK: int = SwDefine.SW_Dir.UP
-const DIR_D: int = SwDefine.SW_Dir.LEFT
-const DIR_A: int = SwDefine.SW_Dir.LEFT
-const DIR_B: int = SwDefine.SW_Dir.DOWN
+const DIR_Q: int = SWDefine.SW_Dir.RIGHT
+const DIR_CLK: int = SWDefine.SW_Dir.UP
+const DIR_D: int = SWDefine.SW_Dir.LEFT
+const DIR_A: int = SWDefine.SW_Dir.LEFT
+const DIR_B: int = SWDefine.SW_Dir.DOWN
 
 
 # ins 按 nl.src_devs 序命名 s0..；outs 按 nl.led_devs 序命名 o0..
@@ -288,22 +288,22 @@ func test_bundle_write_input_bits_parity() -> void:
 
 
 func test_flag_setup_routing() -> void:
-	var prev: bool = SwDefine.tc_sim_enabled
-	SwDefine.tc_sim_enabled = true
+	var prev: bool = SWDefine.tc_sim_enabled
+	SWDefine.tc_sim_enabled = true
 	var nl := _nl_comb()
 	var b := _bundle(nl, false)      # _bundle 不手动 enable，全靠 setup 读旗标
 	assert_true(b.use_tc and b.tc != null, "旗标 true → setup 自动换心")
-	SwDefine.tc_sim_enabled = false
+	SWDefine.tc_sim_enabled = false
 	var b2 := _bundle(nl, false)
 	assert_false(b2.use_tc or b2.tc != null, "旗标 false → 旧内核")
 	assert_true(b.use_tc, "已建 bundle 不会立刻被旗标回拨影响（下一拍才懒同步）")
-	SwDefine.tc_sim_enabled = prev
+	SWDefine.tc_sim_enabled = prev
 
 
 func test_flag_lazy_sync_mid_run() -> void:
 	# UI 开关语义：只改全局旗标，bundle 下一拍自动换心；两个方向都搬状态不倒带
-	var prev: bool = SwDefine.tc_sim_enabled
-	SwDefine.tc_sim_enabled = false
+	var prev: bool = SWDefine.tc_sim_enabled
+	SWDefine.tc_sim_enabled = false
 	var nl := _nl_shift2()
 	var b := _bundle(nl, false)
 	var ref_old := _bundle(nl, false)
@@ -318,7 +318,7 @@ func test_flag_lazy_sync_mid_run() -> void:
 		_drive_pair(ref_old, ref_tc, [0, 1])
 	assert_false(b.use_tc, "旗标 false → 旧内核")
 	# 拨旗标（等价 UI CheckButton）→ 下一拍自动切 TC
-	SwDefine.tc_sim_enabled = true
+	SWDefine.tc_sim_enabled = true
 	_drive_pair(ref_old, b, [1, 0])
 	_drive_pair(ref_old, ref_tc, [1, 0])
 	assert_true(b.use_tc and b.tc != null, "旗标变化 → 懒同步换心")
@@ -332,7 +332,7 @@ func test_flag_lazy_sync_mid_run() -> void:
 		_drive_pair(ref_old, b, [0, k % 2])
 		_drive_pair(ref_old, ref_tc, [0, k % 2])
 	# 旗标回拨 → 下一拍自动回旧内核，寄存器搬回不倒带
-	SwDefine.tc_sim_enabled = false
+	SWDefine.tc_sim_enabled = false
 	_drive_pair(ref_old, b, [1, 1])
 	assert_false(b.use_tc or b.tc != null, "旗标回拨 → 回旧内核")
 	for k in 3:
@@ -342,20 +342,20 @@ func test_flag_lazy_sync_mid_run() -> void:
 		assert_eq(b.runtime.slot_vals[ni], ref_old.runtime.slot_vals[ni], "回退后 net%d" % ni)
 	for i in nl.reg_devs.size():
 		assert_eq(b.runtime.reg_state[i * 2], ref_old.runtime.reg_state[i * 2], "回退后 reg%d" % i)
-	SwDefine.tc_sim_enabled = prev
+	SWDefine.tc_sim_enabled = prev
 
 
 func test_explicit_override_not_reverted() -> void:
 	# 显式 enable_tc(true) 的单 bundle 覆盖（对拍用）不被懒同步回退
-	var prev: bool = SwDefine.tc_sim_enabled
-	SwDefine.tc_sim_enabled = false
+	var prev: bool = SWDefine.tc_sim_enabled
+	SWDefine.tc_sim_enabled = false
 	var nl := _nl_comb()
 	var b := _bundle(nl, true)
 	for k in 3:
 		b.set_input("s0", k % 2)
 		b.tick_fast()
 		assert_true(b.use_tc and b.tc != null, "显式覆盖不被旗标 false 回退")
-	SwDefine.tc_sim_enabled = prev
+	SWDefine.tc_sim_enabled = prev
 
 
 func test_beat_fallback_under_tc() -> void:

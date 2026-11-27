@@ -2,23 +2,23 @@ extends Node
 
 # 新建脚本的 class_name 要等编辑器重扫全局类缓存才认得，headless 跑测不重扫，
 # 所以组件工厂里一律走 preload，不在工厂里直接写类名
-const COMPONENT_EXT_INPUT := preload("res://build/component/sw_build_compoent_circuit_ext_input.gd")
-const COMPONENT_EXT_OUTPUT := preload("res://build/component/sw_build_compoent_circuit_ext_output.gd")
+const COMPONENT_EXT_INPUT := preload("res://build/component/sw_build_component_circuit_ext_input.gd")
+const COMPONENT_EXT_OUTPUT := preload("res://build/component/sw_build_component_circuit_ext_output.gd")
 
 static var id = 0
 static func GenNextBuildId() -> int:
 	id += 1
 	return id
 	
-static func GetAngleBySWDir(dir:SwDefine.SW_Dir) -> int:
+static func GetAngleBySWDir(dir:SWDefine.SW_Dir) -> int:
 	match dir:
-		SwDefine.SW_Dir.UP:
+		SWDefine.SW_Dir.UP:
 			return 0
-		SwDefine.SW_Dir.DOWN:
+		SWDefine.SW_Dir.DOWN:
 			return 180
-		SwDefine.SW_Dir.RIGHT:
+		SWDefine.SW_Dir.RIGHT:
 			return 270
-		SwDefine.SW_Dir.LEFT:
+		SWDefine.SW_Dir.LEFT:
 			return 90
 	return 0
 
@@ -51,15 +51,15 @@ static func GetNodesInGroupInScene(n: Node, group: String) -> Array:
 
 #获取某个位置对应网格的起始坐标
 static func GetGridPos(worldPos:Vector2i) -> Vector2i:
-	var pos1 = Vector2(worldPos)/Vector2(SwDefine.GRID_SIZE)
+	var pos1 = Vector2(worldPos)/Vector2(SWDefine.GRID_SIZE)
 	var pos = pos1.floor()
-	var gridPos:Vector2i = Vector2i(pos)*SwDefine.GRID_SIZE
+	var gridPos:Vector2i = Vector2i(pos)*SWDefine.GRID_SIZE
 	return gridPos
 
 static func GetChunkPos(worldPos:Vector2i) -> Vector2i:
-	var pos1 = Vector2(worldPos)/(Vector2(SwDefine.GRID_SIZE)*SwDefine.CHUNK_SIZE)
+	var pos1 = Vector2(worldPos)/(Vector2(SWDefine.GRID_SIZE)*SWDefine.CHUNK_SIZE)
 	var pos = pos1.floor()
-	var chunkPos:Vector2i = Vector2i(pos)*SwDefine.GRID_SIZE*SwDefine.CHUNK_SIZE
+	var chunkPos:Vector2i = Vector2i(pos)*SWDefine.GRID_SIZE*SWDefine.CHUNK_SIZE
 	return chunkPos
 
 #以rotCenter为旋转中心，对srcPos旋转deg度
@@ -69,42 +69,42 @@ static func RotationPos(srcPos:Vector2,deg:float,rotCenter:Vector2) -> Vector2:
 	return (srcPos - rotCenter).rotated(deg_to_rad(deg)) + rotCenter
 
 static func IsWireBuild(build:SWBuildItemDefine) -> bool:
-	if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE \
-		or build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE_BRIDGE \
-		or build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE_TUNNEL:
+	if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE \
+		or build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE_BRIDGE \
+		or build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE_TUNNEL:
 		return true
 	return false
 	
 static func IsWireEndBuild(build:SWBuildItemDefine) -> bool:
-	if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.LED:
+	if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.LED:
 		return true
 	return false
 	
-static func CreateCompoent(compoentType:SwDefine.BuildCompoentType) -> SWBuildCompoent:
+static func CreateCompoent(compoentType:SWDefine.BuildCompoentType) -> SWBuildComponent:
 	match compoentType:
-		SwDefine.BuildCompoentType.CIRCUIT:
-			return SWBuildCompoentCircuit.new()
-		SwDefine.BuildCompoentType.CIRCUIT_WIRE:
-			return SWBuildCompoentCircuitWire.new()
-		SwDefine.BuildCompoentType.CIRCUIT_WIRE_CROSS:
-			return SWBuildCompoentCircuitWireCross.new()
-		SwDefine.BuildCompoentType.CIRCUIT_SOURCE:
-			return SWBuildCompoentCircuitSource.new()
-		SwDefine.BuildCompoentType.CIRCUIT_LED:
-			return SWBuildCompoentCircuitLed.new()
-		SwDefine.BuildCompoentType.CIRCUIT_NOT:
-			return SWBuildCompoentCircuitNot.new()
-		SwDefine.BuildCompoentType.RENDER_ABLE:
-			return SWBuildCompoentRenderable.new()
-		SwDefine.BuildCompoentType.CIRCUIT_WIRE_TUNNEL:
-			return SWBuildCompoentCircuitTunnel.new()
-		SwDefine.BuildCompoentType.CIRCUIT_CLOCK_SIGGEN:
-			return SWBuildCompoentCircuitClockSiggen.new()
-		SwDefine.BuildCompoentType.CIRCUIT_REGISTER:
-			return SWBuildCompoentCircuitRegister.new()
-		SwDefine.BuildCompoentType.CIRCUIT_EXT_INPUT:
+		SWDefine.BuildCompoentType.CIRCUIT:
+			return SWBuildComponentCircuit.new()
+		SWDefine.BuildCompoentType.CIRCUIT_WIRE:
+			return SWBuildComponentCircuitWire.new()
+		SWDefine.BuildCompoentType.CIRCUIT_WIRE_CROSS:
+			return SWBuildComponentCircuitWireCross.new()
+		SWDefine.BuildCompoentType.CIRCUIT_SOURCE:
+			return SWBuildComponentCircuitSource.new()
+		SWDefine.BuildCompoentType.CIRCUIT_LED:
+			return SWBuildComponentCircuitLed.new()
+		SWDefine.BuildCompoentType.CIRCUIT_NOT:
+			return SWBuildComponentCircuitNot.new()
+		SWDefine.BuildCompoentType.RENDER_ABLE:
+			return SWBuildComponentRenderable.new()
+		SWDefine.BuildCompoentType.CIRCUIT_WIRE_TUNNEL:
+			return SWBuildComponentCircuitTunnel.new()
+		SWDefine.BuildCompoentType.CIRCUIT_CLOCK_SIGGEN:
+			return SWBuildComponentCircuitClockSiggen.new()
+		SWDefine.BuildCompoentType.CIRCUIT_REGISTER:
+			return SWBuildComponentCircuitRegister.new()
+		SWDefine.BuildCompoentType.CIRCUIT_EXT_INPUT:
 			return COMPONENT_EXT_INPUT.new()
-		SwDefine.BuildCompoentType.CIRCUIT_EXT_OUTPUT:
+		SWDefine.BuildCompoentType.CIRCUIT_EXT_OUTPUT:
 			return COMPONENT_EXT_OUTPUT.new()
 	return null
 
@@ -129,7 +129,7 @@ static func NextEvalEpoch() -> int:
 	return evalEpoch
 
 #求值一个表达式节点；同一轮次内共享子树只计算一次，避免重复递归导致的指数级耗时
-static func EvalStruct(cirStruct:SwDefine.SWCircuitStruct) -> int:
+static func EvalStruct(cirStruct:SWDefine.SWCircuitStruct) -> int:
 	if cirStruct == null:
 		return 0
 	if cirStruct.cachedEpoch == evalEpoch:
@@ -165,11 +165,11 @@ static func NotValues(args: Array) -> int:
 	var arg = null
 	if args.size() > 0:
 		arg = args[0]
-	if arg is SwDefine.SWBuildPinStruct:
-		if arg.build.getCircuitCompoent().getValue(arg.dir) == SwDefine.CircuitSignal.HIGH:
+	if arg is SWDefine.SWBuildPinStruct:
+		if arg.build.getCircuitCompoent().getValue(arg.dir) == SWDefine.CircuitSignal.HIGH:
 			return 0
 		return 1
-	elif arg is SwDefine.SWCircuitStruct:
+	elif arg is SWDefine.SWCircuitStruct:
 		return 1-EvalStruct(arg)
 	return 0
 
@@ -177,11 +177,11 @@ static func EqualValues(args: Array) -> int:
 	var arg = null
 	if args.size() > 0:
 		arg = args[0]
-	if arg is SwDefine.SWBuildPinStruct:
-		if arg.build.getCircuitCompoent().getValue(arg.dir) == SwDefine.CircuitSignal.HIGH:
+	if arg is SWDefine.SWBuildPinStruct:
+		if arg.build.getCircuitCompoent().getValue(arg.dir) == SWDefine.CircuitSignal.HIGH:
 			return 1
 		return 0
-	elif arg is SwDefine.SWCircuitStruct:
+	elif arg is SWDefine.SWCircuitStruct:
 		return EvalStruct(arg)
 	return 0
 

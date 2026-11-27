@@ -26,7 +26,7 @@ func _boot(save_name: String = SAVE_NAME) -> bool:
 		push_error("存档加载失败: " + save_name)
 		return false
 	# 存档视口可能落在 LOD 档位（降级期间颜色按设计冻结），本文件断言全分辨率下的补丁
-	SwAtlas.set_lod(0)
+	SWAtlas.set_lod(0)
 	assert_gt(harness.force_load_all_chunks(), 0, "没有任何区块被构建出来")
 	return true
 
@@ -62,7 +62,7 @@ func test_content_change_rebuilds_chunk() -> void:
 
 	#再放回同一格：放置同样属于内容变化，实例数应当涨回来
 	#（不做电路重连，部件数可能与原来不同，所以只要求变多）
-	var placed: SWBuildItemDefine = SwDefine.SWBuildCreator(freedPos, removed.buildDefine, removed.rotation)
+	var placed: SWBuildItemDefine = SWDefine.SWBuildCreator(freedPos, removed.buildDefine, removed.rotation)
 	assert_true(sys.build_manager.addBuild(placed), "放置建筑失败，位置 %s" % str(freedPos))
 	dm.updataChunks(notify)
 	harness.flush_draw_queue()
@@ -103,7 +103,7 @@ func test_mixed_wire_palette_survives_patch() -> void:
 			var b: SWBuildItemDefine = s["build"]
 			var net: SWNet = s["net"]
 			var mi: SWMultiMeshInstance2D = s["mi"]
-			var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
+			var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
 			var idx: int = int(mi._slotStart[b]) * stride
 			var net_id: int = int(mi._cpuBuffer[idx + 13])
 			var pal_id: int = int(mi._cpuBuffer[idx + 14])
@@ -115,7 +115,7 @@ func test_mixed_wire_palette_survives_patch() -> void:
 				bad.append("%s@%s palette=%d want=%d" % [b.buildDefine.buildName, str(b.buildAxisPos), pal_id, want_pal])
 			var lv: float = SWSignalTexture.instance.image.get_pixel(
 					net.netId % SWSignalTexture.TEX_COLS, net.netId / SWSignalTexture.TEX_COLS).r
-			var want_lv: float = 1.0 if net.curSignal == SwDefine.CircuitSignal.HIGH else 0.0
+			var want_lv: float = 1.0 if net.curSignal == SWDefine.CircuitSignal.HIGH else 0.0
 			if not is_equal_approx(lv, want_lv):
 				bad.append("%s@%s level=%.0f want=%.0f" % [b.buildDefine.buildName, str(b.buildAxisPos), lv, want_lv])
 		assert_eq(bad.size(), 0, "第 %d 拍混接 net 采样数据不一致：%s" % [
@@ -126,12 +126,12 @@ func test_mixed_wire_palette_survives_patch() -> void:
 func _collect_mixed_net_wires(sys: SWBuildLayerSystem, dm) -> Array:
 	var by_net: Dictionary = {}
 	for b: SWBuildItemDefine in sys.build_manager.getAllBuilds():
-		if b.buildDefine.circuit_component_type != SwDefine.CircuitComponentType.WIRE or b.in_loop:
+		if b.buildDefine.circuit_component_type != SWDefine.CircuitComponentType.WIRE or b.in_loop:
 			continue
 		var wire_name: String = b.buildDefine.buildName
 		if wire_name != "电线A" and wire_name != "电线B":
 			continue
-		var cir: SWBuildCompoentCircuit = b.getCircuitCompoent()
+		var cir: SWBuildComponentCircuit = b.getCircuitCompoent()
 		var net: SWNet = null
 		for d in 4:
 			net = cir.pinNetMap.get(d, null)
@@ -139,7 +139,7 @@ func _collect_mixed_net_wires(sys: SWBuildLayerSystem, dm) -> Array:
 				break
 		if net == null:
 			continue
-		var cp: Vector2i = SwCommon.GetChunkPos(b.buildAxisPos)
+		var cp: Vector2i = SWCommon.GetChunkPos(b.buildAxisPos)
 		if not dm._chunkInstance.has(cp):
 			continue
 		var mi: SWMultiMeshInstance2D = dm._chunkInstance[cp].mesh_instance
@@ -216,7 +216,7 @@ func test_signal_change_patches_colors() -> void:
 
 # 建筑首个实例的颜色分量（连线类建筑的首个部件就是线本身）
 func _build_color(mi: SWMultiMeshInstance2D, b: SWBuildItemDefine) -> Color:
-	var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
 	var idx: int = int(mi._slotStart[b]) * stride
 	return Color(mi._cpuBuffer[idx + 8], mi._cpuBuffer[idx + 9],
 			mi._cpuBuffer[idx + 10], mi._cpuBuffer[idx + 11])
@@ -224,7 +224,7 @@ func _build_color(mi: SWMultiMeshInstance2D, b: SWBuildItemDefine) -> Color:
 # 实例颜色分量的加权和：电平翻转必然改变其中一批，用来判断 buffer 是否被回写过
 func _color_signature(buf: PackedFloat32Array) -> float:
 	var sum := 0.0
-	var stride := SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride := SWBuildComponentRenderable.INSTANCE_STRIDE
 	for i in range(8, buf.size(), stride):
 		sum += buf[i] + buf[i + 1] * 2.0 + buf[i + 2] * 3.0 + buf[i + 3] * 4.0
 	return sum
@@ -248,7 +248,7 @@ func _collect_regs_and_switches(sys: SWBuildLayerSystem) -> Array:
 	for b: SWBuildItemDefine in sys.build_manager.getAllBuilds():
 		if b is SWBuildRegister1Bit:
 			regs.append(b)
-		elif b is SWBuildButton and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.SWITCH:
+		elif b is SWBuildButton and b.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.SWITCH:
 			switches.append(b)
 	return [regs, switches]
 
@@ -296,21 +296,21 @@ func _check_register_holds_without_clock(save_name: String) -> void:
 
 func _verify_register_display(save_name: String, regs: Array[SWBuildItemDefine]) -> void:
 	for b in regs:
-		var cir := b.getCircuitCompoent() as SWBuildCompoentCircuitRegister
+		var cir := b.getCircuitCompoent() as SWBuildComponentCircuitRegister
 		var want: Rect2 = b.buildDefine.atlasTextureOn.region \
-				if cir.qState == SwDefine.CircuitSignal.HIGH else b.buildDefine.atlasTextureOff.region
+				if cir.qState == SWDefine.CircuitSignal.HIGH else b.buildDefine.atlasTextureOff.region
 		assert_eq(b.getRenderableCompoent().drawRect, want,
 			"%s 寄存器 %s 贴图帧与 Q 不一致" % [save_name, str(b.buildAxisPos)])
 	#组件上的 drawRect 对了还不够：帧切换已 shader 化——寄存器帧部件必须登记了帧槽
 	#（buffer 13 列 = 帧槽 id），且信号纹理帧槽电平必须与 Q 一致，否则画面仍是旧帧
 	harness.flush_draw_queue()
 	var dm = harness.build_layer.sw_draw_manager
-	var stride := SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride := SWBuildComponentRenderable.INSTANCE_STRIDE
 	var tex := SWSignalTexture.instance
 	var stale := 0
 	for b in regs:
-		var cir2 := b.getCircuitCompoent() as SWBuildCompoentCircuitRegister
-		var cp: Vector2i = SwCommon.GetChunkPos(b.buildAxisPos)
+		var cir2 := b.getCircuitCompoent() as SWBuildComponentCircuitRegister
+		var cp: Vector2i = SWCommon.GetChunkPos(b.buildAxisPos)
 		if not dm._chunkInstance.has(cp):
 			continue
 		var mi: SWMultiMeshInstance2D = dm._chunkInstance[cp].mesh_instance
@@ -325,7 +325,7 @@ func _verify_register_display(save_name: String, regs: Array[SWBuildItemDefine])
 			stale += 1
 			continue
 		var lv: float = tex.image.get_pixel(slot % SWSignalTexture.TEX_COLS, slot / SWSignalTexture.TEX_COLS).r
-		var want: float = 1.0 if cir2.qState == SwDefine.CircuitSignal.HIGH else 0.0
+		var want: float = 1.0 if cir2.qState == SWDefine.CircuitSignal.HIGH else 0.0
 		if not is_equal_approx(lv, want):
 			stale += 1
 	assert_eq(stale, 0, "有 %d 个寄存器在信号纹理里的帧状态没跟上 Q" % stale)
@@ -361,7 +361,7 @@ func assert_chunk_content_matches(sys: SWBuildLayerSystem, dm) -> void:
 	var stale: int = 0
 	var leftover: int = 0
 	for cp: Vector2i in dm.get_loaded_chunk_positions():
-		var chunkIns: SwDefine.SWDrawChunkData = dm._chunkInstance[cp]
+		var chunkIns: SWDefine.SWDrawChunkData = dm._chunkInstance[cp]
 		var mi: SWMultiMeshInstance2D = chunkIns.mesh_instance
 		if mi == null or not mi.visible:
 			continue
@@ -378,7 +378,7 @@ func assert_chunk_content_matches(sys: SWBuildLayerSystem, dm) -> void:
 
 # 对齐到区块步长、能覆盖这些区块的视口矩形
 func _chunk_bounds(chunks: Array[Vector2i]) -> Rect2:
-	var step: int = SwDefine.GRID_SIZE.x * SwDefine.CHUNK_SIZE
+	var step: int = SWDefine.GRID_SIZE.x * SWDefine.CHUNK_SIZE
 	var mn: Vector2i = chunks[0]
 	var mx: Vector2i = chunks[0]
 	for cp in chunks:
@@ -391,6 +391,6 @@ func _chunk_bounds(chunks: Array[Vector2i]) -> Rect2:
 func _q_key(regs: Array[SWBuildItemDefine]) -> String:
 	var key := ""
 	for b in regs:
-		var cir := b.getCircuitCompoent() as SWBuildCompoentCircuitRegister
+		var cir := b.getCircuitCompoent() as SWBuildComponentCircuitRegister
 		key += str(int(cir.qState))
 	return key

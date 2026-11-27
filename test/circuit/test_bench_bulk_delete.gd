@@ -24,13 +24,13 @@ func _build_world(mgr: SWBuildManager) -> Array:
 	var live: Array[SWBuildItemDefine] = []
 	for x in SIDE:
 		for y in SIDE:
-			var b := SwDefine.SWBuildCreator(Vector2i(x, y) * SwDefine.GRID_SIZE, WIRE_DEF, 0)
+			var b := SWDefine.SWBuildCreator(Vector2i(x, y) * SWDefine.GRID_SIZE, WIRE_DEF, 0)
 			if mgr.addBuild(b):
 				wires.append(b)
 	# 活元件放在网格外面（互不相连，省掉表达式递归的开销，只验证「没被误删/误重建」）
 	for i in LIVE_COUNT:
 		var def: SWBuildDefine = NOT_DEF if i % 2 == 0 else LED_DEF
-		var b := SwDefine.SWBuildCreator(Vector2i(SIDE + 4 + i, 0) * SwDefine.GRID_SIZE, def, 0)
+		var b := SWDefine.SWBuildCreator(Vector2i(SIDE + 4 + i, 0) * SWDefine.GRID_SIZE, def, 0)
 		if mgr.addBuild(b):
 			live.append(b)
 	return [wires, live]

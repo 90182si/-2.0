@@ -10,7 +10,7 @@ extends GutTest
 # 那条约 3 格长的线在这里 addBuild 会失败（相邻元件的脚没有对齐），
 # 而 SWNetlist 直接搭的路子最稳，故核心断言落在网表 + 求值引擎上。
 
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 const REG_DEF: SWBuildDefine = preload("res://res/1bit寄存器.tres")
@@ -37,7 +37,7 @@ func _export_circuit() -> bool:
 	]
 	var all: Array[SWBuildItemDefine] = []
 	for s: Array in specs:
-		var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], int(s[3]))
+		var b := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], int(s[3]))
 		b.set("io_name", str(s[2]))
 		if not mgr.addBuild(b):
 			ctrl.free()
@@ -50,9 +50,9 @@ func _export_circuit() -> bool:
 
 # ===== 核心：SWNetlist 直接搭「输入源当 clk → 寄存器」 =====
 func _netlist_bundle() -> Dictionary:
-	var D_RIGHT: int = SwDefine.SW_Dir.RIGHT
-	var D_UP: int = SwDefine.SW_Dir.UP
-	var D_LEFT: int = SwDefine.SW_Dir.LEFT
+	var D_RIGHT: int = SWDefine.SW_Dir.RIGHT
+	var D_UP: int = SWDefine.SW_Dir.UP
+	var D_LEFT: int = SWDefine.SW_Dir.LEFT
 	var nl := SWNetlist.new()
 	var clk_net := 101
 	nl.add_net(clk_net)
@@ -150,7 +150,7 @@ func test_split_phase_marks_clk_flip() -> void:
 	sys.set_clock_hz(1000.0)
 	assert_false(sys._io_pending_flipped, "初始不该有待求值标记")
 	# 人工塞一个 clk 输入口，走 apply_clock_level 的同一条路
-	var in_build = SwDefine.SWBuildCreator(Vector2i(0, 0), preload("res://res/输入接口.tres"), 0)
+	var in_build = SWDefine.SWBuildCreator(Vector2i(0, 0), preload("res://res/输入接口.tres"), 0)
 	in_build.set("io_name", "clk")
 	sys.io_input_arr[in_build] = true
 	assert_eq(sys.apply_clock_level(1), 1, "clk 口电平应被写进 1")

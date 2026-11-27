@@ -24,7 +24,7 @@ func _boot() -> bool:
 	if data.is_empty():
 		push_error("存档加载失败: " + SAVE_NAME)
 		return false
-	SwAtlas.set_lod(0)
+	SWAtlas.set_lod(0)
 	assert_gt(harness.force_load_all_chunks(), 0, "没有任何区块被构建出来")
 	return true
 
@@ -41,20 +41,20 @@ func test_led_frame_chain_diag() -> void:
 		if not (b is SWBuildLed):
 			continue
 		found += 1
-		var r: SWBuildCompoentRenderable = b.getRenderableCompoent()
+		var r: SWBuildComponentRenderable = b.getRenderableCompoent()
 		var slot: int = r._frameSlot
 		var lv := -1.0
 		if slot >= 0:
 			lv = tex.image.get_pixel(slot % tex.TEX_COLS, slot / tex.TEX_COLS).r
 		var mi: SWMultiMeshInstance2D = null
-		var cp: Vector2i = SwCommon.GetChunkPos(b.buildAxisPos)
+		var cp: Vector2i = SWCommon.GetChunkPos(b.buildAxisPos)
 		if dm._chunkInstance.has(cp):
 			mi = dm._chunkInstance[cp].mesh_instance
 		var buf13 := -1.0
 		var buf15 := -1.0
 		var sid := -1
 		if mi != null and mi._slotStart.has(b):
-			var stride := SWBuildCompoentRenderable.INSTANCE_STRIDE
+			var stride := SWBuildComponentRenderable.INSTANCE_STRIDE
 			var idx := int(mi._slotStart[b]) * stride + maxi(r._atlasPartIndex, 0) * stride
 			buf13 = mi._cpuBuffer[idx + 13]
 			buf15 = mi._cpuBuffer[idx + 15]

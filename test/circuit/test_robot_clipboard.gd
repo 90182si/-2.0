@@ -9,10 +9,10 @@ extends GutTest
 #   godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_robot_clipboard -gexit
 
 const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 const CLIP := preload("res://circuit/sw_circuit_clipboard.gd")
 const ROBOT_CLIP := preload("res://entity/sw_robot_clipboard.gd")
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 
@@ -84,7 +84,7 @@ func _make_circuit() -> bool:
 	var all: Array[SWBuildItemDefine] = []
 	for s: Array in specs:
 		var rot: int = int(s[3]) if s.size() > 3 else 0
-		var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+		var b := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		if s.size() > 2:
 			b.set("io_name", str(s[2]))
 		if not mgr.addBuild(b):
@@ -166,7 +166,7 @@ func test_paste_restores_kinds_dirs_circuits_at_anchor() -> void:
 
 # ---------- 编解码规则：双向跨场景拒绝 + 旧串兼容 ----------
 func test_cross_scene_and_legacy_decode_rules() -> void:
-	var wire := SwDefine.SWBuildCreator(Vector2i.ZERO, WIRE_DEF, 0)
+	var wire := SWDefine.SWBuildCreator(Vector2i.ZERO, WIRE_DEF, 0)
 	var circuit_text: String = CLIP.encode([wire], Vector2i.ZERO)
 	assert_eq(ROBOT_CLIP.decode(circuit_text).size(), 0, "机器人侧必须拒收电路串")
 	CLIP.write_clipboard(circuit_text)

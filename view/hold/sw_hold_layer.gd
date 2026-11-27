@@ -26,14 +26,14 @@ func get_mouse_world_pos() -> Vector2:
 	var viewport := get_viewport()
 	var mouse_pos := viewport.get_mouse_position()
 	## 视口坐标转为世界坐标（canvas 坐标）
-	var world_pos = SwCommon.GetGlobalPosByViewPos(mouse_pos,viewport)
+	var world_pos = SWCommon.GetGlobalPosByViewPos(mouse_pos,viewport)
 	return world_pos
 func get_mouse_grid_world_pos() -> Vector2i:
 	var world_pos := get_mouse_world_pos()
-	return SwCommon.GetGridPos(Vector2i(world_pos))
+	return SWCommon.GetGridPos(Vector2i(world_pos))
 func get_anchor_pos(worldPos: Vector2) -> Vector2i:
 	var centerOffset = sw_draw_manager_shadow.getHoldCenter()
-	return SwCommon.GetGridPos(Vector2i(worldPos - centerOffset + Vector2(SwDefine.GRID_SIZE / 2)))
+	return SWCommon.GetGridPos(Vector2i(worldPos - centerOffset + Vector2(SWDefine.GRID_SIZE / 2)))
 func show_hold(draw_data:SWDrawData,shadow_data:SWDrawData) -> void:
 	sw_draw_manager.setHoldBuild(draw_data)
 	sw_draw_manager_shadow.setHoldBuild(shadow_data)
@@ -82,7 +82,7 @@ func _ensure_wire_preview() -> Line2D:
 		return _wire_preview
 	_wire_preview = Line2D.new()
 	#宽度按格子尺寸的一小半，看起来就像一根加粗的电线；世界坐标所以随缩放一起变
-	_wire_preview.width = float(SwDefine.GRID_SIZE.x) * 0.26
+	_wire_preview.width = float(SWDefine.GRID_SIZE.x) * 0.26
 	_wire_preview.joint_mode = Line2D.LINE_JOINT_ROUND
 	_wire_preview.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	_wire_preview.end_cap_mode = Line2D.LINE_CAP_ROUND
@@ -145,8 +145,8 @@ func create_layer_system() -> SWLayerSystem:
 	return SWHoldLayerSystem.new()
 
 func _ready() -> void:
-	sw_draw_manager.setDrawMode(SwDefine.GridDrawMode.ByHold)
-	sw_draw_manager_shadow.setDrawMode(SwDefine.GridDrawMode.HoldShadow)
+	sw_draw_manager.setDrawMode(SWDefine.GridDrawMode.ByHold)
+	sw_draw_manager_shadow.setDrawMode(SWDefine.GridDrawMode.HoldShadow)
 	sw_draw_manager.useName = "Hold"
 	sw_draw_manager_shadow.useName = "Shadow"
 	select_rect.set_visible(false)

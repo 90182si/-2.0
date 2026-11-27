@@ -24,7 +24,7 @@ const LED_DEFINE: SWBuildDefine = preload("res://res/led.tres")
 const MCU_DEFINE: SWBuildDefine = preload("res://res/mcu.tres")
 #电路输出名 -> 动作（事件接口表；可手动加名字）
 const ACTIONS := preload("res://entity/sw_robot_actions.gd")
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 #位平面批量求值（上万台一个 bit 一台，见 circuit/sim/sw_bit_batch.gd）
 const BIT_GROUP := preload("res://circuit/sim/sw_bit_batch_group.gd")
 #机器人场景剪贴板编解码（独立 marker + scene 标识，与电路剪贴板互不认账）
@@ -38,15 +38,15 @@ const KIND_LED: String = "led"
 const KIND_MCU: String = "mcu"
 
 #检测用的 8 方向绝对下标（顺时针，0 北、2 东、4 南、6 西）：
-#偶数下标与 SwDefine.SW_Dir 同序（dir*2），斜向是新增的。
+#偶数下标与 SWDefine.SW_Dir 同序（dir*2），斜向是新增的。
 #方向码就是这里的下标，**与机器人朝向无关**（检测的是绝对方位）
 const DIR8_VECS: Array[Vector2i] = [
 	Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1),
 	Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1),
 ]
 
-#机器人的 4 个正向（与 SwDefine.dir_to_vec 同序：0 上 1 右 2 下 3 左）。
-#为什么不直接调 SwDefine.dir_to_vec：那是 static func + match，每次调用要压栈、
+#机器人的 4 个正向（与 SWDefine.dir_to_vec 同序：0 上 1 右 2 下 3 左）。
+#为什么不直接调 SWDefine.dir_to_vec：那是 static func + match，每次调用要压栈、
 #走一遍分支；而 move_entity 一拍要算上万次目标格（原实现还算了两遍，
 #step_forward 内部又调一次 next_cell），改成数组下标取只需一次边界检查
 const DIR4_VECS: Array[Vector2i] = [
@@ -456,7 +456,7 @@ var _rt_mask: int = 0
 
 func _init() -> void:
 	system_name = &"core.layer.entity"
-	run_order = SwDefine.ORDER_LAYER_BUILD
+	run_order = SWDefine.ORDER_LAYER_BUILD
 	#移动滑块与选中光框要逐帧推进（场景根 _process 会转调 system_manager.frame）
 	receives_frame = true
 	entity_manager = SWBuildManager.new()
@@ -519,7 +519,7 @@ func on_hold_idle_builds(builds: Array, positions: Array, _replace: bool = false
 			var dir: int = posmod(int(b.rotation), 4)
 			var cir: String = _clip_circuits[i] if i < _clip_circuits.size() else ""
 			for p in positions:
-				var cell: Vector2i = SwCommon.GetGridPos(Vector2i(p) + off)
+				var cell: Vector2i = SWCommon.GetGridPos(Vector2i(p) + off)
 				var e = _spawn_kind(cell, _tool_kind([b]), dir)
 				if e == null:
 					continue
@@ -538,7 +538,7 @@ func on_hold_idle_builds(builds: Array, positions: Array, _replace: bool = false
 		tmpl_off = tmpl.buildAxisPos
 		tmpl_dir = posmod(int(tmpl.rotation), 4)
 	for p in positions:
-		var cell: Vector2i = SwCommon.GetGridPos(Vector2i(p) + tmpl_off)
+		var cell: Vector2i = SWCommon.GetGridPos(Vector2i(p) + tmpl_off)
 		var e = _spawn_kind(cell, kind, tmpl_dir)
 		#单条记录的粘贴连刷：唯一那条绑定电路跟着模板走（空数组=普通工具，不绑）
 		if e != null and _clip_circuits.size() == 1 and _clip_circuits[0] != "":
@@ -723,7 +723,7 @@ func spawn_mcu(world_pos: Vector2i):
 
 #机器人与箱子共用的建实体流程：实体才是位置/占格的权威，draw_item 只是跟着它刷
 func _spawn_entity(world_pos: Vector2i, build_def: SWBuildDefine, dir: int, kind: String):
-	var cell: Vector2i = SwCommon.GetGridPos(Vector2i(world_pos))
+	var cell: Vector2i = SWCommon.GetGridPos(Vector2i(world_pos))
 	if _occupied.has(cell):
 		return null
 	var e = ROBOT_ENTITY.new(cell, dir)
@@ -734,10 +734,10 @@ func _spawn_entity(world_pos: Vector2i, build_def: SWBuildDefine, dir: int, kind
 	e.trace_active = (not e.is_io) and _entities.size() < TRACE_FULL_LIMIT
 	e.blocked_probe = Callable(self, "_cell_blocked")
 	#第四个参数必须是 false：is_preview=true 的建筑会被
-	#SWBuildCompoentRenderable.getInstanceBlock 短路成空实例块（preview 只给 ByHold/HoldShadow
+	#SWBuildComponentRenderable.getInstanceBlock 短路成空实例块（preview 只给 ByHold/HoldShadow
 	#直写用），放进 ByContent 图层就一个实例都不生成，表现成「点了没反应 / 放不上去」。
 	#机器人与箱子都不进任何电路控制列表，所以「非 preview」也不会参与求值/连网。
-	var item: SWBuildItemDefine = SwDefine.SWBuildCreator(cell, build_def, int(e.dir), false)
+	var item: SWBuildItemDefine = SWDefine.SWBuildCreator(cell, build_def, int(e.dir), false)
 	e.draw_item = item
 	#LED 没绑电路时显示「灭」色：图集帧本身是中性白，tint 决定颜色
 	if e.is_led:
@@ -753,12 +753,12 @@ func _spawn_entity(world_pos: Vector2i, build_def: SWBuildDefine, dir: int, kind
 	# 占格变了：方向链的「邻居」缓存整体作废（每台按代次自己重建）
 	_dir_gen += 1
 	_occ_mark(cell, e)
-	_dirty_chunks[SwCommon.GetChunkPos(cell)] = true
+	_dirty_chunks[SWCommon.GetChunkPos(cell)] = true
 	entities_changed.emit()
 	return e
 
 func remove_robot_at(world_pos: Vector2i) -> bool:
-	var cell: Vector2i = SwCommon.GetGridPos(Vector2i(world_pos))
+	var cell: Vector2i = SWCommon.GetGridPos(Vector2i(world_pos))
 	var e = _occupied.get(cell, null)
 	if e == null:
 		return false
@@ -798,8 +798,8 @@ func remove_entity(e) -> bool:
 			entity_manager.delBuilds(arr)
 		e.render_detached = false
 		e.draw_item = null
-		_dirty_chunks[SwCommon.GetChunkPos(old_pos)] = true
-		_dirty_chunks[SwCommon.GetChunkPos(e.grid_pos)] = true
+		_dirty_chunks[SWCommon.GetChunkPos(old_pos)] = true
+		_dirty_chunks[SWCommon.GetChunkPos(e.grid_pos)] = true
 	#被删的这一台要从选区里摘掉：否则批量绑定会带着一个已经不在表里的实体。
 	#主选被删就从剩下的里挑一台接着当主选，全没了才发 selection_cleared（面板收起）
 	if _sel_set.erase(e) or _selected == e:
@@ -866,7 +866,7 @@ func move_entity(e: SWRobotEntity) -> bool:
 		return false
 	var from_pos: Vector2i = e.grid_pos
 	#目标格一次算出来（原实现算了两次：自己一次 + step_forward 内部一次）
-	var to_pos: Vector2i = from_pos + DIR4_VECS[int(e.dir) & 3] * SwDefine.GRID_SIZE
+	var to_pos: Vector2i = from_pos + DIR4_VECS[int(e.dir) & 3] * SWDefine.GRID_SIZE
 	var other = _occupied.get(to_pos, null)
 	if other != null:
 		#先推箱：推不动就直接失败，这一步机器人不该迈出去
@@ -894,7 +894,7 @@ func push_entity(e: SWRobotEntity) -> bool:
 	if e == null:
 		return false
 	#只看正前方那一格，直接对占格表取，不走 _box_at -> next_cell 两层调用
-	var other = _occupied.get(e.grid_pos + DIR4_VECS[int(e.dir) & 3] * SwDefine.GRID_SIZE, null)
+	var other = _occupied.get(e.grid_pos + DIR4_VECS[int(e.dir) & 3] * SWDefine.GRID_SIZE, null)
 	if other == null or not other.is_box:
 		return false
 	return _push_box(other, int(e.dir))
@@ -912,7 +912,7 @@ func _push_box(box, dir: int) -> bool:
 	if box == null:
 		return false
 	var box_from: Vector2i = box.grid_pos
-	var box_to: Vector2i = box_from + DIR4_VECS[dir & 3] * SwDefine.GRID_SIZE
+	var box_to: Vector2i = box_from + DIR4_VECS[dir & 3] * SWDefine.GRID_SIZE
 	if _occupied.has(box_to):
 		return false
 	box.grid_pos = box_to
@@ -953,8 +953,8 @@ func _lay_moved(e: SWRobotEntity, from_pos: Vector2i, to_pos: Vector2i) -> void:
 			_flush_visual()
 		return
 	#接不了（纯逻辑测试 / 没挂视图）：老口径，两个区块都标脏后原地重新入表
-	_dirty_chunks[SwCommon.GetChunkPos(from_pos)] = true
-	_dirty_chunks[SwCommon.GetChunkPos(to_pos)] = true
+	_dirty_chunks[SWCommon.GetChunkPos(from_pos)] = true
+	_dirty_chunks[SWCommon.GetChunkPos(to_pos)] = true
 	_reslot(e)
 
 #转向（顺时针 90° × times）
@@ -975,7 +975,7 @@ func rotate_entity(e, times: int = 1) -> void:
 		_mark_batch(e)
 	#能接管就播动画；接不了（纯逻辑测试 / 没挂视图）就保持瞬切
 	if not _start_rotate_anim(e, from_dir, int(e.dir), instant):
-		_dirty_chunks[SwCommon.GetChunkPos(e.grid_pos)] = true
+		_dirty_chunks[SWCommon.GetChunkPos(e.grid_pos)] = true
 	elif not _in_beat_low and not instant:
 		_flush_visual()
 
@@ -987,7 +987,7 @@ func _reslot(e) -> void:
 	var arr: Array[SWBuildItemDefine] = [item]
 	entity_manager.delBuilds(arr)
 	#delBuilds 会把建筑标成待删除：重新入表前复位，否则后续查询会被当成死建筑
-	item.buildState.state = SwDefine.BuildState.IDLE
+	item.buildState.state = SWDefine.BuildState.IDLE
 	item.buildAxisPos = e.grid_pos
 	entity_manager.addBuild(item)
 #endregion
@@ -1047,11 +1047,11 @@ func detach_render(e: SWRobotEntity) -> bool:
 	var arr: Array[SWBuildItemDefine] = [item]
 	entity_manager.delBuilds(arr)
 	#delBuilds 把建筑标成了待删除：动画期间它不在表里，但仍要当活建筑用
-	item.buildState.state = SwDefine.BuildState.SELECTED if _in_selection(e) else SwDefine.BuildState.IDLE
+	item.buildState.state = SWDefine.BuildState.SELECTED if _in_selection(e) else SWDefine.BuildState.IDLE
 	_detached[e] = true
 	e.render_detached = true
 	#原格子所在区块重建一次，把这台的旧实例从烘焙层抹掉（不抹就是「同时有两个」）
-	_dirty_chunks[SwCommon.GetChunkPos(item.buildAxisPos)] = true
+	_dirty_chunks[SWCommon.GetChunkPos(item.buildAxisPos)] = true
 	return true
 
 #滑完了把这一台按新格子挂回烘焙层（新位置入表 -> 区块重建）。
@@ -1064,10 +1064,10 @@ func attach_render(e) -> void:
 	var item: SWBuildItemDefine = e.draw_item
 	if item == null:
 		return
-	item.buildState.state = SwDefine.BuildState.SELECTED if _in_selection(e) else SwDefine.BuildState.IDLE
+	item.buildState.state = SWDefine.BuildState.SELECTED if _in_selection(e) else SWDefine.BuildState.IDLE
 	item.buildAxisPos = e.grid_pos
 	entity_manager.addBuild(item)
-	_dirty_chunks[SwCommon.GetChunkPos(e.grid_pos)] = true
+	_dirty_chunks[SWCommon.GetChunkPos(e.grid_pos)] = true
 	#动画是帧回调里结束的，不会跟在某次操作后面，得自己提交一次
 	flush_render()
 
@@ -1220,7 +1220,7 @@ func _event_world(view_pos: Vector2) -> Vector2:
 	var viewport := v.get_viewport()
 	if viewport == null:
 		return Vector2.ZERO
-	return SwCommon.GetGlobalPosByViewPos(view_pos, viewport)
+	return SWCommon.GetGlobalPosByViewPos(view_pos, viewport)
 
 #鼠标位置换算成格子（headless 下拿不到真实鼠标坐标，测试走 select_at）
 func _mouse_grid() -> Vector2i:
@@ -1230,12 +1230,12 @@ func _mouse_grid() -> Vector2i:
 	var viewport := v.get_viewport()
 	if viewport == null:
 		return Vector2i.ZERO
-	var world_pos = SwCommon.GetGlobalPosByViewPos(viewport.get_mouse_position(), viewport)
-	return SwCommon.GetGridPos(Vector2i(world_pos))
+	var world_pos = SWCommon.GetGlobalPosByViewPos(viewport.get_mouse_position(), viewport)
+	return SWCommon.GetGridPos(Vector2i(world_pos))
 
 #点击某格：命中机器人就选中它，否则取消选中
 func select_at(world_pos: Vector2i) -> bool:
-	var cell: Vector2i = SwCommon.GetGridPos(Vector2i(world_pos))
+	var cell: Vector2i = SWCommon.GetGridPos(Vector2i(world_pos))
 	var e = _occupied.get(cell, null)
 	#箱子不绑电路：点它不选中（绑定面板不该弹出来），顺手把已有选中收起
 	if e != null and e.is_box:
@@ -1347,7 +1347,7 @@ func _push_box_rect() -> void:
 #而实体最多也就几千个，格子双重循环反而更贵
 func select_rect(world_rect: Rect2, subtract: bool = false) -> int:
 	var rect: Rect2 = world_rect.abs()
-	var g: Vector2 = Vector2(SwDefine.GRID_SIZE)
+	var g: Vector2 = Vector2(SWDefine.GRID_SIZE)
 	#格子范围的闭区间：end 减一兜住「右边界正好压在格线上」的情况
 	var c0: Vector2i = Vector2i((rect.position / g).floor())
 	var c1: Vector2i = Vector2i(((rect.end - Vector2.ONE) / g).floor())
@@ -1411,8 +1411,8 @@ func _mark_selected(e, on: bool) -> void:
 func _set_select_state(e, on: bool) -> void:
 	if e == null or e.draw_item == null:
 		return
-	e.draw_item.buildState.state = SwDefine.BuildState.SELECTED if on else SwDefine.BuildState.IDLE
-	_dirty_chunks[SwCommon.GetChunkPos(e.draw_item.buildAxisPos)] = true
+	e.draw_item.buildState.state = SWDefine.BuildState.SELECTED if on else SWDefine.BuildState.IDLE
+	_dirty_chunks[SWCommon.GetChunkPos(e.draw_item.buildAxisPos)] = true
 
 func get_selected():
 	return _selected
@@ -1437,7 +1437,7 @@ func get_entity_count() -> int:
 	return _entities.size()
 
 func get_entity_at(world_pos: Vector2i):
-	var cell: Vector2i = SwCommon.GetGridPos(Vector2i(world_pos))
+	var cell: Vector2i = SWCommon.GetGridPos(Vector2i(world_pos))
 	return _occupied.get(cell, null)
 
 func has_entity_at(world_pos: Vector2i) -> bool:
@@ -1492,7 +1492,7 @@ func detect_code(e, dir_code: int) -> int:
 
 # 格子下标 -> 物品码（空格 0 / 机器人 1 / 箱子 2 / LED 3 / 主控 4）
 func _item_code_at(cell: Vector2i) -> int:
-	var e = _occupied.get(cell * SwDefine.GRID_SIZE, null)
+	var e = _occupied.get(cell * SWDefine.GRID_SIZE, null)
 	if e == null:
 		return ACTIONS.ITEM_NONE
 	if e.is_box:
@@ -1505,7 +1505,7 @@ func _item_code_at(cell: Vector2i) -> int:
 #region 电路绑定
 # 给某个机器人绑一条 .swcir（阶段 4）。file_name 传空串 = 解绑。
 # 不可用（文件缺失 / 解析失败 / 文件里没有电路）时返回 false；具体原因不在这里算，
-# 面板用 SWCirManager.summarize 拿（同一个函数，避免两套判定逻辑跑偏）。
+# 面板用 SWCircuitManager.summarize 拿（同一个函数，避免两套判定逻辑跑偏）。
 func bind_circuit(e, file_name: String) -> bool:
 	if e == null:
 		return false
@@ -1957,7 +1957,7 @@ func _init_act() -> void:
 	var offs := PackedInt64Array()
 	offs.resize(4)
 	for i in 4:
-		var v: Vector2i = DIR4_VECS[i] * SwDefine.GRID_SIZE
+		var v: Vector2i = DIR4_VECS[i] * SWDefine.GRID_SIZE
 		offs[i] = (int(v.x) << 32) | (int(v.y) & 0xffffffff)
 	var act = ClassDB.instantiate("SWBeatAct")
 	if act == null:
@@ -2020,7 +2020,7 @@ func _init_detector() -> void:
 		return
 	if not ClassDB.class_exists("SWBeatDetect"):
 		return
-	var gs: Vector2i = SwDefine.GRID_SIZE
+	var gs: Vector2i = SWDefine.GRID_SIZE
 	_det_offsets.resize(8)
 	for i in 8:
 		var v: Vector2i = DIR8_VECS[i] * gs
@@ -2036,7 +2036,7 @@ func _init_detector() -> void:
 # 批量检测器不可用时的兜底：把 GDScript 内联检测重跑一遍（罕见路径）
 func _detect_batch_slow(ents: Array) -> void:
 	var vecs: Array[Vector2i] = DIR8_VECS
-	var gs: Vector2i = SwDefine.GRID_SIZE
+	var gs: Vector2i = SWDefine.GRID_SIZE
 	for e: SWRobotEntity in ents:
 		var grp = e.batch_grp
 		if grp == null:
@@ -2197,7 +2197,7 @@ func try_fast_forward_io(n_beats: int) -> bool:
 			return false
 	if not _dir_ents.is_empty():
 		return false
-	var left_off: Vector2i = Vector2i(-SwDefine.GRID_SIZE.x, 0)
+	var left_off: Vector2i = Vector2i(-SWDefine.GRID_SIZE.x, 0)
 	var grps: Array = []
 	for e in _io_ents:
 		if e == null or not e.alive or e.bundle == null:
@@ -2343,7 +2343,7 @@ func _step_io_ents() -> void:
 	if io_perf_split:
 		perf_io_p2_us += Time.get_ticks_usec() - _p_t
 		_p_t = Time.get_ticks_usec()
-	var left_off: Vector2i = Vector2i(-SwDefine.GRID_SIZE.x, 0)
+	var left_off: Vector2i = Vector2i(-SWDefine.GRID_SIZE.x, 0)
 	for e: SWRobotEntity in _io_ents:
 		if not e.is_led or e.bundle == null:
 			continue
@@ -2374,7 +2374,7 @@ func _io_p2p3_batch() -> void:
 				dout_mask[g] = int(g.call("output_mask", ACTIONS.DATA_OUT_NAME))
 				ledin_mask[g] = int(g.call("input_mask", ACTIONS.LED_IN_NAME))
 	var masks: Dictionary = {}
-	var left_off: Vector2i = Vector2i(-SwDefine.GRID_SIZE.x, 0)
+	var left_off: Vector2i = Vector2i(-SWDefine.GRID_SIZE.x, 0)
 	# 单态缓存：链上绝大多数台同组，组切换时才查字典，逐台只剩移位 + 左邻查表
 	var lg = null
 	var l_dout: int = 0
@@ -2928,7 +2928,7 @@ func _build_dir_links(e: SWRobotEntity) -> void:
 		var outs: Array = e.dir_outs[d]
 		if outs.is_empty():
 			continue
-		var other = _occupied.get(e.grid_pos + DIR4_VECS[d] * SwDefine.GRID_SIZE, null)
+		var other = _occupied.get(e.grid_pos + DIR4_VECS[d] * SWDefine.GRID_SIZE, null)
 		if other == null or not other.alive or not other.has_dir_io:
 			continue
 		# 邻居收在「对置方向」那一组上：我向南发，它就从北收
@@ -3111,7 +3111,7 @@ func _apply_led_color(e, idx: int) -> void:
 		e.draw_item.tint_color = ACTIONS.led_color(idx)
 		e.draw_item.markColorDirty()
 	_pending_tint.append(e)
-	_dirty_chunks[SwCommon.GetChunkPos(e.grid_pos)] = true
+	_dirty_chunks[SWCommon.GetChunkPos(e.grid_pos)] = true
 
 
 # 某台实体电路里的输入口名（分屏右侧要按名字逐个镜电平）。
@@ -3198,7 +3198,7 @@ func step_beat_high() -> void:
 	#走批量的实体：它们的 tick 必须等**整组输入都写完**才跑（一组一次 tick 顶几千台）
 	var batch_ents: Array = []
 	var vecs: Array[Vector2i] = DIR8_VECS
-	var gs: Vector2i = SwDefine.GRID_SIZE
+	var gs: Vector2i = SWDefine.GRID_SIZE
 	# 批量检测：GDScript 只打包每台的位置/朝向/组号/bit，占格查询与码组装交给 C++
 	var glist: Array = _groups.values()
 	var use_det: bool = _beat_detect != null and not glist.is_empty()
@@ -3265,7 +3265,7 @@ func step_beat_high() -> void:
 			var dir: int = e.bundle.beat_sig_dir()
 			#内联 detect_code：abs_dir_of(dir,d) = (posmod(dir,4)*2+d)&7，dir 恒为 0..3
 			var a: int = ((int(e.dir) & 3) * 2 + dir) & 7
-			var other = _occupied.get(e.grid_pos + DIR8_VECS[a] * SwDefine.GRID_SIZE, null)
+			var other = _occupied.get(e.grid_pos + DIR8_VECS[a] * SWDefine.GRID_SIZE, null)
 			var item: int = 0
 			if other != null:
 				item = ACTIONS.ITEM_BOX if other.is_box else (ACTIONS.ITEM_LED if other.is_led else (ACTIONS.ITEM_MCU if other.is_io else ACTIONS.ITEM_ROBOT))
@@ -3343,7 +3343,7 @@ func step_beat_high() -> void:
 func _beat_high(e) -> int:
 	var dir: int = e.bundle.beat_sig_dir()
 	var a: int = ((int(e.dir) & 3) * 2 + dir) & 7
-	var other = _occupied.get(e.grid_pos + DIR8_VECS[a] * SwDefine.GRID_SIZE, null)
+	var other = _occupied.get(e.grid_pos + DIR8_VECS[a] * SWDefine.GRID_SIZE, null)
 	var item: int = 0
 	if other != null:
 		item = ACTIONS.ITEM_BOX if other.is_box else (ACTIONS.ITEM_LED if other.is_led else (ACTIONS.ITEM_MCU if other.is_io else ACTIONS.ITEM_ROBOT))
@@ -3582,7 +3582,7 @@ func _step_act_native(n: int) -> int:
 			if instant:
 				_mark_batch(e)
 			if not _start_rotate_anim(e, from_dir, nd, instant):
-				_dirty_chunks[SwCommon.GetChunkPos(e.grid_pos)] = true
+				_dirty_chunks[SWCommon.GetChunkPos(e.grid_pos)] = true
 		if (f & ACT_MOVED) != 0:
 			var from_pos: Vector2i = e.grid_pos
 			var to_pos: Vector2i = _unpack_cell(out_pos[i])
@@ -3669,7 +3669,7 @@ func flush_render() -> void:
 	if lod_render_cull_enabled and _lod_view_valid:
 		# P5：只重建与视口（外扩一个区块防 pop-in）相交的脏区块；离屏的留在 _dirty_chunks
 		# 里推迟，进视野后下一次 flush 自然补刷。脏标记不丢 => 无回卷旧色。
-		var cw: float = float(SwDefine.GRID_SIZE.x * SwDefine.CHUNK_SIZE)
+		var cw: float = float(SWDefine.GRID_SIZE.x * SWDefine.CHUNK_SIZE)
 		var vr: Rect2 = _lod_view_rect.grow(cw)
 		var deferred: Dictionary[Vector2i, bool] = {}
 		for k in _dirty_chunks.keys():
@@ -3694,7 +3694,7 @@ func flush_render() -> void:
 #不在热路径上，保证「重开游戏立刻看到上次摆的东西」。
 func refresh_all_render() -> void:
 	for e in _entities:
-		_dirty_chunks[SwCommon.GetChunkPos(e.grid_pos)] = true
+		_dirty_chunks[SWCommon.GetChunkPos(e.grid_pos)] = true
 	flush_render()
 #endregion
 
@@ -3740,10 +3740,10 @@ func load_from_dict(data: Dictionary) -> int:
 	#旧存档（version 1）没有 boxes 字段，缺省当空数组
 	for b in data.get("boxes", []):
 		#JSON 数字回来是 float，统一 int() 一下
-		spawn_box(Vector2i(int(b.get("x", 0)), int(b.get("y", 0))) * SwDefine.GRID_SIZE)
+		spawn_box(Vector2i(int(b.get("x", 0)), int(b.get("y", 0))) * SWDefine.GRID_SIZE)
 	#数据链物品（version 3 才有的字段）：先摆再绑，绑失败就留着未绑定的那一台
 	for l in data.get("leds", []):
-		var el = spawn_led(Vector2i(int(l.get("x", 0)), int(l.get("y", 0))) * SwDefine.GRID_SIZE)
+		var el = spawn_led(Vector2i(int(l.get("x", 0)), int(l.get("y", 0))) * SWDefine.GRID_SIZE)
 		if el == null:
 			continue
 		var lf: String = str(l.get("circuit", ""))
@@ -3752,7 +3752,7 @@ func load_from_dict(data: Dictionary) -> int:
 			bind_circuit(el, lf)
 			_restore_live_state(el, l.get("state", null))
 	for m in data.get("mcus", []):
-		var em = spawn_mcu(Vector2i(int(m.get("x", 0)), int(m.get("y", 0))) * SwDefine.GRID_SIZE)
+		var em = spawn_mcu(Vector2i(int(m.get("x", 0)), int(m.get("y", 0))) * SWDefine.GRID_SIZE)
 		if em == null:
 			continue
 		var mf: String = str(m.get("circuit", ""))
@@ -3763,7 +3763,7 @@ func load_from_dict(data: Dictionary) -> int:
 	for r in data.get("robots", []):
 		#JSON 数字回来是 float，统一 int() 一下
 		var cell := Vector2i(int(r.get("x", 0)), int(r.get("y", 0)))
-		var e = spawn_robot(cell * SwDefine.GRID_SIZE, int(r.get("dir", 0)))
+		var e = spawn_robot(cell * SWDefine.GRID_SIZE, int(r.get("dir", 0)))
 		if e == null:
 			continue
 		n += 1

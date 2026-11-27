@@ -15,8 +15,8 @@ const LEDS: Array = [
 	Vector2i(2176, 384), Vector2i(896, 384),
 ]
 const LED_EXPECT: Array = [
-	SwDefine.CircuitSignal.LOW, SwDefine.CircuitSignal.LOW, SwDefine.CircuitSignal.LOW,
-	SwDefine.CircuitSignal.LOW, SwDefine.CircuitSignal.HIGH,
+	SWDefine.CircuitSignal.LOW, SWDefine.CircuitSignal.LOW, SWDefine.CircuitSignal.LOW,
+	SWDefine.CircuitSignal.LOW, SWDefine.CircuitSignal.HIGH,
 ]
 
 func test_cpu_fastpath_matches_gpu() -> void:

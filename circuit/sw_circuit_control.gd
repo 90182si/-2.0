@@ -3,7 +3,7 @@ class_name SWCircuitControl extends Node
 
 var buildManager:SWBuildManager = null
 var idling:bool = false
-var circuits:Dictionary[int,SwDefine.SWCircuitData] = {}
+var circuits:Dictionary[int,SWDefine.SWCircuitData] = {}
 #本轮重建内的邻接缓存：find1 与 createCircuit 共用，避免重复网格查询与临时对象分配
 var _neighborsCache:Dictionary[SWBuildItemDefine,Array] = {}
 #本轮电平翻转的 net 所覆盖的区块；由调度方取走并合并进重绘列表
@@ -70,7 +70,7 @@ func getNeighborsCached(build:SWBuildItemDefine) -> Array:
 # find1 的分批累加态：读档时按区间多次调用，结果与一次调用完全一致
 # （Dictionary 保持插入顺序，因此 Evaluation 对建筑顺序的敏感性不变）
 var _find1BuildMap:Dictionary[SWBuildItemDefine,bool] = {}
-var _find1Handled:Dictionary[SwDefine.SWCircuitData,bool] = {}
+var _find1Handled:Dictionary[SWDefine.SWCircuitData,bool] = {}
 var _find1Visited:Dictionary[SWBuildItemDefine,bool] = {}
 
 func find1(builds:Array[SWBuildItemDefine], from:int = 0, to:int = -1) -> Array[SWBuildItemDefine]:
@@ -101,14 +101,14 @@ func _expandAffected(start:SWBuildItemDefine) -> void:
 		if build == null or _find1Visited.has(build):
 			continue
 		_find1Visited[build] = true
-		if build.buildState.state != SwDefine.BuildState.TO_BE_REMOVED:
+		if build.buildState.state != SWDefine.BuildState.TO_BE_REMOVED:
 			_find1BuildMap[build] = true
 		if build.circuit != null and not _find1Handled.has(build.circuit):
 			_find1Handled[build.circuit] = true
 			for cBuild:SWBuildItemDefine in build.circuit.buildArr:
 				if cBuild == null or _find1Visited.has(cBuild):
 					continue
-				if cBuild.buildState.state != SwDefine.BuildState.TO_BE_REMOVED:
+				if cBuild.buildState.state != SWDefine.BuildState.TO_BE_REMOVED:
 					_find1BuildMap[cBuild] = true
 				queue.append(cBuild)
 		for neiBuildItem:Dictionary in getNeighborsCached(build):
@@ -143,7 +143,7 @@ func initBuildPortState(builds:Array[SWBuildItemDefine], from:int = 0, to:int = 
 		builds[i].getCircuitCompoent().initPortState(buildManager)
 
 func dropCircuits(forDelCircuit:Dictionary) -> void:
-	for circuit:SwDefine.SWCircuitData in forDelCircuit.keys():
+	for circuit:SWDefine.SWCircuitData in forDelCircuit.keys():
 		circuits.erase(circuit.circuitID)
 		_compiled_progs.erase(circuit)
 		_simplified_progs.erase(circuit)
@@ -191,7 +191,7 @@ func collectRemoveSeedsStep(state:Dictionary, removed:Array[SWBuildItemDefine],
 		var build:SWBuildItemDefine = removed[idx]
 		if build == null:
 			continue
-		var cir:SwDefine.SWCircuitData = build.circuit
+		var cir:SWDefine.SWCircuitData = build.circuit
 		# 同一电路只展开一次：它是「整体重算」的粒度，扫多少遍结果都一样
 		if cir != null and not seenCircuit.has(cir):
 			seenCircuit[cir] = true
@@ -203,7 +203,7 @@ func collectRemoveSeedsStep(state:Dictionary, removed:Array[SWBuildItemDefine],
 			continue
 		for dir in 4:
 			var nbPos:Vector2i = build.buildAxisPos \
-					+ SwDefine.dir_to_vec(dir) * SwDefine.GRID_SIZE
+					+ SWDefine.dir_to_vec(dir) * SWDefine.GRID_SIZE
 			if seenPos.has(nbPos):
 				continue
 			seenPos[nbPos] = true
@@ -254,7 +254,7 @@ func resetEmptyWireNet(builds:Array[SWBuildItemDefine], from:int = 0, to:int = -
 		to = builds.size()
 	for i in range(from, to):
 		var build:SWBuildItemDefine = builds[i]
-		if build.buildDefine.circuit_component_type != SwDefine.CircuitComponentType.WIRE:
+		if build.buildDefine.circuit_component_type != SWDefine.CircuitComponentType.WIRE:
 			continue
 		for dir in 4:
 			var nextBuild = build.getDirBuild(buildManager,dir)
@@ -262,7 +262,7 @@ func resetEmptyWireNet(builds:Array[SWBuildItemDefine], from:int = 0, to:int = -
 				build.getCircuitCompoent().pinNetMap[dir] = null
 				build.getCircuitCompoent().invalidateDirMasks()
 				continue
-			if not nextBuild.getCircuitCompoent().isPort(SwDefine.getAntiDir(dir)):
+			if not nextBuild.getCircuitCompoent().isPort(SWDefine.getAntiDir(dir)):
 				build.getCircuitCompoent().pinNetMap[dir] = null
 				build.getCircuitCompoent().invalidateDirMasks()
 				
@@ -300,7 +300,7 @@ func createCircuitRange(builds:Array[SWBuildItemDefine], from:int = 0, to:int = 
 			for neiBuildItem:Dictionary in neiBuilds:
 				var dir = neiBuildItem["dir"]
 				var neiBuild:SWBuildItemDefine = neiBuildItem["build"]
-				if not SwCommon.IsWireBuild(neiBuild):
+				if not SWCommon.IsWireBuild(neiBuild):
 					continue
 				var circuit = neiBuild.getCircuitCompoent()
 				if circuit:
@@ -308,7 +308,7 @@ func createCircuitRange(builds:Array[SWBuildItemDefine], from:int = 0, to:int = 
 					#而桥/隧道的 net 是按物理口存的（隧道只有 rotation+1/+3 两个口有 net），
 					#方向差一格就查成 null、BFS 直接断在这里，退化成「取任意一根非空 net」：
 					#对电路划分足够，同一座桥的两半本来就该在同一个 circuit 里。
-					var net:SWNet = circuit.pinNetMap.get(SwDefine.getAntiDir(dir),null)
+					var net:SWNet = circuit.pinNetMap.get(SWDefine.getAntiDir(dir),null)
 					if not net:
 						for d in 4:
 							var cand:SWNet = circuit.pinNetMap.get(d,null)
@@ -323,7 +323,7 @@ func createCircuitRange(builds:Array[SWBuildItemDefine], from:int = 0, to:int = 
 						#纯电线没有额外的邻居语义，标记即跳过；桥/隧道能跨格跳转
 						#（隧道 getDirBuild 会跳到配对端外侧），必须真正入队展开，
 						#否则它们下游的元件会漏掉、掉进另一个 circuit
-						if wireBuild.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE:
+						if wireBuild.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE:
 							visited[wireBuild] = true
 						else:
 							buildQueue.append(wireBuild)
@@ -341,13 +341,13 @@ func createCircuitRange(builds:Array[SWBuildItemDefine], from:int = 0, to:int = 
 					continue
 				buildQueue.append(neiBuild)
 		var buildGroup = visited.keys()
-		var cir:SwDefine.SWCircuitData = SwDefine.SWCircuitData.new()
+		var cir:SWDefine.SWCircuitData = SWDefine.SWCircuitData.new()
 		cir.buildArr = buildGroup
 		# 视野裁剪用的包围盒（世界像素）：建组时顺手算一次，
 		# 电路一旦建成就不再增删成员（任何编辑都会整批 dropCircuits 重建），所以不会失效。
 		var cullMin := Vector2(INF, INF)
 		var cullMax := Vector2(-INF, -INF)
-		var cellSize := Vector2(SwDefine.GRID_SIZE.x, SwDefine.GRID_SIZE.y)
+		var cellSize := Vector2(SWDefine.GRID_SIZE.x, SWDefine.GRID_SIZE.y)
 		for build:SWBuildItemDefine in buildGroup:
 			build.circuit = cir
 			var bpos := Vector2(build.buildAxisPos)
@@ -355,9 +355,9 @@ func createCircuitRange(builds:Array[SWBuildItemDefine], from:int = 0, to:int = 
 			cullMax = cullMax.max(bpos + cellSize)
 		cir.cullRect = Rect2(cullMin, cullMax - cullMin)
 		for build:SWBuildItemDefine in buildGroup:
-			if SwCommon.IsWireBuild(build):
+			if SWCommon.IsWireBuild(build):
 				continue
-			if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.BUTTON or build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.SWITCH:
+			if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.BUTTON or build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.SWITCH:
 				continue
 			var cirComp := build.getCircuitCompoent()
 			var depSeen:Dictionary[SWBuildItemDefine,bool] = {}
@@ -385,13 +385,13 @@ func evaluateCircuits(builds:Array[SWBuildItemDefine]) -> void:
 		return
 	#重建后的首轮求值：源先落一次，再让其余元件（浮空门、未接时钟的寄存器）各求值一次，
 	#求值时按源输入递归解析上游，一轮足够，不需要反复跑到静止
-	_curEpoch = SwCommon.evalEpoch
+	_curEpoch = SWCommon.evalEpoch
 	_queue.clear()
 	_collectingNotify = false
 	for build:SWBuildItemDefine in builds:
-		if build.bIsToBeRemoved() or SwCommon.IsWireBuild(build):
+		if build.bIsToBeRemoved() or SWCommon.IsWireBuild(build):
 			continue
-		var firstComp:SWBuildCompoentCircuit = build.getCircuitCompoent()
+		var firstComp:SWBuildComponentCircuit = build.getCircuitCompoent()
 		firstComp.refreshDirMasks()
 		if firstComp.inDirMask != 0:
 			continue
@@ -400,7 +400,7 @@ func evaluateCircuits(builds:Array[SWBuildItemDefine]) -> void:
 	for build:SWBuildItemDefine in builds:
 		if build.bIsToBeRemoved():
 			continue
-		var comp:SWBuildCompoentCircuit = build.getCircuitCompoent()
+		var comp:SWBuildComponentCircuit = build.getCircuitCompoent()
 		if comp.evalMark == _curEpoch:
 			continue
 		_compOut(comp)
@@ -408,12 +408,12 @@ func evaluateCircuits(builds:Array[SWBuildItemDefine]) -> void:
 
 #一轮内每个元件只求值一次：求值时从源输入解析（见 resolveNetSignal），
 #所以不需要反复迭代到收敛，也不会把中间电平发布出去（寄存器不会锁存毛刺）
-var _queue:Array[SWBuildCompoentCircuit] = []
+var _queue:Array[SWBuildComponentCircuit] = []
 var _notify:Dictionary = {}
 var _collectingNotify:bool = false
 var _lastQueueSize:int = 0
 
-func _compOut(comp:SWBuildCompoentCircuit) -> int:
+func _compOut(comp:SWBuildComponentCircuit) -> int:
 	if comp.evalMark == _curEpoch:
 		return comp.evalOut
 	comp.evalMark = _curEpoch
@@ -432,7 +432,7 @@ func _compOut(comp:SWBuildCompoentCircuit) -> int:
 func _drainQueue() -> void:
 	var head:int = 0
 	while head < _queue.size():
-		var comp:SWBuildCompoentCircuit = _queue[head]
+		var comp:SWBuildComponentCircuit = _queue[head]
 		head += 1
 		if comp.evalMark == _curEpoch:
 			continue
@@ -441,7 +441,7 @@ func _drainQueue() -> void:
 	_queue.clear()
 
 #时序元件没轮到求值前只回读已锁存电平：解析上游不能顺带触发锁存
-func _driverOut(comp:SWBuildCompoentCircuit) -> int:
+func _driverOut(comp:SWBuildComponentCircuit) -> int:
 	if comp == null:
 		return 1
 	if comp.isStateful() and comp.evalMark != _curEpoch:
@@ -450,9 +450,9 @@ func _driverOut(comp:SWBuildCompoentCircuit) -> int:
 
 #net 最终电平 = 所有驱动门输出的线与（无驱动为低）。
 #按轮缓存：同一轮内重复读取不再重算驱动。
-func resolveNetSignal(net:SWNet) -> SwDefine.CircuitSignal:
+func resolveNetSignal(net:SWNet) -> SWDefine.CircuitSignal:
 	if net == null:
-		return SwDefine.CircuitSignal.NONE
+		return SWDefine.CircuitSignal.NONE
 	if net.sigEpoch == _curEpoch:
 		return net.curSignal
 	if net.resolving:
@@ -461,14 +461,14 @@ func resolveNetSignal(net:SWNet) -> SwDefine.CircuitSignal:
 	var v:int = _netSignal(net)
 	net.resolving = false
 	net.sigEpoch = _curEpoch
-	var sig:SwDefine.CircuitSignal = SwDefine.CircuitSignal.HIGH if v == 1 else SwDefine.CircuitSignal.LOW
+	var sig:SWDefine.CircuitSignal = SWDefine.CircuitSignal.HIGH if v == 1 else SWDefine.CircuitSignal.LOW
 	_publishNetSignal(net, sig)
 	return net.curSignal
 		
 #一轮重建的公共前置：新求值轮次 + 清空上一轮的缓存/脏集
 func prepareRebuild() -> void:
 	#开启新的求值轮次，令上一轮的表达式缓存失效
-	SwCommon.NextEvalEpoch()
+	SWCommon.NextEvalEpoch()
 	_neighborsCache.clear()
 	#重建期由调用方按返回的建筑列表整体重绘，这里不保存 net 区块脏集
 	_dirtyChunks.clear()
@@ -480,7 +480,7 @@ func prepareRebuild() -> void:
 func _filterNonWire(builds:Array[SWBuildItemDefine]) -> Array[SWBuildItemDefine]:
 	var arr:Array[SWBuildItemDefine] = []
 	for build in builds:
-		if not SwCommon.IsWireBuild(build):
+		if not SWCommon.IsWireBuild(build):
 			arr.append(build)
 	return arr
 
@@ -495,7 +495,7 @@ func _assignNetIds(builds:Array[SWBuildItemDefine]) -> void:
 	var counter:int = _netIdCounter
 	var tex:SWSignalTexture = SWSignalTexture.instance
 	for build in builds:
-		var cir:SWBuildCompoentCircuit = build.getCircuitCompoent()
+		var cir:SWBuildComponentCircuit = build.getCircuitCompoent()
 		if cir == null:
 			continue
 		for net:SWNet in cir.pinNetMap.values():
@@ -515,7 +515,7 @@ func _assignNetIds(builds:Array[SWBuildItemDefine]) -> void:
 			_netById[net.netId] = net
 			# 给 net 先写一次初始电平（求值前的默认值→LOW），防几何重建后首帧读到空 texel
 			if tex != null:
-				tex.set_level(net.netId, net.curSignal == SwDefine.CircuitSignal.HIGH)
+				tex.set_level(net.netId, net.curSignal == SWDefine.CircuitSignal.HIGH)
 				net.paintedSignal = net.curSignal
 	_netIdCounter = counter
 
@@ -562,7 +562,7 @@ func syncAllSignalLevels() -> void:
 		return
 	for net in _netById:
 		if net != null:
-			tex.set_level(net.netId, net.curSignal == SwDefine.CircuitSignal.HIGH)
+			tex.set_level(net.netId, net.curSignal == SWDefine.CircuitSignal.HIGH)
 			net.paintedSignal = net.curSignal
 	tex.flush()
 
@@ -710,7 +710,7 @@ func buildSignalsChanged(seeds:Array[SWBuildItemDefine], cull: bool = false,
 		if _eval_backends(seeds, cull, cycles):
 			_settle_register_cascade(seeds, cull, before)
 			return _finishNotify(want_builds)
-	var epoch:int = SwCommon.NextEvalEpoch()
+	var epoch:int = SWCommon.NextEvalEpoch()
 	_curEpoch = epoch
 	_dirtyChunks.clear()
 	_dirtyNets.clear()
@@ -720,14 +720,14 @@ func buildSignalsChanged(seeds:Array[SWBuildItemDefine], cull: bool = false,
 	for seed in seeds:
 		if seed.circuit == null:
 			continue
-		var comp:SWBuildCompoentCircuit = seed.getCircuitCompoent()
+		var comp:SWBuildComponentCircuit = seed.getCircuitCompoent()
 		if comp.evalMark == epoch:
 			continue
 		_compOut(comp)
 	_drainQueue()
 	_collectingNotify = false
-	SwCommon.dbgEvaluated = _notify.size()
-	SwCommon.dbgQueue = _lastQueueSize
+	SWCommon.dbgEvaluated = _notify.size()
+	SWCommon.dbgQueue = _lastQueueSize
 	return _finishNotify(want_builds)
 
 # want_builds=false 时直接清表返回空：时钟 tick 路径不读返回，
@@ -1035,7 +1035,7 @@ var dbg_gate_usec: int = 0
 var _display_mark: int = 0
 
 # ========== GPU LED resolve（灯泡亮灭交给 GPU 算，CPU 不再逐拍遍历） ==========
-# 灯泡亮灭 = OR(输入 slot)，语义与 SWBuildCompoentCircuitLed.reCalSignals 一致。
+# 灯泡亮灭 = OR(输入 slot)，语义与 SWBuildComponentCircuitLed.reCalSignals 一致。
 # CPU 路径（_refreshLedDisplay）在 64x 存档是 9ms/帧，这里改成：
 #   - 编译期已有灯泡分组表（同组 = 输入集合相同，见 SWGateProgram.led_group_*）；
 #   - 每条电路在「全局 slot buffer」里分一段固定区间（prog.gpu_slot_base），每拍只把本拍 slots 上抛；
@@ -1148,7 +1148,7 @@ func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false,
 				if not _gpu_engine_ok(circuit):
 					gpu_circuits.clear()
 					break
-	var epoch:int = SwCommon.NextEvalEpoch()
+	var epoch:int = SWCommon.NextEvalEpoch()
 	_curEpoch = epoch
 	# 级联收敛（_settle_register_cascade）会带 clear_dirty=false 复跑本函数补拍：
 	# 前几轮翻过的 net 标脏必须保留到拍末。若每轮都清，最后一轮往往没有新翻转
@@ -1230,8 +1230,8 @@ func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false,
 		dbg_phases[3] += _pt4 - _pt3
 		handled += 1
 	_collectingNotify = false
-	SwCommon.dbgEvaluated = _notify.size()
-	SwCommon.dbgQueue = 0
+	SWCommon.dbgEvaluated = _notify.size()
+	SWCommon.dbgQueue = 0
 	return handled > 0
 
 # 共享 local RD（一次性探测，不可用时不再重试）
@@ -1268,20 +1268,20 @@ func _ensure_gpu_backend(circuit) -> Dictionary:
 		var q := PackedInt32Array()
 		var lc := PackedInt32Array()
 		for i in prog.reg_slots.size():
-			var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
-			q.append(1 if reg != null and reg.qState == SwDefine.CircuitSignal.HIGH else 0)
-			lc.append(-1 if reg == null or reg.lastClk == SwDefine.CircuitSignal.NONE \
-					else (1 if reg.lastClk == SwDefine.CircuitSignal.HIGH else 0))
+			var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+			q.append(1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0)
+			lc.append(-1 if reg == null or reg.lastClk == SWDefine.CircuitSignal.NONE \
+					else (1 if reg.lastClk == SWDefine.CircuitSignal.HIGH else 0))
 		engine.init_reg_state(q, lc)
 		# 首次创建灌入当前 net 电平 + 寄存器 Q（拍前基线），否则 GPU 以全 0 起算与 CPU 状态不一致。
 		var prev_slots := PackedInt32Array()
 		prev_slots.resize(prog.slot_count)
 		prev_slots.fill(0)
 		for net in prog.net_to_slot:
-			prev_slots[prog.net_to_slot[net]] = 1 if (net as SWNet).curSignal == SwDefine.CircuitSignal.HIGH else 0
+			prev_slots[prog.net_to_slot[net]] = 1 if (net as SWNet).curSignal == SWDefine.CircuitSignal.HIGH else 0
 		for i in prog.reg_slots.size():
-			var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
-			prev_slots[prog.reg_slots[i]] = 1 if reg != null and reg.qState == SwDefine.CircuitSignal.HIGH else 0
+			var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+			prev_slots[prog.reg_slots[i]] = 1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0
 		engine.init_prev(prev_slots)
 	_pinNetsSynced(prog)
 	var backend := {"prog": prog, "engine": engine, "simple": use_simplified_eval}
@@ -1370,19 +1370,19 @@ func _ensure_pure_runtime(circuit) -> SWLogicRuntime:
 	var q := PackedInt32Array()
 	var lc := PackedInt32Array()
 	for i in prog.reg_slots.size():
-		var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
-		q.append(1 if reg != null and reg.qState == SwDefine.CircuitSignal.HIGH else 0)
-		if reg == null or reg.lastClk == SwDefine.CircuitSignal.NONE:
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+		q.append(1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0)
+		if reg == null or reg.lastClk == SWDefine.CircuitSignal.NONE:
 			lc.append(-1)
 		else:
-			lc.append(1 if reg.lastClk == SwDefine.CircuitSignal.HIGH else 0)
+			lc.append(1 if reg.lastClk == SWDefine.CircuitSignal.HIGH else 0)
 	rt.init_reg_state(q, lc)
 	# 拍前基线：当前 net 电平（让第一拍的寄存器采样与旧世界一致）
 	var prev := PackedInt32Array()
 	prev.resize(prog.slot_count)
 	prev.fill(0)
 	for net in prog.net_to_slot:
-		prev[prog.net_to_slot[net]] = 1 if (net as SWNet).curSignal == SwDefine.CircuitSignal.HIGH else 0
+		prev[prog.net_to_slot[net]] = 1 if (net as SWNet).curSignal == SWDefine.CircuitSignal.HIGH else 0
 	for i in prog.reg_slots.size():
 		prev[prog.reg_slots[i]] = q[i] if i < q.size() else 0
 	rt.init_prev(prev)
@@ -1489,10 +1489,10 @@ func _applyBackendResult(_circuit, prog: SWGateProgram, slots: PackedInt32Array,
 	# 改 Q slot 让本拍 net 回填/LED 上抛看见 0，再回灌 gate/pure 后端防下拍重新锁存回 1。
 	var reset_cleared := false
 	for i in prog.reg_slots.size():
-		var rcomp := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
+		var rcomp := prog.reg_comps[i] as SWBuildComponentCircuitRegister
 		if rcomp == null:
 			continue
-		if rcomp.netValue(rcomp._worldDir(rcomp.RESET_REF)) == SwDefine.CircuitSignal.HIGH \
+		if rcomp.netValue(rcomp._worldDir(rcomp.RESET_REF)) == SWDefine.CircuitSignal.HIGH \
 				and reg_state[i * 2] != 0:
 			reg_state[i * 2] = 0
 			slots[prog.reg_slots[i]] = 0
@@ -1525,7 +1525,7 @@ func _applyBackendResult(_circuit, prog: SWGateProgram, slots: PackedInt32Array,
 	# 显示刷新全程开启帧槽合并：组件在 setFrameState 期间只登记，拍末统一刷一次。
 	_frame_pending.clear()
 	_frame_flush_active = true
-	SWBuildCompoentRenderable._activeOwner = self
+	SWBuildComponentRenderable._activeOwner = self
 	if force:
 		# 步骤 3：首轮全量刷（帧槽收尾在函数内部完成，本函数直接返回）。
 		_refreshFirstRoundDisplay(prog, gpu_led)
@@ -1539,7 +1539,7 @@ func _applyBackendResult(_circuit, prog: SWGateProgram, slots: PackedInt32Array,
 	# 拍末统一刷帧槽：本拍所有 NOT/LED/寄存器的显示状态合并后每槽只写一次。
 	_flushFrameStates()
 	_frame_flush_active = false
-	SWBuildCompoentRenderable._activeOwner = null
+	SWBuildComponentRenderable._activeOwner = null
 	dbg_phases[1] += _at1 - _at0
 	dbg_phases[4] += _at3 - _at2
 
@@ -1565,7 +1565,7 @@ func _applyNetSignals(prog: SWGateProgram, slots: PackedInt32Array,
 				n_prev[vi] = vbit
 				dbg_flip_nets += 1
 				_publishGpuNetSignal(vnet,
-						SwDefine.CircuitSignal.HIGH if vbit == 1 else SwDefine.CircuitSignal.LOW)
+						SWDefine.CircuitSignal.HIGH if vbit == 1 else SWDefine.CircuitSignal.LOW)
 			else:
 				vnet.sigEpoch = _curEpoch
 		return
@@ -1587,7 +1587,7 @@ func _applyNetSignals(prog: SWGateProgram, slots: PackedInt32Array,
 			n_prev[i] = bit
 			dbg_flip_nets += 1
 			_publishGpuNetSignal(net,
-					SwDefine.CircuitSignal.HIGH if bit == 1 else SwDefine.CircuitSignal.LOW)
+					SWDefine.CircuitSignal.HIGH if bit == 1 else SWDefine.CircuitSignal.LOW)
 		else:
 			net.sigEpoch = _curEpoch
 
@@ -1596,13 +1596,13 @@ func _applyNetSignals(prog: SWGateProgram, slots: PackedInt32Array,
 # 否则 GPU/CPU 数据驱动路径下寄存器显示冻住；首轮（force）无条件刷（Q 没变但贴图已被重置）。
 func _syncRegisterStates(prog: SWGateProgram, reg_state: PackedInt32Array, force: bool) -> void:
 	for i in prog.reg_slots.size():
-		var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
 		if reg == null:
 			continue
-		var prev_q: SwDefine.CircuitSignal = reg.qState
-		reg.qState = SwDefine.CircuitSignal.HIGH if reg_state[i * 2] == 1 else SwDefine.CircuitSignal.LOW
-		reg.lastClk = SwDefine.CircuitSignal.NONE if reg_state[i * 2 + 1] < 0 \
-				else (SwDefine.CircuitSignal.HIGH if reg_state[i * 2 + 1] == 1 else SwDefine.CircuitSignal.LOW)
+		var prev_q: SWDefine.CircuitSignal = reg.qState
+		reg.qState = SWDefine.CircuitSignal.HIGH if reg_state[i * 2] == 1 else SWDefine.CircuitSignal.LOW
+		reg.lastClk = SWDefine.CircuitSignal.NONE if reg_state[i * 2 + 1] < 0 \
+				else (SWDefine.CircuitSignal.HIGH if reg_state[i * 2 + 1] == 1 else SWDefine.CircuitSignal.LOW)
 		if force or reg.qState != prev_q:
 			reg.buildRef.buildStateChanged(reg.qState)
 
@@ -1614,7 +1614,7 @@ func _refreshFirstRoundDisplay(prog: SWGateProgram, skip_led: bool = false) -> v
 		if comp == null or comp.isStateful():
 			continue
 		# GPU LED resolve 已接管灯泡：这里再走一次 reCalSignals 只会写回旧的 CPU 帧槽。
-		if skip_led and comp is SWBuildCompoentCircuitLed:
+		if skip_led and comp is SWBuildComponentCircuitLed:
 			continue
 		if not backfill_gate_display and prog.comp_to_slot.has(comp):
 			continue   # 组合门：按开关跳过
@@ -1622,7 +1622,7 @@ func _refreshFirstRoundDisplay(prog: SWGateProgram, skip_led: bool = false) -> v
 	# 帧槽收尾：force 分支直接在 _applyBackendResult 返回，收尾必须在这里做。
 	_flushFrameStates()
 	_frame_flush_active = false
-	SWBuildCompoentRenderable._activeOwner = null
+	SWBuildComponentRenderable._activeOwner = null
 
 # ========== 回填步骤 4：灯泡显示（按组判亮灭，组内广播） ==========
 # 热点路径优化（64x 存档读档卡顿治理）：
@@ -1679,9 +1679,9 @@ func _refreshLedDisplay(prog: SWGateProgram, force: bool) -> void:
 			continue
 		g_prev[gi] = bit
 		var high: bool = bit != 0
-		var sig: SwDefine.CircuitSignal = SwDefine.CircuitSignal.LOW
+		var sig: SWDefine.CircuitSignal = SWDefine.CircuitSignal.LOW
 		if high:
-			sig = SwDefine.CircuitSignal.HIGH
+			sig = SWDefine.CircuitSignal.HIGH
 		var mo: int = g_moff[gi]
 		var mh: int = mo + g_mlen[gi]
 		for k in range(mo, mh):
@@ -1750,7 +1750,7 @@ func _refreshGateDisplay(prog: SWGateProgram, gate_vis: PackedInt32Array,
 			# 显示值 = 输出位（非门再取反：它按输入电平选帧）
 			var hv: bool = (prev_for_dirty[gi] == 1) != (invert[gi] == 1)
 			rr2.buildRef.buildStateChanged(
-					SwDefine.CircuitSignal.HIGH if hv else SwDefine.CircuitSignal.LOW)
+					SWDefine.CircuitSignal.HIGH if hv else SWDefine.CircuitSignal.LOW)
 			rr2.setFrameState(hv)
 		dbg_gate_usec += Time.get_ticks_usec() - dirty_refs
 		# 兜底：既不是 LED、也不是组合门的显示件（通常只有时钟/按钮等源类，数量极少）。
@@ -1852,7 +1852,7 @@ func _sync_led_gpu_table(tex: SWSignalTexture) -> void:
 				# 旧世界的渲染组件可能已随建筑释放：is_instance_valid 才是唯一可靠的判据。
 				if not is_instance_valid(rc_obj):
 					continue
-				var fs: int = (rc_obj as SWBuildCompoentRenderable)._frameSlot
+				var fs: int = (rc_obj as SWBuildComponentRenderable)._frameSlot
 				# 未烘焙（fs<0）先跳过，下一次 gen 变化补进来；已被别的组占住则丢弃
 				if fs < 0 or claimed.has(fs):
 					continue
@@ -1925,19 +1925,19 @@ func _ensure_cpu_backend(circuit) -> Dictionary:
 	var q := PackedInt32Array()
 	var lc := PackedInt32Array()
 	for i in prog.reg_slots.size():
-		var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
-		q.append(1 if reg != null and reg.qState == SwDefine.CircuitSignal.HIGH else 0)
-		lc.append(-1 if reg == null or reg.lastClk == SwDefine.CircuitSignal.NONE \
-				else (1 if reg.lastClk == SwDefine.CircuitSignal.HIGH else 0))
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+		q.append(1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0)
+		lc.append(-1 if reg == null or reg.lastClk == SWDefine.CircuitSignal.NONE \
+				else (1 if reg.lastClk == SWDefine.CircuitSignal.HIGH else 0))
 	engine.init_reg_state(q, lc)
 	var prev_slots := PackedInt32Array()
 	prev_slots.resize(prog.slot_count)
 	prev_slots.fill(0)
 	for net in prog.net_to_slot:
-		prev_slots[prog.net_to_slot[net]] = 1 if (net as SWNet).curSignal == SwDefine.CircuitSignal.HIGH else 0
+		prev_slots[prog.net_to_slot[net]] = 1 if (net as SWNet).curSignal == SWDefine.CircuitSignal.HIGH else 0
 	for i in prog.reg_slots.size():
-		var reg := prog.reg_comps[i] as SWBuildCompoentCircuitRegister
-		prev_slots[prog.reg_slots[i]] = 1 if reg != null and reg.qState == SwDefine.CircuitSignal.HIGH else 0
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+		prev_slots[prog.reg_slots[i]] = 1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0
 	engine.init_prev(prev_slots)
 	if expr != null:
 		expr.set_lock_state(q, lc)
@@ -1967,7 +1967,7 @@ func _pinNetsSynced(prog: SWGateProgram) -> void:
 			continue
 		net.sigEpoch = _curEpoch
 		# 基线也一起对齐：重新打开跟随时 n_prev 的增量比较才不会把「本来就在这个值」当成没变
-		prog.net_prev_bit[i] = 1 if net.curSignal == SwDefine.CircuitSignal.HIGH else 0
+		prog.net_prev_bit[i] = 1 if net.curSignal == SWDefine.CircuitSignal.HIGH else 0
 
 # 推进 cycles 个完整 clk 周期，返回新的值数组。
 #
@@ -2015,7 +2015,7 @@ func _resolve_clk_slot(prog: SWGateProgram) -> int:
 		#_drive_io_inputs 按 clk_gap_usec 翻 level，批量推进时同样要替它交替写槽，
 		#否则 cycles>1 只 tick 一次，输入口供 clk 的电路调高频率无效（定死在闸门频率）。
 		var comp = prog.input_comps[i]
-		if comp is SWBuildCompoentCircuitClockSiggen or comp is SWBuildCompoentCircuitExtInput:
+		if comp is SWBuildComponentCircuitClockSiggen or comp is SWBuildComponentCircuitExtInput:
 			if slot >= 0:
 				return -1
 			slot = prog.input_slots[i]
@@ -2050,10 +2050,10 @@ func _buildInputVals(prog: SWGateProgram) -> PackedInt32Array:
 	for i in n:
 		var comp = prog.input_comps[i]
 		var ref = comp.buildRef
-		if comp is SWBuildCompoentCircuitClockSiggen:
+		if comp is SWBuildComponentCircuitClockSiggen:
 			var clk := ref as SWBuildClockSiggen
-			vals[i] = 1 if clk != null and clk.curSig == SwDefine.CircuitSignal.HIGH else 0
-		elif comp is SWBuildCompoentCircuitSource:
+			vals[i] = 1 if clk != null and clk.curSig == SWDefine.CircuitSignal.HIGH else 0
+		elif comp is SWBuildComponentCircuitSource:
 			# 外部输入接口与按钮同属信号源，但电平来自建筑实例字段（levelOf 自报）
 			if comp.has_method("levelOf"):
 				vals[i] = int(comp.levelOf())
@@ -2065,7 +2065,7 @@ func _buildInputVals(prog: SWGateProgram) -> PackedInt32Array:
 	return vals
 
 # GPU 回填用标脏：与 _publishNetSignal 的副作用一致，但不把负载排进 CPU 求值队列（GPU 已全量算完）
-func _publishGpuNetSignal(net:SWNet, sig:SwDefine.CircuitSignal) -> void:
+func _publishGpuNetSignal(net:SWNet, sig:SWDefine.CircuitSignal) -> void:
 	if net.curSignal == sig:
 		return
 	if net.preEpoch != _curEpoch:
@@ -2077,8 +2077,8 @@ func _publishGpuNetSignal(net:SWNet, sig:SwDefine.CircuitSignal) -> void:
 	# 漏设会让每次 net 读取触发 resolveNetSignal（旧增量全量重求值），GPU/CPU 数据驱动白算
 	net.sigEpoch = _curEpoch
 	net.sigVersion += 1
-	SwCommon.netPatchStamp += 1
-	net.patchStamp = SwCommon.netPatchStamp
+	SWCommon.netPatchStamp += 1
+	net.patchStamp = SWCommon.netPatchStamp
 	_dirtyNets[net] = true
 	for cp:Vector2i in net.chunkPosArr:
 		_dirtyChunks[cp] = true
@@ -2087,7 +2087,7 @@ func _publishGpuNetSignal(net:SWNet, sig:SwDefine.CircuitSignal) -> void:
 			_notify[load] = true
 
 #把刚求出的输出电平写回该元件驱动的 net；电平真的变了才标脏连线并展开下游
-func _publishComp(comp:SWBuildCompoentCircuit) -> void:
+func _publishComp(comp:SWBuildComponentCircuit) -> void:
 	if not comp._dirMaskValid:
 		comp.refreshDirMasks()
 	var mask:int = comp.outDirMask
@@ -2103,21 +2103,21 @@ func _publishComp(comp:SWBuildCompoentCircuit) -> void:
 	if (mask & 8) != 0:
 		_publishOutNet(nets[3], comp)
 
-func _publishOutNet(net:SWNet, comp:SWBuildCompoentCircuit) -> void:
+func _publishOutNet(net:SWNet, comp:SWBuildComponentCircuit) -> void:
 	if net == null:
 		return
 	#单驱动 net 直接用刚算出的电平（0/1）；多驱动 net 才需要重新做线与
 	#注意 evalOut 是 0/1，net.curSignal 是 CircuitSignal（LOW=1/HIGH=2），不能混用
-	var sig:SwDefine.CircuitSignal
+	var sig:SWDefine.CircuitSignal
 	var drivers:Array = net._driverComps
 	if drivers.size() == 1 and drivers[0] == comp:
-		sig = SwDefine.CircuitSignal.HIGH if comp.evalOut == 1 else SwDefine.CircuitSignal.LOW
+		sig = SWDefine.CircuitSignal.HIGH if comp.evalOut == 1 else SWDefine.CircuitSignal.LOW
 	else:
-		sig = SwDefine.CircuitSignal.HIGH if _netSignal(net) == 1 else SwDefine.CircuitSignal.LOW
+		sig = SWDefine.CircuitSignal.HIGH if _netSignal(net) == 1 else SWDefine.CircuitSignal.LOW
 	net.sigEpoch = _curEpoch
 	_publishNetSignal(net, sig)
 
-func _publishNetSignal(net:SWNet, sig:SwDefine.CircuitSignal) -> void:
+func _publishNetSignal(net:SWNet, sig:SWDefine.CircuitSignal) -> void:
 	if net.curSignal == sig:
 		return
 	#第一次翻转时记下本拍开始前的电平（时序元件的数据输入取它）
@@ -2128,8 +2128,8 @@ func _publishNetSignal(net:SWNet, sig:SwDefine.CircuitSignal) -> void:
 	net.changedEpoch = _curEpoch
 	net.sigVersion += 1
 	#翻转戳：区块补丁按它判断本区块有哪些连线需要重染（不用逐帧累积 net 集合）
-	SwCommon.netPatchStamp += 1
-	net.patchStamp = SwCommon.netPatchStamp
+	SWCommon.netPatchStamp += 1
+	net.patchStamp = SWCommon.netPatchStamp
 	#连线颜色由 net 电平决定：把翻转的 net 交给渲染端批量换色
 	#（门/灯/寄存器在上游求值里已进过 notify 列表，无需在这里逐根展开连线）
 	_dirtyNets[net] = true
@@ -2156,7 +2156,7 @@ func _netSignal(net:SWNet) -> int:
 	var comps:Array = net._driverComps
 	if comps.is_empty():
 		return 0
-	for comp:SWBuildCompoentCircuit in comps:
+	for comp:SWBuildComponentCircuit in comps:
 		if _driverOut(comp) == 0:
 			return 0
 	return 1
@@ -2167,7 +2167,7 @@ func bindNetOwner(builds:Array[SWBuildItemDefine], from:int = 0, to:int = -1) ->
 		to = builds.size()
 	for i in range(from, to):
 		var build:SWBuildItemDefine = builds[i]
-		var comp:SWBuildCompoentCircuit = build.getCircuitCompoent()
+		var comp:SWBuildComponentCircuit = build.getCircuitCompoent()
 		if comp == null:
 			continue
 		for net in comp.pinNetMap.values():

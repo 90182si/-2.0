@@ -67,7 +67,7 @@ class FakeBundle:
 
 
 func _w(c: Vector2i) -> Vector2i:
-	return c * SwDefine.GRID_SIZE
+	return c * SWDefine.GRID_SIZE
 
 
 func _make_io(sys, kind: String, cell: Vector2i, mode: String) -> Array:
@@ -370,7 +370,7 @@ func test_led_color_change_marks_chunk_dirty() -> void:
 	var sys = ENTITY_SYSTEM.new()
 	var led = sys.spawn_led(_w(Vector2i(40, 40)))
 	assert_not_null(led, "灯珠没放上")
-	var chunk: Vector2i = SwCommon.GetChunkPos(led.grid_pos)
+	var chunk: Vector2i = SWCommon.GetChunkPos(led.grid_pos)
 	sys._dirty_chunks.clear()
 
 	sys._apply_led_color(led, 7)

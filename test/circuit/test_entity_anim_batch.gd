@@ -13,7 +13,7 @@ extends GutTest
 
 const STRIDE: int = 16
 const BATCH_NATIVE: String = "SWAnimBatch"
-const BATCH_GD = preload("res://entity/anim/sw_anim_batch_gd.gd")
+const BATCH_GD = preload("res://entity/anim/sw_anim_batch.gd")
 
 
 # 两套实现都要过同一组断言：原生没编译好时只剩 GD 一路
@@ -21,18 +21,18 @@ func _variants() -> Array:
 	var out: Array = []
 	if ClassDB.class_exists(BATCH_NATIVE):
 		var b = ClassDB.instantiate(BATCH_NATIVE)
-		b.setup(SwDefine.GRID_SIZE)
+		b.setup(SWDefine.GRID_SIZE)
 		out.append(["native", b])
 	var g = BATCH_GD.new()
-	g.setup(SwDefine.GRID_SIZE)
+	g.setup(SWDefine.GRID_SIZE)
 	out.append(["gd", g])
 	return out
 
 
 # 单部件模板：格心原点、无旋转、tint 全白、net_id=-1（只关心位置）
 func _tpl(cell_x: float, cell_y: float) -> PackedFloat32Array:
-	var gx: float = float(SwDefine.GRID_SIZE.x)
-	var gy: float = float(SwDefine.GRID_SIZE.y)
+	var gx: float = float(SWDefine.GRID_SIZE.x)
+	var gy: float = float(SWDefine.GRID_SIZE.y)
 	var t := PackedFloat32Array()
 	t.resize(STRIDE)
 	t[0] = 1.0
@@ -58,8 +58,8 @@ func _visible_origins(b) -> Array:
 
 
 func _center(cell_x: float, cell_y: float) -> Vector2:
-	var gx: float = float(SwDefine.GRID_SIZE.x)
-	var gy: float = float(SwDefine.GRID_SIZE.y)
+	var gx: float = float(SWDefine.GRID_SIZE.x)
+	var gy: float = float(SWDefine.GRID_SIZE.y)
 	return Vector2(cell_x * gx + gx * 0.5, cell_y * gy + gy * 0.5)
 
 
@@ -68,7 +68,7 @@ func test_remove_middle_keeps_swapped_row_visible() -> void:
 	for v in _variants():
 		var tag: String = v[0]
 		var b = v[1]
-		var gx: float = float(SwDefine.GRID_SIZE.x)
+		var gx: float = float(SWDefine.GRID_SIZE.x)
 		b.add_unit(_tpl(0, 0), 0.0, 0.0)
 		b.add_unit(_tpl(1, 0), gx, 0.0)
 		b.add_unit(_tpl(2, 0), gx * 2.0, 0.0)
@@ -85,7 +85,7 @@ func test_remove_tail_shrinks_then_reuses_slot() -> void:
 	for v in _variants():
 		var tag: String = v[0]
 		var b = v[1]
-		var gx: float = float(SwDefine.GRID_SIZE.x)
+		var gx: float = float(SWDefine.GRID_SIZE.x)
 		b.add_unit(_tpl(0, 0), 0.0, 0.0)
 		b.add_unit(_tpl(1, 0), gx, 0.0)
 		b.remove_unit(1)
@@ -102,7 +102,7 @@ func test_add_after_middle_remove_keeps_all_visible() -> void:
 	for v in _variants():
 		var tag: String = v[0]
 		var b = v[1]
-		var gx: float = float(SwDefine.GRID_SIZE.x)
+		var gx: float = float(SWDefine.GRID_SIZE.x)
 		b.add_unit(_tpl(0, 0), 0.0, 0.0)
 		b.add_unit(_tpl(1, 0), gx, 0.0)
 		b.add_unit(_tpl(2, 0), gx * 2.0, 0.0)
@@ -119,7 +119,7 @@ func test_swapped_row_keeps_animating() -> void:
 	for v in _variants():
 		var tag: String = v[0]
 		var b = v[1]
-		var gx: float = float(SwDefine.GRID_SIZE.x)
+		var gx: float = float(SWDefine.GRID_SIZE.x)
 		b.add_unit(_tpl(0, 0), 0.0, 0.0)      # 行 0：站着不动的箱子
 		b.add_unit(_tpl(5, 0), gx * 5.0, 0.0) # 行 1：正在滑的机器人
 		b.set_move(1, Vector2(gx * 6.0, 0.0), 0.2)
@@ -138,7 +138,7 @@ func test_add_after_remove_uses_new_template() -> void:
 	for v in _variants():
 		var tag: String = v[0]
 		var b = v[1]
-		var gx: float = float(SwDefine.GRID_SIZE.x)
+		var gx: float = float(SWDefine.GRID_SIZE.x)
 		b.add_unit(_tpl(0, 0), 0.0, 0.0)
 		b.add_unit(_tpl(1, 0), gx, 0.0)
 		b.add_unit(_tpl(2, 0), gx * 2.0, 0.0)

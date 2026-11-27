@@ -43,29 +43,29 @@ const OUTPUT_NAMES: Array[String] = [
 	"data_out",
 ]
 
-# 引脚类型显示名（下标 = SwDefine.CircuitPinType）
+# 引脚类型显示名（下标 = SWDefine.CircuitPinType）
 const PIN_TYPE_NAMES: Array[String] = ["无", "输入", "输出"]
-# 方向显示名（下标 = SwDefine.SW_Dir）
+# 方向显示名（下标 = SWDefine.SW_Dir）
 const DIR_NAMES: Array[String] = ["上", "右", "下", "左"]
 
 # 是不是接口元件（只这两类有 io_name）
 static func is_port(comp_type: int) -> bool:
-	return comp_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT \
-			or comp_type == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
+	return comp_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT \
+			or comp_type == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT
 
 # 某类接口元件的可选名清单（基础系统名 + 运行时自定义名）；非接口元件返回空数组
 static func options_for(comp_type: int) -> Array[String]:
-	if comp_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+	if comp_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 		return all_input_names()
-	if comp_type == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+	if comp_type == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		return all_output_names()
 	return []
 
 # 「输入」/「输出」；非接口元件返回空串
 static func kind_name(comp_type: int) -> String:
-	if comp_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+	if comp_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 		return "输入"
-	if comp_type == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+	if comp_type == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		return "输出"
 	return ""
 
@@ -92,9 +92,9 @@ static func describe_define(def: SWBuildDefine) -> String:
 		lines.append("可选名称：" + ", ".join(PackedStringArray(opts)))
 	#寄存器的两个输入脚从图标上看不出区别（都是「输入」），接反了 Q 就永远不翻。
 	#这里把逻辑脚写清楚：CLK 和 D 一颠倒，分频电路会静默失效
-	if def.circuit_component_type == SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+	if def.circuit_component_type == SWDefine.CircuitComponentType.ONE_BIT_REGISTER:
 		lines.append("逻辑脚：上 = CLK　左 = D　右 = Q（跟着旋转一起转）")
-	elif def.circuit_component_type == SwDefine.CircuitComponentType.NOT_GATE:
+	elif def.circuit_component_type == SWDefine.CircuitComponentType.NOT_GATE:
 		lines.append("逻辑脚：下 = 输入　上 = 输出")
 	if def.build_pin != null:
 		for pin: SWBuildPinDefine in def.build_pin:
@@ -107,7 +107,7 @@ static func describe_define(def: SWBuildDefine) -> String:
 #
 # 上面两个 const 是基础系统名；这里叠加一份**运行时可编辑**的自定义名清单，
 # 由 HUD 名称面板的「添加 / 删除」按钮维护，所有电路 / 存档共用。
-# 自定义名和系统名一样受保护：SWIODir.is_system_name 认它们，因此不参与
+# 自定义名和系统名一样受保护：SWIODirection.is_system_name 认它们，因此不参与
 # 按方向自动重排（旋转 / 读档后名字不变）。
 #
 # 持久化到 user://io_custom_names.json：读档时会跑 _reassign_port_names，
@@ -154,9 +154,9 @@ static func _save_custom() -> void:
 # 某类接口的自定义名（副本）
 static func custom_names_for(comp_type: int) -> Array[String]:
 	_ensure_custom_loaded()
-	if comp_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+	if comp_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 		return _custom_input.duplicate()
-	if comp_type == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+	if comp_type == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		return _custom_output.duplicate()
 	return []
 
@@ -184,7 +184,7 @@ static func all_output_names() -> Array[String]:
 
 # 校验自定义名：非空、仅字母 / 数字 / 下划线、不能以方向自动名前缀开头
 #（避免与 output_<dir>_<n> / input_<dir>_<n> 混淆）、不与已有系统名 / 自定义名重复。
-# 前缀硬编码而非引用 SWIODir，避免两个类互相引用造成加载顺序问题。
+# 前缀硬编码而非引用 SWIODirection，避免两个类互相引用造成加载顺序问题。
 static func is_valid_custom_name(n: String) -> bool:
 	if n.is_empty():
 		return false
@@ -205,9 +205,9 @@ static func add_custom_name(comp_type: int, n: String) -> bool:
 	n = n.strip_edges()
 	if not is_valid_custom_name(n):
 		return false
-	if comp_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+	if comp_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 		_custom_input.append(n)
-	elif comp_type == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+	elif comp_type == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		_custom_output.append(n)
 	else:
 		return false
@@ -218,7 +218,7 @@ static func add_custom_name(comp_type: int, n: String) -> bool:
 static func remove_custom_name(comp_type: int, n: String) -> bool:
 	_ensure_custom_loaded()
 	var arr: Array[String] = _custom_input \
-			if comp_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT else _custom_output
+			if comp_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT else _custom_output
 	var k := arr.find(n)
 	if k < 0:
 		return false

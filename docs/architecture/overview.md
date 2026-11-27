@@ -33,7 +33,7 @@
 │ 内核层 core/           event_bus / command / lifecycle / runtime │
 │                        manager / system / registry / contract    │
 ├──────────────────────────────────────────────────────────────┤
-│ 数据层 data/           constants（SwDefine）/ save / session      │
+│ 数据层 data/           constants（SWDefine）/ save / session      │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -385,14 +385,14 @@ flowchart LR
 │   ├── sim/                    仿真（含 fast_forward、bit_batch）
 │   │   └── tc/                 时序内核（门/DFF/时钟/事件堆）
 │   ├── sw_circuit_clipboard.gd
-│   ├── sw_cirucit_control.gd
-│   └── sw_cir_manager.gd
+│   ├── sw_circuit_control.gd
+│   └── sw_circuit_manager.gd
 │
 ├── entity/                     实体领域（机器人 / 主控 / LED / 箱子 / 节拍器）
 │   ├── entity_modules/sw_entity_module.gd            实体层模块（SWModule）
 │   ├── tick/sw_robot_tick.gd                         节拍器 Node 外观（Facade）
 │   ├── tick/modules/sw_robot_tick_module.gd          节拍器模块（全部时钟算法）
-│   ├── anim/sw_anim_batch_gd.gd
+│   ├── anim/sw_anim_batch.gd
 │   ├── sw_entity_layer.gd / sw_entity_layer_system.gd
 │   ├── sw_robot_entity.gd / sw_robot_actions.gd / sw_robot_clipboard.gd
 │   └── sw_entity_visual.gd
@@ -433,7 +433,7 @@ flowchart LR
 ├── ui/dialog/{sw_save_dialog.gd, sw_load_dialog.gd}
 │
 ├── data/
-│   ├── constants/sw_define.gd   （autoload：SwDefine）
+│   ├── constants/sw_define.gd   （autoload：SWDefine）
 │   ├── save/sw_save_manager.gd
 │   └── session/sw_session.gd
 │
@@ -454,8 +454,12 @@ flowchart LR
 └── project.godot
 ```
 
-**autoload 顺序**（`project.godot`）：`SwDefine` → `SwObjectPool` → `SwCrashLogger` → `SwCommon` → `SwAtlas` → `Ezcha` → `SwTimeTool` → `SwStaticFunction`。
-内核层脚本**不依赖**任何 autoload（只有视图/领域层与场景根用 `SwDefine`、`SwCommon`）。
+**autoload 顺序**（`project.godot`）：`SWDefine` → `SWObjectPoolNode` → `SWCrashLogger` → `SWCommon` → `SWAtlas` → `Ezcha` → `SWTimeTool` → `SWStaticFunction`。
+
+> 注意 `SWObjectPoolNode` 与 `core/resource/sw_object_pool.gd` 的 `class_name SWObjectPool` **刻意不同名**：
+> Godot 不允许 autoload 名与全局类名相同（会报 `Class "X" hides an autoload singleton`），
+> 而代码里 12 处 `SWObjectPool.InitSWChunkDataObject()` 走的是类名静态调用，所以 autoload 侧让步改名。
+内核层脚本**不依赖**任何 autoload（只有视图/领域层与场景根用 `SWDefine`、`SWCommon`）。
 
 ## 8. 命名规范
 

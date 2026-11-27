@@ -93,14 +93,14 @@ func _collect_switches() -> Array[SWBuildItemDefine]:
 	var out: Array[SWBuildItemDefine] = []
 	for b in _sys().build_manager.getAllBuilds():
 		if b is SWBuildButton \
-				and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.SWITCH:
+				and b.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.SWITCH:
 			out.append(b)
 	return out
 
 func _q_key(regs: Array) -> String:
 	var key := ""
 	for b in regs:
-		var cir := b.getCircuitCompoent() as SWBuildCompoentCircuitRegister
+		var cir := b.getCircuitCompoent() as SWBuildComponentCircuitRegister
 		key += str(int(cir.qState))
 	return key
 

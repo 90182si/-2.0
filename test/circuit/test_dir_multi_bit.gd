@@ -4,8 +4,8 @@ extends GutTest
 # 这里用真电路（clk->out0、clk->非门->out1）逐拍对拍两位，框住「只传 bit0」的回归。
 
 const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
-const GRID: Vector2i = SwDefine.GRID_SIZE
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const GRID: Vector2i = SWDefine.GRID_SIZE
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
@@ -64,7 +64,7 @@ func _export_circuit(name: String, specs: Array) -> bool:
 	var all: Array[SWBuildItemDefine] = []
 	for s: Array in specs:
 		var rot: int = int(s[3]) if s.size() > 3 else 0
-		var b := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+		var b := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		if s.size() > 2:
 			b.set("io_name", str(s[2]))
 		if not mgr.addBuild(b):

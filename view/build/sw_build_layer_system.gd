@@ -29,7 +29,7 @@ var _pressed_button_pos:Vector2i = Vector2i(-9999, -9999)
 
 func _init() -> void:
 	system_name = &"core.layer.build"
-	run_order = SwDefine.ORDER_LAYER_BUILD
+	run_order = SWDefine.ORDER_LAYER_BUILD
 	build_manager = SWBuildManager.new()
 	circuit_control = SWCircuitControl.new()
 	circuit_control.setBuildManager(build_manager)
@@ -77,7 +77,7 @@ func on_hold_remove_builds(positions:Array[Vector2i]) -> void:
 		for build in _selected_builds:
 			if not build:
 				continue
-			build_manager.setBuildState(build,SwDefine.BuildState.IDLE)
+			build_manager.setBuildState(build,SWDefine.BuildState.IDLE)
 			#build_manager.setBuildDirty(build,true)
 		v.sw_draw_manager.updataChunks(notifyChunkPosArr)
 		_selected_builds.clear()
@@ -86,7 +86,7 @@ func on_hold_remove_builds(positions:Array[Vector2i]) -> void:
 	if builds.is_empty():
 		return
 	#按住右键期间只做视觉删除并记账，电路更新延迟到右键释放时统一执行
-	build_manager.setBuildsState(builds,SwDefine.BuildState.TO_BE_REMOVED)
+	build_manager.setBuildsState(builds,SWDefine.BuildState.TO_BE_REMOVED)
 	for build in builds:
 		if _selected_builds.has(build):
 			_selected_builds.erase(build)
@@ -142,7 +142,7 @@ func on_select_by_rect(rect:Rect2) -> void:
 		if build.bIsToBeRemoved():
 			continue
 		_selected_builds[build] = true
-		build_manager.setBuildState(build,SwDefine.BuildState.SELECTED)
+		build_manager.setBuildState(build,SWDefine.BuildState.SELECTED)
 		changed.append(build)
 	if changed.is_empty():
 		return
@@ -160,7 +160,7 @@ func on_deselect_by_rect(rect:Rect2) -> void:
 		if not _selected_builds.has(build):
 			continue
 		_selected_builds.erase(build)
-		build_manager.setBuildState(build,SwDefine.BuildState.IDLE)
+		build_manager.setBuildState(build,SWDefine.BuildState.IDLE)
 		changed.append(build)
 	if changed.is_empty():
 		return
@@ -174,7 +174,7 @@ func getChunkPosArrOf(builds:Array[SWBuildItemDefine]) -> Array[Vector2i]:
 	for build in builds:
 		if not build:
 			continue
-		chunkPosMap[SwCommon.GetChunkPos(build.buildAxisPos)] = true
+		chunkPosMap[SWCommon.GetChunkPos(build.buildAxisPos)] = true
 	return chunkPosMap.keys()
 
 #tag buildLayer根据建筑物坐标获取区块坐标
@@ -187,7 +187,7 @@ func getNotifyChunkPosArr(builds:Array[SWBuildItemDefine],geomDirty:bool = true)
 			build.markRenderPartsDirty()
 		else:
 			build.markColorDirty()
-		var chunkPos = SwCommon.GetChunkPos(build.buildAxisPos)
+		var chunkPos = SWCommon.GetChunkPos(build.buildAxisPos)
 		chunkPosMap[chunkPos] = true
 	return chunkPosMap.keys()
 
@@ -200,7 +200,7 @@ func getSignalChangedChunkPosArr(changedBuilds:Array[SWBuildItemDefine]) -> Arra
 		if build == null:
 			continue
 		build.markColorDirty()
-		chunkPosMap[SwCommon.GetChunkPos(build.buildAxisPos)] = true
+		chunkPosMap[SWCommon.GetChunkPos(build.buildAxisPos)] = true
 	return chunkPosMap.keys()
 
 #信号变化后的统一刷新入口（纹理化）：翻转的 net 电平写进信号纹理，
@@ -224,7 +224,7 @@ func refresh_signal_chunks(changedBuilds:Array[SWBuildItemDefine]) -> int:
 		if net == null or net.netId < 0:
 			continue
 		if net.curSignal != net.paintedSignal:
-			tex.set_level(net.netId, net.curSignal == SwDefine.CircuitSignal.HIGH)
+			tex.set_level(net.netId, net.curSignal == SWDefine.CircuitSignal.HIGH)
 			net.paintedSignal = net.curSignal
 			count += 1
 	tex.flush()
@@ -243,7 +243,7 @@ func _getSelectedBuildCenter() -> Vector2i:
 		maxPos.x = max(maxPos.x, pos.x)
 		maxPos.y = max(maxPos.y, pos.y)
 	var center = (minPos + maxPos) / 2
-	var gs = Vector2(SwDefine.GRID_SIZE)
+	var gs = Vector2(SWDefine.GRID_SIZE)
 	return Vector2i((Vector2(center) / gs).floor() * gs)
 
 #endregion
@@ -374,13 +374,13 @@ func _start_clipboard_job(builds:Array[SWBuildItemDefine], center:Vector2i) -> v
 			var src:SWBuildItemDefine = builds[i]
 			var rel_pos:Vector2i = src.buildAxisPos - center
 			#预览克隆不建电路组件：手持建筑完全不参与电路
-			var clone := SwDefine.SWBuildCreator(rel_pos, src.buildDefine, src.rotation, true)
+			var clone := SWDefine.SWBuildCreator(rel_pos, src.buildDefine, src.rotation, true)
 			draw_data.mapDatas.append(clone)
 			if not states[i].is_empty():
 				_clip_states[clone] = states[i]
 				_apply_preview_state(clone, states[i])
 			if shadow_define != null:
-				shadow_data.mapDatas.append(SwDefine.SWBuildCreator(rel_pos, shadow_define, src.rotation, true))
+				shadow_data.mapDatas.append(SWDefine.SWBuildCreator(rel_pos, shadow_define, src.rotation, true))
 			i += 1
 			if Time.get_ticks_usec() - t0 >= JOB_SLICE_USEC:
 				break
@@ -407,7 +407,7 @@ func _start_clipboard_job(builds:Array[SWBuildItemDefine], center:Vector2i) -> v
 func _apply_preview_state(clone:SWBuildItemDefine, state:Dictionary) -> void:
 	var on:bool
 	if state.has("q"):
-		on = int(state["q"]) == int(SwDefine.CircuitSignal.HIGH)
+		on = int(state["q"]) == int(SWDefine.CircuitSignal.HIGH)
 	elif clone is SWBuildButton:
 		on = state.get("pressed", false)
 	else:
@@ -473,10 +473,10 @@ func _run_place_slice(tree:SceneTree) -> void:
 		var pos_i:int = job["pos_i"]
 		var build_i:int = job["build_i"]
 		while pos_i < positions.size() and not budget_out:
-			var grid_pos:Vector2i = SwCommon.GetGridPos(positions[pos_i])
+			var grid_pos:Vector2i = SWCommon.GetGridPos(positions[pos_i])
 			while build_i < builds.size():
 				var tmpl:SWBuildItemDefine = builds[build_i]
-				var new_build := SwDefine.SWBuildCreator(tmpl.buildAxisPos + grid_pos, tmpl.buildDefine, tmpl.rotation)
+				var new_build := SWDefine.SWBuildCreator(tmpl.buildAxisPos + grid_pos, tmpl.buildDefine, tmpl.rotation)
 				if _clip_states.has(tmpl):
 					new_build.load_state(_clip_states[tmpl])
 				if job.get("replace", false):
@@ -509,7 +509,7 @@ func _remove_for_replace(axis_pos:Vector2i) -> void:
 	var old:SWBuildItemDefine = build_manager.getBuild(axis_pos)
 	if old == null:
 		return
-	build_manager.setBuildState(old,SwDefine.BuildState.TO_BE_REMOVED)
+	build_manager.setBuildState(old,SWDefine.BuildState.TO_BE_REMOVED)
 	var olds:Array[SWBuildItemDefine] = [old]
 	build_manager.delBuilds(olds)
 	_pendingReplacedBuilds[old] = true
@@ -584,9 +584,9 @@ func _flush_place_jobs_sync() -> void:
 		var builds:Array = job["builds"]
 		var positions:Array = job["positions"]
 		for pos in positions:
-			var grid_pos:Vector2i = SwCommon.GetGridPos(pos)
+			var grid_pos:Vector2i = SWCommon.GetGridPos(pos)
 			for tmpl:SWBuildItemDefine in builds:
-				var new_build := SwDefine.SWBuildCreator(tmpl.buildAxisPos + grid_pos, tmpl.buildDefine, tmpl.rotation)
+				var new_build := SWDefine.SWBuildCreator(tmpl.buildAxisPos + grid_pos, tmpl.buildDefine, tmpl.rotation)
 				if _clip_states.has(tmpl):
 					new_build.load_state(_clip_states[tmpl])
 				if job.get("replace", false):
@@ -792,7 +792,7 @@ func print_memory_audit(tag: String = "") -> void:
 		var dm = v.sw_draw_manager
 		chunks = dm._chunkInstance.size()
 		idle_cache = dm._idleChunkCache.size()
-		for chunkIns:SwDefine.SWDrawChunkData in dm._chunkInstance.values():
+		for chunkIns:SWDefine.SWDrawChunkData in dm._chunkInstance.values():
 			if chunkIns.mesh_instance != null:
 				chunk_buf_bytes += chunkIns.mesh_instance._cpuBuffer.size() * 4
 	print("[MEM]%s static=%.1fMB obj=%d orphan=%d builds=%d circuits=%d prog(c/s/cpu/gpu)=%s nets=%d neighbors=%d chunks=%d idleCache=%d chunkBuf=%.1fKB" % [
@@ -835,7 +835,7 @@ func _add_build_from_save(b:Dictionary, unpaired_tunnels:Array[SWBuildWireTunnel
 	var build_def = load(def_path) as SWBuildDefine if ResourceLoader.exists(def_path) else null
 	if not build_def:
 		return null
-	var build = SwDefine.SWBuildCreator(pos, build_def, rot)
+	var build = SWDefine.SWBuildCreator(pos, build_def, rot)
 	build.circuit_on = circuit_on
 	build.signal_state = signal_state
 	build.in_loop = in_loop
@@ -884,7 +884,7 @@ func _do_paste() -> void:
 		var old:Array[SWBuildItemDefine] = _selected_builds.keys()
 		var notify = getChunkPosArrOf(old)
 		for b in old:
-			build_manager.setBuildState(b, SwDefine.BuildState.IDLE)
+			build_manager.setBuildState(b, SWDefine.BuildState.IDLE)
 		_selected_builds.clear()
 		var v := _get_view()
 		if v != null:
@@ -932,7 +932,7 @@ func _append_affected_chunks(affected:Array[SWBuildItemDefine], notifyChunkPosAr
 	for b:SWBuildItemDefine in affected:
 		if b == null:
 			continue
-		var cp:Vector2i = SwCommon.GetChunkPos(b.buildAxisPos)
+		var cp:Vector2i = SWCommon.GetChunkPos(b.buildAxisPos)
 		if seen.has(cp):
 			continue
 		seen[cp] = true
@@ -993,7 +993,7 @@ func _start_remove_common(removed:Array[SWBuildItemDefine], notifyChunkPosArr:Ar
 	if removed.size() < BULK_REMOVE_THRESHOLD or tree == null \
 			or _remove_busy or _place_running or _clipboard_busy:
 		if do_delete:
-			build_manager.setBuildsState(removed, SwDefine.BuildState.TO_BE_REMOVED)
+			build_manager.setBuildsState(removed, SWDefine.BuildState.TO_BE_REMOVED)
 			build_manager.delBuilds(removed)
 		_notify_circuit_after_removed(removed, notifyChunkPosArr)
 		if v != null:
@@ -1016,7 +1016,7 @@ func _run_remove_job(removed:Array[SWBuildItemDefine], notifyChunkPosArr:Array,
 	# 1) 整批标记待删除：一趟纯状态赋值，但意义是「电路当场视作断开」，
 	#    取种子与重建都靠它把这些建筑挡在重建集外
 	if do_delete:
-		build_manager.setBuildsState(removed, SwDefine.BuildState.TO_BE_REMOVED)
+		build_manager.setBuildsState(removed, SWDefine.BuildState.TO_BE_REMOVED)
 	# 让当前帧的输入/绘制收尾，再开始吃预算
 	await tree.process_frame
 	if epoch != _job_epoch:
@@ -1099,7 +1099,7 @@ func _do_copy() -> void:
 	SWCircuitClipboard.write_clipboard(SWCircuitClipboard.encode(builds, center))
 	var notifyChunkPosArr = getChunkPosArrOf(builds)
 	for build in builds:
-		build_manager.setBuildState(build,SwDefine.BuildState.IDLE)
+		build_manager.setBuildState(build,SWDefine.BuildState.IDLE)
 	_selected_builds.clear()
 	var v := _get_view()
 	if v != null:
@@ -1133,8 +1133,8 @@ func _on_event_key(event: InputEventKey) -> bool:
 func _on_left_pressed(v:SWBuildLayer) -> bool:
 	var viewport := v.get_viewport()
 	var mouse_pos := viewport.get_mouse_position()
-	var world_pos = SwCommon.GetGlobalPosByViewPos(mouse_pos, viewport)
-	var grid_pos:Vector2i = SwCommon.GetGridPos(Vector2i(world_pos))
+	var world_pos = SWCommon.GetGlobalPosByViewPos(mouse_pos, viewport)
+	var grid_pos:Vector2i = SWCommon.GetGridPos(Vector2i(world_pos))
 	return click_build_at(grid_pos)
 
 #tag 点击某格上的元件（鼠标位置换算成格子后进这里；测试走同一入口，
@@ -1148,23 +1148,23 @@ func click_build_at(grid_pos:Vector2i) -> bool:
 		return false
 	var build = build_manager.getBuild(grid_pos)
 	#print("[Build] grid=", grid_pos, " build=", build, " total=", build_manager.getAllBuilds().size())
-	if build and (build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.BUTTON or build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.SWITCH):
-		if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.BUTTON:
+	if build and (build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.BUTTON or build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.SWITCH):
+		if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.BUTTON:
 			#tag 地图上的元件被点击
 			build.onPressed(true)
-		elif build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.SWITCH:
+		elif build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.SWITCH:
 			build.onPressed(!build.pressed)
 		var newBuilds = circuit_control.buildSignalChanged(build)
 		newBuilds.append(build)
 		refresh_signal_chunks(newBuilds)
 		#拨开关/按按钮只是源电平变了：分屏壳要知道（导出时要带上），但不停拍
 		source_state_changed.emit()
-		if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.BUTTON:
+		if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.BUTTON:
 			_pressed_button_pos = grid_pos
 		v.get_viewport().set_input_as_handled()
 		return true
-	if build and (build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT \
-			or build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT):
+	if build and (build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT \
+			or build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT):
 		#tag 地图上的接口元件被点击：交给 HUD 改名，电路层本身没有行为
 		edit_build_requested.emit(build)
 		v.get_viewport().set_input_as_handled()
@@ -1176,13 +1176,13 @@ func _on_left_released(v:SWBuildLayer) -> bool:
 	if _clipboard_busy or _place_running:
 		return false
 	if _pressed_button_pos != Vector2i(-9999, -9999):
-		var grid_pos:Vector2i = SwCommon.GetGridPos(Vector2i(_pressed_button_pos))
+		var grid_pos:Vector2i = SWCommon.GetGridPos(Vector2i(_pressed_button_pos))
 		var build = build_manager.getBuild(grid_pos)
-		if build and (build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.BUTTON or build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.SWITCH):
-			if build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.BUTTON:
+		if build and (build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.BUTTON or build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.SWITCH):
+			if build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.BUTTON:
 				#tag 地图上的元件被点击释放
 				build.onPressed(false)
-			elif build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.SWITCH:
+			elif build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.SWITCH:
 				pass
 			var newBuilds = circuit_control.buildSignalChanged(build)
 			newBuilds.append(build)
@@ -1309,9 +1309,9 @@ func _register_io_port(build:SWBuildItemDefine, assign_order:bool = true) -> voi
 	if build == null or build.buildDefine == null:
 		return
 	match build.buildDefine.circuit_component_type:
-		SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+		SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 			io_input_arr[build] = true
-		SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+		SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 			io_output_arr[build] = true
 		_:
 			return
@@ -1319,7 +1319,7 @@ func _register_io_port(build:SWBuildItemDefine, assign_order:bool = true) -> voi
 		build.set("port_order", build.id)
 
 # ===== 接口「方向名」统一重排 =====
-# 规则（唯一定义处见 circuit/sw_io_dir.gd 的注释）：
+# 规则（唯一定义处见 circuit/sw_io_direction.gd 的注释）：
 #   * 名字 = <output_|input_><north|east|south|west>_<序号>，方向取**朝向的对置方向**；
 #   * 同类型（输入/输出） + 同方向 里，按放置顺序从 0 连续编号，不同方向各排各的；
 #   * 删掉中间那个，后面的往前补，不留断号；旋转 → 换到新方向的组里重新编号；
@@ -1337,10 +1337,10 @@ func _reassign_port_names() -> void:
 			# 已经不在建筑表里的（间接删除）不参与：它马上要被清出注册表
 			if build_manager.getBuild(build.buildAxisPos) != build:
 				continue
-			if SWIODir.is_system_name(str(build.get("io_name"))):
+			if SWIODirection.is_system_name(str(build.get("io_name"))):
 				continue
 			# 注册表里不是这条电路的接口元件（时钟等）跳过
-			var d:int = SWIODir.name_dir(int(build.get("rotation")))
+			var d:int = SWIODirection.name_dir(int(build.get("rotation")))
 			var key:int = (4 if is_output else 0) + d
 			if not groups.has(key):
 				groups[key] = {"is_output": is_output, "dir": d, "list": []}
@@ -1359,7 +1359,7 @@ func _reassign_port_names() -> void:
 		list.sort_custom(_port_order_less.bind(int(g["dir"])))
 		for i in list.size():
 			var build:SWBuildItemDefine = list[i]
-			var want:String = SWIODir.auto_name(bool(g["is_output"]), int(g["dir"]), i)
+			var want:String = SWIODirection.auto_name(bool(g["is_output"]), int(g["dir"]), i)
 			if str(build.get("io_name")) != want:
 				build.set("io_name", want)
 				changed.append(build)
@@ -1388,7 +1388,7 @@ func _port_order_less(a:SWBuildItemDefine, b:SWBuildItemDefine, dir:int) -> bool
 		return oa < ob
 	var pa:Vector2i = a.buildAxisPos
 	var pb:Vector2i = b.buildAxisPos
-	var horizontal:bool = (dir == SwDefine.SW_Dir.UP or dir == SwDefine.SW_Dir.DOWN)
+	var horizontal:bool = (dir == SWDefine.SW_Dir.UP or dir == SWDefine.SW_Dir.DOWN)
 	var ka:int = pa.x if horizontal else pa.y
 	var kb:int = pb.x if horizontal else pb.y
 	if ka != kb:
@@ -1417,7 +1417,7 @@ func rotate_port(build:SWBuildItemDefine) -> bool:
 	_reassign_port_names()
 	var v := _get_view()
 	if v != null:
-		v.sw_draw_manager.updataChunks([SwCommon.GetChunkPos(build.buildAxisPos)])
+		v.sw_draw_manager.updataChunks([SWCommon.GetChunkPos(build.buildAxisPos)])
 	_mark_circuit_edited()
 	return true
 
@@ -1587,7 +1587,7 @@ func io_port_level(name:String, output:bool) -> int:
 		var comp = build.getCircuitCompoent()
 		if comp != null and comp.has_method("readLevel"):
 			return 1 if int(comp.call("readLevel")) != 0 else 0
-		return 1 if int(build.signal_state) == int(SwDefine.CircuitSignal.HIGH) else 0
+		return 1 if int(build.signal_state) == int(SWDefine.CircuitSignal.HIGH) else 0
 	return 1 if int(build.level) != 0 else 0
 
 #写一个输入口：clk 走相位锁那条（会攒进 _io_pending_seeds），其余走 apply_input_levels。
@@ -1607,7 +1607,7 @@ func live_reg_text() -> String:
 	if build == null:
 		for b in build_manager.getAllBuilds():
 			if b != null and not b.bIsToBeRemoved() and b.buildDefine != null \
-					and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+					and b.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.ONE_BIT_REGISTER:
 				build = b
 				break
 	if build == null or circuit_control == null:
@@ -1625,7 +1625,7 @@ func register_builds_of(circuit) -> Array:
 	for build in build_manager.getAllBuilds():
 		if build == null or build.bIsToBeRemoved() or build.buildDefine == null:
 			continue
-		if build.buildDefine.circuit_component_type != SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+		if build.buildDefine.circuit_component_type != SWDefine.CircuitComponentType.ONE_BIT_REGISTER:
 			continue
 		if build.get("circuit") != circuit:
 			continue
@@ -1657,8 +1657,8 @@ func seed_circuit_regs(from_bundle) -> int:
 		var lc:int = int(st[i * 2 + 1])
 		#组件里存的是 CircuitSignal（1=低 2=高）：-1（未对齐）落成 LOW 即可
 		regs[i].call("load_state", {
-			"q": SwDefine.CircuitSignal.HIGH if q != 0 else SwDefine.CircuitSignal.LOW,
-			"clk": SwDefine.CircuitSignal.HIGH if lc > 0 else SwDefine.CircuitSignal.LOW})
+			"q": SWDefine.CircuitSignal.HIGH if q != 0 else SWDefine.CircuitSignal.LOW,
+			"clk": SWDefine.CircuitSignal.HIGH if lc > 0 else SWDefine.CircuitSignal.LOW})
 	#组件状态改过了，引擎那边还是旧锁存：丢掉后端，让下一次求值按新状态重建
 	if circuit_control != null:
 		circuit_control.clear_gpu_backend(circuit)
@@ -1675,8 +1675,8 @@ func live_reg_snapshot() -> PackedInt32Array:
 		var cir = build.getCircuitCompoent()
 		if cir == null:
 			continue
-		out.append(1 if int(cir.qState) == int(SwDefine.CircuitSignal.HIGH) else 0)
-		out.append(1 if int(cir.lastClk) == int(SwDefine.CircuitSignal.HIGH) else 0)
+		out.append(1 if int(cir.qState) == int(SWDefine.CircuitSignal.HIGH) else 0)
+		out.append(1 if int(cir.lastClk) == int(SWDefine.CircuitSignal.HIGH) else 0)
 	return out
 
 # 把本电路此刻的「开关/按钮源电平」读成 bundle 源序号口径（每条电路一个数组，
@@ -1695,10 +1695,10 @@ func live_source_snapshot() -> Array:
 		var comp = b.getCircuitCompoent()
 		if comp == null:
 			continue
-		if not (comp is SWBuildCompoentCircuitClockSiggen or comp is SWBuildCompoentCircuitSource):
+		if not (comp is SWBuildComponentCircuitClockSiggen or comp is SWBuildComponentCircuitSource):
 			continue
 		var lv: PackedInt32Array = groups.get(circuit, PackedInt32Array())
-		if comp is SWBuildCompoentCircuitSource and b is SWBuildButton:
+		if comp is SWBuildComponentCircuitSource and b is SWBuildButton:
 			lv.append(int(comp.evaluate()))
 		else:
 			lv.append(-1)
@@ -1724,7 +1724,7 @@ func apply_switch_levels(levels: PackedInt32Array) -> int:
 		var comp = b.getCircuitCompoent()
 		if comp == null:
 			continue
-		if not (comp is SWBuildCompoentCircuitSource):
+		if not (comp is SWBuildComponentCircuitSource):
 			continue
 		if b.get("circuit") == null:
 			continue
@@ -1753,7 +1753,7 @@ func _reg_circuit():
 			return b.get("circuit")
 	for b in build_manager.getAllBuilds():
 		if b != null and not b.bIsToBeRemoved() and b.buildDefine != null \
-				and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+				and b.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.ONE_BIT_REGISTER:
 			return b.get("circuit")
 	return null
 
@@ -1792,13 +1792,13 @@ func _repair_tunnel_pairs(unpaired:Array[SWBuildWireTunnel]) -> void:
 		if t.pairId != -1:
 			continue
 		var dir:int = posmod(t.rotation+1,4)
-		var vec:Vector2i = SwDefine.dir_to_vec(dir)*SwDefine.GRID_SIZE
-		for dis in SwDefine.MAX_TUNNEL_DIS+1:
+		var vec:Vector2i = SWDefine.dir_to_vec(dir)*SWDefine.GRID_SIZE
+		for dis in SWDefine.MAX_TUNNEL_DIS+1:
 			var other := build_manager.getBuild(t.buildAxisPos+vec*(1+dis)) as SWBuildWireTunnel
 			if other == null or other == t or other.pairId != -1:
 				continue
 			#对方引脚必须朝向本隧道，方向不对的继续往前找
-			if not other.pinFaces(SwDefine.getAntiDir(dir)):
+			if not other.pinFaces(SWDefine.getAntiDir(dir)):
 				continue
 			t.pairId = other.id
 			other.pairId = t.id
@@ -1890,13 +1890,13 @@ func tick(_delta: float,_tick_index:int) -> void:
 # 每拍翻转全局信号值：直接改写全部已分配 net 的电平并写信号纹理（纯渲染压测）
 func _stress_render_all() -> void:
 	_stressFlip = not _stressFlip
-	var sig:SwDefine.CircuitSignal = SwDefine.CircuitSignal.HIGH if _stressFlip else SwDefine.CircuitSignal.LOW
+	var sig:SWDefine.CircuitSignal = SWDefine.CircuitSignal.HIGH if _stressFlip else SWDefine.CircuitSignal.LOW
 	var tex:SWSignalTexture = SWSignalTexture.instance
 	for net in circuit_control._netById:
 		if net != null:
 			net.curSignal = sig
 			if tex != null:
-				tex.set_level(net.netId, sig == SwDefine.CircuitSignal.HIGH)
+				tex.set_level(net.netId, sig == SWDefine.CircuitSignal.HIGH)
 	if tex != null:
 		tex.flush()
 #endregion

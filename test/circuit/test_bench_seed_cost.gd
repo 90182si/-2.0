@@ -28,13 +28,13 @@ func test_seed_cost_does_not_scale_squarely() -> void:
 	var center := Vector2i(SIDE / 2, SIDE / 2)
 	for y in SIDE:
 		for x in SIDE:
-			var pos := Vector2i(x, y) * SwDefine.GRID_SIZE
+			var pos := Vector2i(x, y) * SWDefine.GRID_SIZE
 			if Vector2i(x, y) == center:
-				var gate := SwDefine.SWBuildCreator(pos, NOT_DEF, 0)
+				var gate := SWDefine.SWBuildCreator(pos, NOT_DEF, 0)
 				if mgr.addBuild(gate):
 					all.append(gate)
 				continue
-			var wire := SwDefine.SWBuildCreator(pos, WIRE_DEF, 0)
+			var wire := SWDefine.SWBuildCreator(pos, WIRE_DEF, 0)
 			if mgr.addBuild(wire):
 				all.append(wire)
 				wires.append(wire)
@@ -76,7 +76,7 @@ func test_seed_cost_does_not_scale_squarely() -> void:
 			continue
 		for dir in 4:
 			var nb_pos: Vector2i = build.buildAxisPos \
-					+ SwDefine.dir_to_vec(dir) * SwDefine.GRID_SIZE
+					+ SWDefine.dir_to_vec(dir) * SWDefine.GRID_SIZE
 			if old_seen_pos.has(nb_pos):
 				continue
 			old_seen_pos[nb_pos] = true

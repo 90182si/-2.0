@@ -278,7 +278,7 @@ func _measure_row(cfg: Dictionary, n_led: int) -> Dictionary:
 	sys.dir_wire_enabled = cfg.get("dir_wire", false)
 	sys.dir_gather_enabled = cfg.get("dir_gather", false)
 	sys.io_perf_split = true
-	var gs: Vector2i = SwDefine.GRID_SIZE
+	var gs: Vector2i = SWDefine.GRID_SIZE
 	var mcu = sys.call("spawn_mcu", Vector2i(0, 0))
 	sys.call("bind_circuit", mcu, "mcu")
 	for i in n_led:

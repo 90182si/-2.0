@@ -20,11 +20,11 @@ extends GutTest
 
 const TCSim := preload("res://circuit/sim/tc/sw_tc_sim.gd")
 
-const DIR_Q: int = SwDefine.SW_Dir.RIGHT
-const DIR_CLK: int = SwDefine.SW_Dir.UP
-const DIR_D: int = SwDefine.SW_Dir.LEFT
-const DIR_A: int = SwDefine.SW_Dir.LEFT
-const DIR_B: int = SwDefine.SW_Dir.DOWN
+const DIR_Q: int = SWDefine.SW_Dir.RIGHT
+const DIR_CLK: int = SWDefine.SW_Dir.UP
+const DIR_D: int = SWDefine.SW_Dir.LEFT
+const DIR_A: int = SWDefine.SW_Dir.LEFT
+const DIR_B: int = SWDefine.SW_Dir.DOWN
 
 
 func _old_bundle(nl: SWNetlist) -> SWCircuitBundle:

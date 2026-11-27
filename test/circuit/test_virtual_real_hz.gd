@@ -15,16 +15,16 @@ extends GutTest
 const SYS := preload("res://entity/sw_entity_layer_system.gd")
 const IO_SLOT := preload("res://circuit/sim/sw_io_slot.gd")
 const TICK := preload("res://entity/tick/sw_robot_tick.gd")
-const DIR_Q: int = SwDefine.SW_Dir.RIGHT
-const DIR_CLK: int = SwDefine.SW_Dir.UP
-const DIR_D: int = SwDefine.SW_Dir.LEFT
+const DIR_Q: int = SWDefine.SW_Dir.RIGHT
+const DIR_CLK: int = SWDefine.SW_Dir.UP
+const DIR_D: int = SWDefine.SW_Dir.LEFT
 const NB: int = 9
 const DELTA: float = 0.02     # 每帧 20ms
 const FRAMES: int = 13        # 13×0.02=0.26s >= HZ_WINDOW_SEC(0.25)，第 13 帧触发窗口结算
 
 
 func _w(cell: Vector2i) -> Vector2i:
-	var gs: Vector2i = SwDefine.GRID_SIZE
+	var gs: Vector2i = SWDefine.GRID_SIZE
 	return Vector2i(cell.x * gs.x, cell.y * gs.y)
 
 

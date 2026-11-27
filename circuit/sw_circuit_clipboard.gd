@@ -107,9 +107,9 @@ static func records_to_builds(records: Array, alias: Dictionary) -> Array[SWBuil
 			continue
 		var p: Dictionary = r.get("pos", {})
 		var pos := Vector2i(int(p.get("x", 0)), int(p.get("y", 0)))
-		var b := SwDefine.SWBuildCreator(pos, def, int(r.get("rot", 0)))
+		var b := SWDefine.SWBuildCreator(pos, def, int(r.get("rot", 0)))
 		b.circuit_on = bool(r.get("circuit_on", false))
-		b.signal_state = int(r.get("signal_state", SwDefine.CircuitSignal.NONE))
+		b.signal_state = int(r.get("signal_state", SWDefine.CircuitSignal.NONE))
 		b.in_loop = bool(r.get("in_loop", false))
 		b.load_state(r.get("state", {}))
 		out.append(b)

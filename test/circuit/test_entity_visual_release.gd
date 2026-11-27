@@ -16,7 +16,7 @@ extends GutTest
 #   -gdir=res://test/circuit -gprefix=test_entity_visual_release -gexit
 
 const SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 #切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.STATE_PATH 一致）
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 
@@ -63,7 +63,7 @@ func _adopt_cell(cell: Vector2i) -> bool:
 # 缓冲里「真正在画」的实例数（缩放非 0 的段；隐藏段在 advance 开头被清成 0）。
 # rng_end < 0 = 扫整块缓冲
 func _live_instances(rng_end: int, buf: PackedFloat32Array) -> int:
-	var stride: int = SWBuildCompoentRenderable.INSTANCE_STRIDE
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
 	var total: int = buf.size() / stride
 	var lim: int = total if rng_end < 0 else mini(rng_end, total)
 	var n: int = 0

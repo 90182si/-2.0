@@ -1,4 +1,4 @@
-class_name SWCirManager extends RefCounted
+class_name SWCircuitManager extends RefCounted
 
 # ==========================================================================
 # .swcir（纯电路文件）的导出 / 列举 / 加载。
@@ -68,7 +68,7 @@ static func export_all(save_name: String, builds: Array) -> String:
 	}
 	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
-		push_error("[SWCirManager] 无法写入电路文件: %s (%s)" % [path, str(FileAccess.get_open_error())])
+		push_error("[SWCircuitManager] 无法写入电路文件: %s (%s)" % [path, str(FileAccess.get_open_error())])
 		return ""
 	f.store_string(JSON.stringify(data, "\t"))
 	f.close()
@@ -85,8 +85,8 @@ static func _export_circuit(members: Array, index: int) -> Dictionary:
 		if b == null or b.buildDefine == null:
 			continue
 		var t: int = b.buildDefine.circuit_component_type
-		if t != SwDefine.CircuitComponentType.EXTERNAL_INPUT \
-				and t != SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+		if t != SWDefine.CircuitComponentType.EXTERNAL_INPUT \
+				and t != SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 			continue
 		# dev 下标 = 网表元件顺序（导出器跳过电线/无电路组件的建筑）
 		var dev: int = ex.dev_builds.find(b)
@@ -99,7 +99,7 @@ static func _export_circuit(members: Array, index: int) -> Dictionary:
 			"nets": Array(nets),
 			"net_id": int(nets[0]) if nets.size() > 0 else -1,
 		}
-		if t == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+		if t == SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 			ins.append(rec)
 		else:
 			outs.append(rec)
@@ -127,7 +127,7 @@ static func _regs_of(members: Array, ex, nl: SWNetlist) -> Array:
 	for b in members:
 		if b == null or b.buildDefine == null:
 			continue
-		if b.buildDefine.circuit_component_type != SwDefine.CircuitComponentType.ONE_BIT_REGISTER:
+		if b.buildDefine.circuit_component_type != SWDefine.CircuitComponentType.ONE_BIT_REGISTER:
 			continue
 		var dev: int = ex.dev_builds.find(b)
 		if dev < 0:
@@ -144,11 +144,11 @@ static func _source_level(b) -> int:
 	if b == null or b.buildDefine == null:
 		return 0
 	match b.buildDefine.circuit_component_type:
-		SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+		SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 			return 1 if int(b.get("level")) != 0 else 0
-		SwDefine.CircuitComponentType.CLOCK:
-			return 1 if int(b.get("curSig")) == int(SwDefine.CircuitSignal.HIGH) else 0
-		SwDefine.CircuitComponentType.BUTTON, SwDefine.CircuitComponentType.SWITCH:
+		SWDefine.CircuitComponentType.CLOCK:
+			return 1 if int(b.get("curSig")) == int(SWDefine.CircuitSignal.HIGH) else 0
+		SWDefine.CircuitComponentType.BUTTON, SWDefine.CircuitComponentType.SWITCH:
 			return 1 if bool(b.get("pressed")) else 0
 	return 0
 
@@ -206,13 +206,13 @@ static func load_file(name: String) -> Dictionary:
 	f.close()
 	var json := JSON.new()
 	if json.parse(text) != OK:
-		push_error("[SWCirManager] 电路文件解析失败: " + path)
+		push_error("[SWCircuitManager] 电路文件解析失败: " + path)
 		return {}
 	var data = json.data
 	if not data is Dictionary:
 		return {}
 	if int(data.get("version", 0)) != VERSION:
-		push_error("[SWCirManager] 电路文件版本不兼容: %s (v%s)" % [path, str(data.get("version", 0))])
+		push_error("[SWCircuitManager] 电路文件版本不兼容: %s (v%s)" % [path, str(data.get("version", 0))])
 		return {}
 	return data
 
@@ -259,7 +259,7 @@ static func build_bundle(circuit: Dictionary):
 	#老文件没有 sources 段：内部开关/按钮电平无从得知，只能全部按 0。
 	#依赖「开关当常量 1」的电路会因此整片恒 0，提示重新保存一次存档
 	if not circuit.has("sources") and not nl.src_devs.is_empty():
-		push_warning("[SWCirManager] 第 %s 条电路是旧版文件（无源电平），内部开关/按钮按 0 处理；重新保存一次存档即可修复" % str(circuit.get("index", 0)))
+		push_warning("[SWCircuitManager] 第 %s 条电路是旧版文件（无源电平），内部开关/按钮按 0 处理；重新保存一次存档即可修复" % str(circuit.get("index", 0)))
 	#寄存器现值：有 regs 段就按它续跑（旧文件没有这段，保持上电初值）
 	if circuit.has("regs"):
 		bundle.call("apply_regs", circuit.get("regs", []))

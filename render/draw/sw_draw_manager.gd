@@ -3,9 +3,9 @@ class_name SWDrawManager extends Node
 @onready var color_rect: ColorRect = $TestViewRect
 
 #标准格子大小，如果是地图就需要*2
-var _chunkSize:Vector2i = SwDefine.GRID_SIZE*SwDefine.CHUNK_SIZE
+var _chunkSize:Vector2i = SWDefine.GRID_SIZE*SWDefine.CHUNK_SIZE
 #区块实例，每个区块位置对应的区块对象
-var _chunkInstance:Dictionary[Vector2i,SwDefine.SWDrawChunkData] = {}
+var _chunkInstance:Dictionary[Vector2i,SWDefine.SWDrawChunkData] = {}
 #需要绘制区块的任务列表
 var _pending_tasks:Dictionary[int,Dictionary] = {}
 #记录当前视口大小（初始化为无限大，避免首次更新前删除所有任务）
@@ -26,7 +26,7 @@ var _cacheDirty:bool = false
 #需要添加到场景的对象
 var shouldAddToTree:Array = []
 #单纯用来控制每个区块的偏移的缩放
-var swTf:SwDefine.SWTransformData
+var swTf:SWDefine.SWTransformData
 
 @export var useName:String = ""
 
@@ -34,7 +34,7 @@ var _viewRect:Rect2
 #本绘制层的可见状态：作用于所有区块 mesh 实例，并对之后新加载的区块同样生效
 var _visible:bool = true
 
-@export var _drawMode:SwDefine.GridDrawMode = SwDefine.GridDrawMode.Tiling
+@export var _drawMode:SWDefine.GridDrawMode = SWDefine.GridDrawMode.Tiling
 @export_range(0, 8, 1) var preLoadwidth: int = 1
 @export_range(1, 128, 1) var max_chunks_per_frame: int = 32
 # 异步加载：ByContent 模式分帧加载区块，保证帧率；关闭则一帧加载所有（可能卡顿但立即显示）
@@ -59,7 +59,7 @@ var mapDataArray:Array[SWBuildItemDefine] = []
 
 var sw_build_manager:SWBuildManager = null
 # 已卸载但保留渲染节点的区块：chunkPos -> 区块数据（仅 ByContent 使用，作为按需淘汰的软缓存）
-var _idleChunkCache:Dictionary[Vector2i, SwDefine.SWDrawChunkData] = {}
+var _idleChunkCache:Dictionary[Vector2i, SWDefine.SWDrawChunkData] = {}
 # 软缓存的插入顺序，用于超限时淘汰最旧的区块
 var _idleChunkOrder:Array[Vector2i] = []
 # 待卸载队列：只有被标记成 UNLOADING 的区块才在这里，卸载时只遍历这一小撮，
@@ -158,7 +158,7 @@ func updataAllChunks() -> void:
 	for chunkPos in _chunkInstance.keys():
 		if not _chunkInstance.has(chunkPos):
 			continue
-		if _drawMode == SwDefine.GridDrawMode.ByContent:
+		if _drawMode == SWDefine.GridDrawMode.ByContent:
 			# 内容层原地重建：旧内容先留着，按时间预算分帧换成新内容。
 			# 不能走「卸载→重加载」：卸载有每帧上限，期间的加载任务会因为区块还留在
 			# _chunkInstance 里被丢掉，区块就一直显示刷新前的旧建筑（换存档后残留）
@@ -187,7 +187,7 @@ func updataChunks(chunkPosArr:Array[Vector2i], changedBuilds:Array = [],
 	for build:SWBuildItemDefine in changedBuilds:
 		if build == null:
 			continue
-		var cp:Vector2i = SwCommon.GetChunkPos(build.buildAxisPos)
+		var cp:Vector2i = SWCommon.GetChunkPos(build.buildAxisPos)
 		var group:Dictionary
 		if _patch_builds.has(cp):
 			group = _patch_builds[cp]
@@ -211,12 +211,12 @@ func updataChunks(chunkPosArr:Array[Vector2i], changedBuilds:Array = [],
 			_idleChunkCache[chunkPos].mesh_instance.builtVersion = -1
 	_flush_patches(patchBudgetUsec)
 
-# 图集 LOD 切换通知（SwAtlas 通过 DrawManager 组广播）：
+# 图集 LOD 切换通知（SWAtlas 通过 DrawManager 组广播）：
 # 颜色已全部由 shader 采样（tint 静态 + 信号纹理 + signalFrozen），LOD 切换无需重染 buffer；
-# srcImg/atlas_scale/signalFrozen 由 SwAtlas 各视口 LOD 上下文（SwAtlasLod.apply）刷材质参数。
+# srcImg/atlas_scale/signalFrozen 由 SWAtlas 各视口 LOD 上下文（SwAtlasLod.apply）刷材质参数。
 func on_atlas_lod_changed(_level:int) -> void:
 	# 手持阴影只在全分辨率显示：切档后已上屏的区块要立刻跟随显隐
-	if _drawMode == SwDefine.GridDrawMode.HoldShadow:
+	if _drawMode == SWDefine.GridDrawMode.HoldShadow:
 		_apply_chunk_visible()
 	# 隐藏的软缓存区块：上屏时按当前档位整块重建，重染成本省掉
 	for chunkPos:Vector2i in _idleChunkCache.keys():
@@ -279,8 +279,8 @@ func _apply_content_lod() -> void:
 func _resync_chunk_colors(chunkPos:Vector2i) -> bool:
 	if not _chunkInstance.has(chunkPos):
 		return true
-	var chunkIns:SwDefine.SWDrawChunkData = _chunkInstance[chunkPos]
-	if chunkIns.status != SwDefine.ChunkStatus.FULLY_LOADED:
+	var chunkIns:SWDefine.SWDrawChunkData = _chunkInstance[chunkPos]
+	if chunkIns.status != SWDefine.ChunkStatus.FULLY_LOADED:
 		return true
 	var mi:SWMultiMeshInstance2D = chunkIns.mesh_instance
 	if mi == null or not mi.hasCpuBuffer():
@@ -337,8 +337,8 @@ func _flush_patches(budget_usec:int) -> void:
 func _patch_chunk(chunkPos:Vector2i, builds:Dictionary, force_color:bool = false) -> bool:
 	if not _chunkInstance.has(chunkPos):
 		return true
-	var chunkIns:SwDefine.SWDrawChunkData = _chunkInstance[chunkPos]
-	if chunkIns.status != SwDefine.ChunkStatus.FULLY_LOADED:
+	var chunkIns:SWDefine.SWDrawChunkData = _chunkInstance[chunkPos]
+	if chunkIns.status != SWDefine.ChunkStatus.FULLY_LOADED:
 		return true
 	var mi:SWMultiMeshInstance2D = chunkIns.mesh_instance
 	if not mi.hasCpuBuffer():
@@ -357,9 +357,9 @@ func _patch_chunk(chunkPos:Vector2i, builds:Dictionary, force_color:bool = false
 func _refreshChunkContent(chunkPos:Vector2i) -> void:
 	if not _chunkInstance.has(chunkPos):
 		return
-	var chunkIns:SwDefine.SWDrawChunkData = _chunkInstance[chunkPos]
+	var chunkIns:SWDefine.SWDrawChunkData = _chunkInstance[chunkPos]
 	
-	if _drawMode == SwDefine.GridDrawMode.ByContent:
+	if _drawMode == SWDefine.GridDrawMode.ByContent:
 		var dirtyBuilds = sw_build_manager.getBuildsByChunkPos(chunkPos)
 		if dirtyBuilds.size() == 0:
 			# 区块已经没有建筑了：只隐藏，状态保持 FULLY_LOADED。
@@ -389,23 +389,23 @@ func _refreshChunkContent(chunkPos:Vector2i) -> void:
 
 
 func initDrawMap() -> void:
-	_chunkSize=SwDefine.GRID_SIZE*SwDefine.CHUNK_SIZE*8
-	_blockSize = SwDefine.GRID_SIZE*8
+	_chunkSize=SWDefine.GRID_SIZE*SWDefine.CHUNK_SIZE*8
+	_blockSize = SWDefine.GRID_SIZE*8
 	if not mapData:
-		mapData = SwDefine.SWBuildCreator(Vector2i(0,0),mapDefine)
-		mapData.rotation = SwDefine.SW_Dir.UP#SwCommon.GetAngleBySWDir(SwDefine.SW_Dir.UP)
+		mapData = SWDefine.SWBuildCreator(Vector2i(0,0),mapDefine)
+		mapData.rotation = SWDefine.SW_Dir.UP#SWCommon.GetAngleBySWDir(SWDefine.SW_Dir.UP)
 		mapDataArray.append(mapData)
 	
 func initDrawContent() -> void:
-	_chunkSize=SwDefine.GRID_SIZE*SwDefine.CHUNK_SIZE
-	_blockSize = SwDefine.GRID_SIZE
+	_chunkSize=SWDefine.GRID_SIZE*SWDefine.CHUNK_SIZE
+	_blockSize = SWDefine.GRID_SIZE
 	pass
 	
-func setDrawMode(drawMode:SwDefine.GridDrawMode) -> void:
+func setDrawMode(drawMode:SWDefine.GridDrawMode) -> void:
 	_drawMode = drawMode
 	# 换模式后区块尺寸/对齐都变了，上次的视口快照作废
 	_view_rect_seeded = false
-	if _drawMode == SwDefine.GridDrawMode.Tiling:
+	if _drawMode == SWDefine.GridDrawMode.Tiling:
 		initDrawMap()
 	else:
 		initDrawContent()
@@ -418,9 +418,9 @@ func set_visible(enable:bool) -> void:
 # 手持阴影在低分辨率 LOD 档位不显示：缩远时预览不需要投影，也省一批实例。
 # 按本绘制管理器所在视口的档位判定（分屏左右独立）
 func _lod_hides_layer() -> bool:
-	if _drawMode != SwDefine.GridDrawMode.HoldShadow:
+	if _drawMode != SWDefine.GridDrawMode.HoldShadow:
 		return false
-	var lod = SwAtlas.lod_for(get_viewport())
+	var lod = SWAtlas.lod_for(get_viewport())
 	return lod != null and lod.is_lod_active()
 
 func _chunk_visible() -> bool:
@@ -428,7 +428,7 @@ func _chunk_visible() -> bool:
 
 func _apply_chunk_visible() -> void:
 	var vis:bool = _chunk_visible()
-	for chunkIns:SwDefine.SWDrawChunkData in _chunkInstance.values():
+	for chunkIns:SWDefine.SWDrawChunkData in _chunkInstance.values():
 		if chunkIns.mesh_instance:
 			chunkIns.mesh_instance.visible = vis
 
@@ -439,7 +439,7 @@ func is_visible() -> bool:
 func get_visible_chunk_count() -> int:
 	var count:int = 0
 	for chunkPos:Vector2i in _chunkInstance:
-		var chunkIns:SwDefine.SWDrawChunkData = _chunkInstance[chunkPos]
+		var chunkIns:SWDefine.SWDrawChunkData = _chunkInstance[chunkPos]
 		if chunkIns.mesh_instance != null and chunkIns.mesh_instance.visible:
 			count += 1
 	return count
@@ -469,7 +469,7 @@ func _ready() -> void:
 	add_to_group("DrawManager")
 	if not mapDefine:
 		assert(false, "mapDefine未定义")
-	swTf = SwDefine.SWTransformData.new()
+	swTf = SWDefine.SWTransformData.new()
 	setDrawMode(_drawMode)
 
 # 设置异步加载模式
@@ -510,13 +510,13 @@ func process_load_chunk(priority:int,remove:bool = true) -> void:
 	var budget_start:int = Time.get_ticks_usec()
 	var build_budget:int = CATCHUP_BUDGET_USEC if _in_catchup() else BUILD_BUDGET_USEC
 	for chunkPos in keys:
-		if not _curViewRect.has_point(chunkPos) and (_drawMode != SwDefine.GridDrawMode.ByHold and _drawMode != SwDefine.GridDrawMode.HoldShadow):
+		if not _curViewRect.has_point(chunkPos) and (_drawMode != SWDefine.GridDrawMode.ByHold and _drawMode != SWDefine.GridDrawMode.HoldShadow):
 			_pending_tasks[priority].erase(chunkPos)
 			continue
 		var chunkMapDataArray = originalMapDataArray
 		if _chunkInstance.has(chunkPos):
-			var loadedIns:SwDefine.SWDrawChunkData = _chunkInstance[chunkPos]
-			if loadedIns.status == SwDefine.ChunkStatus.UNLOADING:
+			var loadedIns:SWDefine.SWDrawChunkData = _chunkInstance[chunkPos]
+			if loadedIns.status == SWDefine.ChunkStatus.UNLOADING:
 				# 旧区块还没轮到大卸（卸载每帧限流）：任务必须留着，等它退出 _chunkInstance
 				# 再按新内容重建；直接删任务会让区块永远停在重建前的旧内容上
 				continue
@@ -533,16 +533,16 @@ func process_load_chunk(priority:int,remove:bool = true) -> void:
 				break
 			if Time.get_ticks_usec() - budget_start > build_budget:
 				break
-		if _drawMode == SwDefine.GridDrawMode.ByContent:
+		if _drawMode == SWDefine.GridDrawMode.ByContent:
 			var chunkBuilds = sw_build_manager.getBuildsByChunkPos(chunkPos)
 			if chunkBuilds.size() == 0:
 				tasks.erase(chunkPos)
 				continue
 			chunkMapDataArray = chunkBuilds
-		elif _drawMode == SwDefine.GridDrawMode.ByHold or _drawMode == SwDefine.GridDrawMode.HoldShadow:
+		elif _drawMode == SWDefine.GridDrawMode.ByHold or _drawMode == SWDefine.GridDrawMode.HoldShadow:
 			var filteredArray:Array[SWBuildItemDefine] = []
 			for build in originalMapDataArray:
-				var buildChunkPos = SwCommon.GetChunkPos(build.buildAxisPos)
+				var buildChunkPos = SWCommon.GetChunkPos(build.buildAxisPos)
 				if buildChunkPos == chunkPos:
 					filteredArray.append(build)
 			if filteredArray.size() == 0:
@@ -552,14 +552,14 @@ func process_load_chunk(priority:int,remove:bool = true) -> void:
 			
 		count+=1
 		# 优先复用软缓存中保留的区块节点：省去节点创建与整块重建，CPU 缓冲与槽位表也还在
-		var chunkIns:SwDefine.SWDrawChunkData = _takeCachedChunk(chunkPos)
+		var chunkIns:SWDefine.SWDrawChunkData = _takeCachedChunk(chunkPos)
 		var fromCache:bool = chunkIns != null
 		if chunkIns == null:
 			chunkIns = SWObjectPool.GetSWChunkDataObject(_drawMode)
 		chunkIns.chunk_pos = chunkPos
-		if _drawMode == SwDefine.GridDrawMode.ByContent:
+		if _drawMode == SWDefine.GridDrawMode.ByContent:
 			swTf.offset = Vector2(0,0)
-		elif _drawMode == SwDefine.GridDrawMode.ByHold or _drawMode == SwDefine.GridDrawMode.HoldShadow:
+		elif _drawMode == SWDefine.GridDrawMode.ByHold or _drawMode == SWDefine.GridDrawMode.HoldShadow:
 			swTf.offset = lastMousePos - _center_offset
 		else:
 			swTf.offset = Vector2(chunkPos.x,chunkPos.y)
@@ -572,11 +572,11 @@ func process_load_chunk(priority:int,remove:bool = true) -> void:
 		# 来自软缓存且建筑内容自上次构建后没变：MultiMesh 里的 buffer 与实例数仍然有效，直接上屏，
 		# 不必重建 320+ 个实例数据，也不必回传 98KB buffer 到渲染服务器
 		var reuse_content:bool = fromCache \
-				and _drawMode == SwDefine.GridDrawMode.ByContent \
+				and _drawMode == SWDefine.GridDrawMode.ByContent \
 				and chunkIns.mesh_instance.builtVersion == sw_build_manager.version + SWMultiMeshInstance2D.BUFFER_LAYOUT_VERSION
 		if not reuse_content:
 			_redraw_chunks_frame += 1
-			if _drawMode == SwDefine.GridDrawMode.ByContent and chunkIns.mesh_instance.multimesh:
+			if _drawMode == SWDefine.GridDrawMode.ByContent and chunkIns.mesh_instance.multimesh:
 				chunkIns.mesh_instance.multimesh.visible_instance_count = 0
 			chunkIns.mesh_instance.drawMap(chunkMapDataArray)
 			chunkIns.mesh_instance.builtVersion = sw_build_manager.version + SWMultiMeshInstance2D.BUFFER_LAYOUT_VERSION if sw_build_manager else -1
@@ -591,7 +591,7 @@ func process_load_chunk(priority:int,remove:bool = true) -> void:
 			shouldAddToTree.append(mi)
 		mi.visible = _chunk_visible()
 		mi.set_process(true)
-		chunkIns.status = SwDefine.ChunkStatus.FULLY_LOADED
+		chunkIns.status = SWDefine.ChunkStatus.FULLY_LOADED
 		tasks.erase(chunkPos)
 	mapDataArray = originalMapDataArray
 	if tasks.is_empty() and not _draging:
@@ -599,9 +599,9 @@ func process_load_chunk(priority:int,remove:bool = true) -> void:
 
 # 根据当前模式和异步开关计算每帧加载上限
 func _get_per_frame_limit() -> int:
-	if _drawMode == SwDefine.GridDrawMode.Tiling:
+	if _drawMode == SWDefine.GridDrawMode.Tiling:
 		return max_chunks_per_frame
-	elif _drawMode == SwDefine.GridDrawMode.ByContent:
+	elif _drawMode == SWDefine.GridDrawMode.ByContent:
 		if async_loading:
 			# 缩放停下后的追赶期：块数上限放大，尽快把新视口铺满
 			if _in_catchup():
@@ -616,7 +616,7 @@ func _get_per_frame_limit() -> int:
 func _use_chunk_cache() -> bool:
 	if idle_chunk_cache_size <= 0:
 		return false
-	return _drawMode == SwDefine.GridDrawMode.ByContent or _drawMode == SwDefine.GridDrawMode.Tiling
+	return _drawMode == SWDefine.GridDrawMode.ByContent or _drawMode == SWDefine.GridDrawMode.Tiling
 
 # 软缓存中已存在且建筑内容未变的区块：上屏无需重建 buffer
 func _isCachedContentValid(chunkPos:Vector2i) -> bool:
@@ -634,7 +634,7 @@ func _isCachedContentValid(chunkPos:Vector2i) -> bool:
 #    缩远时视口覆盖上千个区块，这些隐藏节点每帧都要过一遍画布遍历与视锥裁剪，
 #    是「缩远后静止也一直比之前卡」的主要来源。复活时由 _takeCachedChunk 重新 add_child。
 # 内存靠 idle_chunk_cache_size 硬顶控制（上限 256）。
-func _cacheChunkNode(chunkPos:Vector2i, chunkIns:SwDefine.SWDrawChunkData) -> void:
+func _cacheChunkNode(chunkPos:Vector2i, chunkIns:SWDefine.SWDrawChunkData) -> void:
 	if _idleChunkCache.has(chunkPos):
 		_evictChunkNode(_idleChunkCache[chunkPos])
 	var mi:SWMultiMeshInstance2D = chunkIns.mesh_instance
@@ -653,17 +653,17 @@ func _trim_idle_cache() -> void:
 			_idleChunkCache.erase(oldest)
 
 # 从软缓存取出区块节点，未命中返回 null
-func _takeCachedChunk(chunkPos:Vector2i) -> SwDefine.SWDrawChunkData:
+func _takeCachedChunk(chunkPos:Vector2i) -> SWDefine.SWDrawChunkData:
 	if not _use_chunk_cache() or not _idleChunkCache.has(chunkPos):
 		return null
-	var chunkIns:SwDefine.SWDrawChunkData = _idleChunkCache[chunkPos]
+	var chunkIns:SWDefine.SWDrawChunkData = _idleChunkCache[chunkPos]
 	_idleChunkCache.erase(chunkPos)
 	_idleChunkOrder.erase(chunkPos)
-	chunkIns.status = SwDefine.ChunkStatus.EMPTY
+	chunkIns.status = SWDefine.ChunkStatus.EMPTY
 	if chunkIns.mesh_instance.get_parent() == null:
 		add_child(chunkIns.mesh_instance)
 	# 缓存期间节点不在场景树里，也就不在 MESH_GROUP 中：换图集/LOD/纹理扩容时
-	# SwAtlas 的批量刷新会漏掉它，所以上屏前必须自己重刷一遍 shader uniform
+	# SWAtlas 的批量刷新会漏掉它，所以上屏前必须自己重刷一遍 shader uniform
 	chunkIns.mesh_instance._resetShaderUniforms()
 	return chunkIns
 
@@ -681,19 +681,19 @@ func clearChunkCaches() -> void:
 	_idleChunkOrder.clear()
 	_unload_queue.clear()
 	_unload_pending.clear()
-	for chunkIns:SwDefine.SWDrawChunkData in _chunkInstance.values():
+	for chunkIns:SWDefine.SWDrawChunkData in _chunkInstance.values():
 		if chunkIns.mesh_instance == null:
 			continue
 		# 停在 UNLOADING 的区块必须拉回已加载：卸载队列已清空，状态不重置的话
 		# _mark_unloading 会因 UNLOADING 早退，这批区块就再也不会被卸载也不会被重建
-		if chunkIns.status == SwDefine.ChunkStatus.UNLOADING:
-			chunkIns.status = SwDefine.ChunkStatus.FULLY_LOADED
+		if chunkIns.status == SWDefine.ChunkStatus.UNLOADING:
+			chunkIns.status = SWDefine.ChunkStatus.FULLY_LOADED
 			chunkIns.mesh_instance.set_process(true)
 		chunkIns.mesh_instance.curMapData = []
 		chunkIns.mesh_instance.freeCpuBuffer()
 
 # 真正销毁区块节点：摘出场景树（触发工作线程 join）并归还对象池
-func _evictChunkNode(chunkIns:SwDefine.SWDrawChunkData) -> void:
+func _evictChunkNode(chunkIns:SWDefine.SWDrawChunkData) -> void:
 	if chunkIns.mesh_instance.get_parent() != null:
 		chunkIns.mesh_instance.get_parent().remove_child(chunkIns.mesh_instance)
 	SWObjectPool.DelSWChunkDataObject(chunkIns)
@@ -701,10 +701,10 @@ func _evictChunkNode(chunkIns:SwDefine.SWDrawChunkData) -> void:
 # 标记区块待卸载：只把坐标推进卸载队列，真正的卸载由 process_unload_chunk 分帧做。
 # 相机每帧都在改视口，同一区块会被反复标记，靠 _unload_pending 挡掉重复入队。
 func _mark_unloading(chunkPos:Vector2i) -> void:
-	var ins:SwDefine.SWDrawChunkData = _chunkInstance.get(chunkPos, null)
-	if ins == null or ins.status == SwDefine.ChunkStatus.UNLOADING:
+	var ins:SWDefine.SWDrawChunkData = _chunkInstance.get(chunkPos, null)
+	if ins == null or ins.status == SWDefine.ChunkStatus.UNLOADING:
 		return
-	ins.status = SwDefine.ChunkStatus.UNLOADING
+	ins.status = SWDefine.ChunkStatus.UNLOADING
 	if not _unload_pending.has(chunkPos):
 		_unload_pending[chunkPos] = true
 		_unload_queue.append(chunkPos)
@@ -733,10 +733,10 @@ func process_unload_chunk() -> void:
 		unloaded += 1
 		if not _chunkInstance.has(chunkPos):
 			continue
-		var chunkIns:SwDefine.SWDrawChunkData = _chunkInstance[chunkPos]
-		if chunkIns.status != SwDefine.ChunkStatus.UNLOADING:
+		var chunkIns:SWDefine.SWDrawChunkData = _chunkInstance[chunkPos]
+		if chunkIns.status != SWDefine.ChunkStatus.UNLOADING:
 			continue   # 已就地复活，不能再卸
-		chunkIns.status = SwDefine.ChunkStatus.UNVISIBLE
+		chunkIns.status = SWDefine.ChunkStatus.UNVISIBLE
 		chunkIns.mesh_instance.set_process(false)
 		chunkIns.mesh_instance.visible = false
 		# 先从表里摘掉再入缓存：边遍历 _chunkInstance 边删不安全
@@ -749,7 +749,7 @@ func process_unload_chunk() -> void:
 	_unload_queue = remain
 
 func _updateChunkCache(viewRect:Rect2) -> void:
-	if _drawMode != SwDefine.GridDrawMode.ByContent:
+	if _drawMode != SWDefine.GridDrawMode.ByContent:
 		return
 	## 只在缓存过期时更新
 	#if not _cacheDirty:
@@ -796,7 +796,7 @@ func on_view_rect_changed(viewRect:Rect2 = color_rect.get_rect(),speedVec:Vector
 		var need_cache:int = mmiCount.x * mmiCount.y * 2
 		idle_chunk_cache_size = clampi(need_cache, _cache_size_base, maxi(_cache_size_base, 256))
 		_trim_idle_cache()
-	if _drawMode == SwDefine.GridDrawMode.ByHold or _drawMode == SwDefine.GridDrawMode.HoldShadow:
+	if _drawMode == SWDefine.GridDrawMode.ByHold or _drawMode == SWDefine.GridDrawMode.HoldShadow:
 		return
 	#_curViewRect = showInsRect
 	if not _pending_tasks.has(0):
@@ -809,14 +809,14 @@ func on_view_rect_changed(viewRect:Rect2 = color_rect.get_rect(),speedVec:Vector
 		for y in range(mmiCount.y):
 			var chunkPos = Vector2i(beginChunkPos.x+x*_chunkSize.x,beginChunkPos.y+y*_chunkSize.y)
 			if not _chunkInstance.has(chunkPos):
-				if _drawMode == SwDefine.GridDrawMode.ByContent:
+				if _drawMode == SWDefine.GridDrawMode.ByContent:
 					# 使用缓存，避免重复查询
 					if _chunkHasBuildCache.has(chunkPos):
 						_pending_tasks[0][chunkPos]=false
 				else:
 					_pending_tasks[0][chunkPos]=false
 	
-	if _drawMode == SwDefine.GridDrawMode.Tiling:
+	if _drawMode == SWDefine.GridDrawMode.Tiling:
 		# 预加载范围按“区块圈数”扩展，而不是按“视口像素尺寸倍数”扩展
 		var preloadBeginChunkPos: Vector2 = beginChunkPos - mmiCount*_chunkSize*preLoadwidth#Vector2(preLoadwidth * _chunkSize.x, preLoadwidth * _chunkSize.y)
 		var preloadMmiCount: Vector2i = mmiCount*(1+2*preLoadwidth)# + Vector2i(2 * preLoadwidth, 2 * preLoadwidth)
@@ -852,16 +852,16 @@ func on_view_rect_changed(viewRect:Rect2 = color_rect.get_rect(),speedVec:Vector
 		if unload_margin_chunks > 0:
 			keepRect = delShowInsRect.grow(_chunkSize.x * unload_margin_chunks)
 		for chunkPos:Vector2i in _chunkInstance:
-			var chunkIns:SwDefine.SWDrawChunkData = _chunkInstance[chunkPos]
+			var chunkIns:SWDefine.SWDrawChunkData = _chunkInstance[chunkPos]
 			if not keepRect.has_point(chunkPos):
 				_mark_unloading(chunkPos)
-			elif chunkIns.status == SwDefine.ChunkStatus.UNLOADING:
+			elif chunkIns.status == SWDefine.ChunkStatus.UNLOADING:
 				# 挂着全量重建任务的区块不能就地复活：它必须退场后按新内容重建，
 				# 否则复活的是重建前的旧 buffer
 				if _pending_tasks.has(0) and _pending_tasks[0].has(chunkPos):
 					continue
 				# 相机又移回保留范围：撤销卸载，避免白白重建一遍
-				chunkIns.status = SwDefine.ChunkStatus.FULLY_LOADED
+				chunkIns.status = SWDefine.ChunkStatus.FULLY_LOADED
 				_cancel_unloading(chunkPos)
 				chunkIns.mesh_instance.visible = _chunk_visible()
 				chunkIns.mesh_instance.set_process(true)
@@ -919,8 +919,8 @@ func setHoldBuild(drawData:SWDrawData) -> void:
 		var maxPos:Vector2
 		var minPos:Vector2
 		for mapData:SWBuildItemDefine in mapDataArray:
-			mapData.buildState.state = SwDefine.BuildState.HOLDING
-			var chunkPos = SwCommon.GetChunkPos(mapData.buildAxisPos)
+			mapData.buildState.state = SWDefine.BuildState.HOLDING
+			var chunkPos = SWCommon.GetChunkPos(mapData.buildAxisPos)
 			_pending_tasks[2][chunkPos] = false
 			if not caled:
 				caled = true
@@ -943,10 +943,10 @@ func setHoldBuildsPos(mousePos:Vector2) -> void:
 	if not _draging:
 		return
 	lastMousePos = mousePos
-	for chunkIns:SwDefine.SWDrawChunkData in _chunkInstance.values():
+	for chunkIns:SWDefine.SWDrawChunkData in _chunkInstance.values():
 		swTf.offset = mousePos - _center_offset
-		if _drawMode == SwDefine.GridDrawMode.HoldShadow:
-			swTf.offset = SwCommon.GetGridPos(swTf.offset+Vector2(_blockSize/2))
+		if _drawMode == SWDefine.GridDrawMode.HoldShadow:
+			swTf.offset = SWCommon.GetGridPos(swTf.offset+Vector2(_blockSize/2))
 		chunkIns.mesh_instance.resetOffsetAndScale(swTf)
 		pass
 	pass

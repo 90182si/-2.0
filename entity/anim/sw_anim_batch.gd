@@ -18,7 +18,7 @@ extends RefCounted
 #     位置每帧只是「模板原点 + 位移」，旋转才从模板重铺 scale —— 不重跑 writeInstances
 # ==========================================================================
 
-# 与 SWBuildCompoentRenderable.INSTANCE_STRIDE 一致
+# 与 SWBuildComponentRenderable.INSTANCE_STRIDE 一致
 const STRIDE: int = 16
 #一格滑动时长 / 转向时长（与 SWEntityVisual 的口径一致，由调用方传入，这里只做插值）
 const MOVE_SEC: float = 0.16

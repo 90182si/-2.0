@@ -1,14 +1,14 @@
-class_name SWBuildCompoentCircuitLed extends SWBuildCompoentCircuit
+class_name SWBuildComponentCircuitLed extends SWBuildComponentCircuit
 
 # 灯泡（汇聚型输入）组件
 # 把所有输入方向 net 上的驱动表达式用 AndValues 组合，求值后传播给电线，
 # 只要任一方向为 HIGH 即点亮。
 
 func setPortFlag(_buildDef:SWBuildDefine) -> void:
-	setPinDefine(SwDefine.SW_Dir.UP,SwDefine.CircuitPinType.INPUT)
-	setPinDefine(SwDefine.SW_Dir.RIGHT,SwDefine.CircuitPinType.INPUT)
-	setPinDefine(SwDefine.SW_Dir.DOWN,SwDefine.CircuitPinType.INPUT)
-	setPinDefine(SwDefine.SW_Dir.LEFT,SwDefine.CircuitPinType.INPUT)
+	setPinDefine(SWDefine.SW_Dir.UP,SWDefine.CircuitPinType.INPUT)
+	setPinDefine(SWDefine.SW_Dir.RIGHT,SWDefine.CircuitPinType.INPUT)
+	setPinDefine(SWDefine.SW_Dir.DOWN,SWDefine.CircuitPinType.INPUT)
+	setPinDefine(SWDefine.SW_Dir.LEFT,SWDefine.CircuitPinType.INPUT)
 
 func getBuildExpr() -> void:
 	for dir in range(3,-1,-1):
@@ -22,9 +22,9 @@ func getBuildExpr() -> void:
 		if not net:
 			continue
 		#该部件的函数是需要线与and
-		pinExprMap[dir] = SwDefine.SWCircuitStruct.new()
-		pinExprMap[dir].optFunc = SwCommon.AndValues
-		pinExprMap[dir].optFuncName = "SwCommon.AndValues"
+		pinExprMap[dir] = SWDefine.SWCircuitStruct.new()
+		pinExprMap[dir].optFunc = SWCommon.AndValues
+		pinExprMap[dir].optFuncName = "SWCommon.AndValues"
 		#把每个条件加到args里面
 		#获取net的驱动端口们（穿越寄存器的反馈不判环）
 		#appendDriverExprs(pinExprMap[dir], net)
@@ -41,7 +41,7 @@ func getBuildExpr() -> void:
 			if expr:
 				pinExprMap[dir].args.append(expr)
 
-func getValue(dir:SwDefine.SW_Dir) -> SwDefine.CircuitSignal:
+func getValue(dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
 	return super.getValue(dir)
 
 func reCalSignals() -> void:
@@ -50,4 +50,4 @@ func reCalSignals() -> void:
 		if netBit(dir) == 1:
 			lit = true
 			break
-	buildRef.buildStateChanged(SwDefine.CircuitSignal.HIGH if lit else SwDefine.CircuitSignal.LOW)
+	buildRef.buildStateChanged(SWDefine.CircuitSignal.HIGH if lit else SWDefine.CircuitSignal.LOW)

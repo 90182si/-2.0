@@ -22,7 +22,7 @@ const CLK_DEF: SWBuildDefine = preload("res://res/时钟.tres")
 const REG_DEF: SWBuildDefine = preload("res://res/1bit寄存器.tres")
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 
 # 存档样本里电路最多取这么多条对拍（避免个别巨大电路拖慢日常回归）
 const MAX_CIRCUITS := 40
@@ -34,7 +34,7 @@ func _place(mgr: SWBuildManager, specs: Array) -> Array[SWBuildItemDefine]:
 	var all: Array[SWBuildItemDefine] = []
 	for s: Array in specs:
 		var rot: int = int(s[3]) if s.size() > 3 else 0
-		var build: SWBuildItemDefine = SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+		var build: SWBuildItemDefine = SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		if s.size() > 2:
 			build.set("io_name", str(s[2]))
 		if not mgr.addBuild(build):
@@ -45,7 +45,7 @@ func _place(mgr: SWBuildManager, specs: Array) -> Array[SWBuildItemDefine]:
 
 
 # 摆位之后必须「接线」：addBuild 只负责挂进 chunk，元件之间的 net 要靠
-# sw_cirucit_control 的 initPortState / connectWireGroup 建立。以前这个文件
+# sw_circuit_control 的 initPortState / connectWireGroup 建立。以前这个文件
 # 只 new 了 SWCircuitControl 却没把 builds 放进同一个 manager，net 全空，
 # 导致寄存器 CLK/D slot 恒为 -1（用例永远红）。
 func _wire(builds: Array[SWBuildItemDefine], mgr: SWBuildManager) -> SWCircuitControl:
@@ -179,7 +179,7 @@ func test_combo_native_matches_reference() -> void:
 		(builds[1] as SWBuildItemDefine).call("onPressed", (k / 2) % 2 == 0)
 		var vals := PackedInt32Array()
 		for comp in prog.input_comps:
-			vals.append(1 if (comp as SWBuildCompoentCircuit).buildRef.pressed else 0)
+			vals.append(1 if (comp as SWBuildComponentCircuit).buildRef.pressed else 0)
 		seq.append(vals)
 	var n := _assert_pair_equal(prog, seq, false)
 	assert_eq(n, 8, "组合电路 8 拍没跑完")
@@ -232,10 +232,10 @@ func test_register_device_ports_follow_rotation() -> void:
 	assert_eq(builds.size(), 1, "寄存器没放上")
 	var comp = builds[0].getCircuitCompoent()
 	# rotation=0 时：UP=CLK 输入、LEFT=D 输入、RIGHT=Q 输出、DOWN=RESET 输入
-	assert_true(comp.portIsInput(SwDefine.SW_Dir.UP), "UP 应是 CLK 输入")
-	assert_true(comp.portIsInput(SwDefine.SW_Dir.LEFT), "LEFT 应是 D 输入")
-	assert_true(comp.portIsOutput(SwDefine.SW_Dir.RIGHT), "RIGHT 应是 Q 输出")
-	assert_eq(comp._worldDir(comp.Q_REF), SwDefine.SW_Dir.RIGHT, "rotation=0 时 Q 参考方向即世界方向")
+	assert_true(comp.portIsInput(SWDefine.SW_Dir.UP), "UP 应是 CLK 输入")
+	assert_true(comp.portIsInput(SWDefine.SW_Dir.LEFT), "LEFT 应是 D 输入")
+	assert_true(comp.portIsOutput(SWDefine.SW_Dir.RIGHT), "RIGHT 应是 Q 输出")
+	assert_eq(comp._worldDir(comp.Q_REF), SWDefine.SW_Dir.RIGHT, "rotation=0 时 Q 参考方向即世界方向")
 
 # ===== 4. 连续多拍：两个求值器在带寄存器的网表上也不能漂 =====
 

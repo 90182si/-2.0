@@ -145,7 +145,7 @@ func test_windowed_frame_profile() -> void:
 		t_eval.append(float(t1 - t0) / 1000.0)
 		ph_vals.append(ctrl.dbg_phases.duplicate())
 		flips.append(ctrl.dbg_flip_nets)
-		notifies.append(SwCommon.dbgEvaluated)
+		notifies.append(SWCommon.dbgEvaluated)
 		await get_tree().process_frame
 	_w("CPU拍 med=%s p90=%s max=%s" % [str(_p(t_eval, 0.5)), str(_p(t_eval, 0.9)), str(_max(t_eval))])
 	var names := ["收集输入", "net发布", "engine", "回填总", "notify刷", "净回读"]

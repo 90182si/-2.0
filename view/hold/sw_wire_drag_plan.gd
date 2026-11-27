@@ -49,10 +49,10 @@ const REASON_BENT_JUMP := &"bent_jump"			#被挡的段落跨过了拐弯处，�
 const MIN_LOCK_LEG := 2
 
 static func world_of(cell: Vector2i) -> Vector2i:
-	return cell * SwDefine.GRID_SIZE
+	return cell * SWDefine.GRID_SIZE
 
 static func cell_of(world_pos: Vector2) -> Vector2i:
-	return Vector2i((world_pos / Vector2(SwDefine.GRID_SIZE)).floor())
+	return Vector2i((world_pos / Vector2(SWDefine.GRID_SIZE)).floor())
 
 #拖拽的拐点：默认哪条轴拖得远就先走哪条（先长后短，视觉上跟手的走向一致）；
 #两条轴一样长时固定先横，保证同一个手势的结果稳定。
@@ -115,8 +115,8 @@ static func line_cells(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 #格子步进向量 → 行进方向（SW_Dir）；本规划里只走直线段，不会出现对角
 static func dir_of(step: Vector2i) -> int:
 	if step.x != 0:
-		return SwDefine.SW_Dir.RIGHT if step.x > 0 else SwDefine.SW_Dir.LEFT
-	return SwDefine.SW_Dir.DOWN if step.y > 0 else SwDefine.SW_Dir.UP
+		return SWDefine.SW_Dir.RIGHT if step.x > 0 else SWDefine.SW_Dir.LEFT
+	return SWDefine.SW_Dir.DOWN if step.y > 0 else SWDefine.SW_Dir.UP
 
 #折线覆盖的全部格子（含两端）：先走第一段到拐点，再从拐点走到终点
 static func path_cells(from: Vector2i, to: Vector2i, mode: int = CornerMode.AUTO) -> Array[Vector2i]:
@@ -139,7 +139,7 @@ static func _append_leg(cells: Array[Vector2i], from: Vector2i, to: Vector2i) ->
 #     path: Array[Vector2i],   # 折线原始格子（预览线就照它画，被跨过的格子也在里面）
 #     cells: Array[Vector2i],  # 真正要落子的格子（被跨过的格子已剔除）
 #     kinds: Array[int],       # 与 cells 一一对应：PlaceKind
-#     rots: Array[int],        # 与 cells 一一对应：隧道用 SwDefine.SW_Dir（电线与桥梁无意义，填 0）
+#     rots: Array[int],        # 与 cells 一一对应：隧道用 SWDefine.SW_Dir（电线与桥梁无意义，填 0）
 #     jumped: Array[Vector2i], # 被隧道跨过去、不放东西的格子
 #     line: Array[Vector2i],   # 折线端点与拐点（画线用，最多 3 个点）
 #   }
@@ -207,7 +207,7 @@ static func plan(from: Vector2i, to: Vector2i, probe: Callable,
 		if j >= cells.size():
 			return _invalid(REASON_NO_ROOM, cells, line)
 		var span := j - i
-		if span > SwDefine.MAX_TUNNEL_DIS:
+		if span > SWDefine.MAX_TUNNEL_DIS:
 			return _invalid(REASON_SPAN_TOO_LONG, cells, line)
 		#端点已判过，这里近端一定存在（i>0）
 		var near_idx: int = out_cells.size() - 1
@@ -223,7 +223,7 @@ static func plan(from: Vector2i, to: Vector2i, probe: Callable,
 		if is_crossing(_raw(probe, far), _leg_axis(cells, i), bent and far == corner):
 			return _invalid(REASON_NO_ROOM, cells, line)
 		#远端必须与近端同线且正好隔 span 格：拐弯正好被挡住时隧道接不上，只能判非法
-		if far != near + SwDefine.dir_to_vec(dir) * (span + 1):
+		if far != near + SWDefine.dir_to_vec(dir) * (span + 1):
 			return _invalid(REASON_BENT_JUMP, cells, line)
 		kinds[near_idx] = PlaceKind.TUNNEL
 		rots[near_idx] = posmod(dir + 3, 4)

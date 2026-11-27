@@ -58,7 +58,7 @@ func _boot() -> bool:
 	return _build != null and _hud != null
 
 func _w(cell: Vector2i) -> Vector2i:
-	return cell * SwDefine.GRID_SIZE
+	return cell * SWDefine.GRID_SIZE
 
 # 等放置队列跑完（分帧任务：入图 + 电路重建都要过几帧）
 func _settle() -> void:
@@ -70,7 +70,7 @@ func _settle() -> void:
 
 # 用真实放置队列放一个元件（与手持放置同一条路：入图 → 电路重建）
 func _place(def: SWBuildDefine, cell: Vector2i) -> SWBuildItemDefine:
-	_build.on_hold_idle_builds([SwDefine.SWBuildCreator(Vector2i.ZERO, def, 0)], [_w(cell)])
+	_build.on_hold_idle_builds([SWDefine.SWBuildCreator(Vector2i.ZERO, def, 0)], [_w(cell)])
 	await _settle()
 	return harness.get_build(_w(cell))
 

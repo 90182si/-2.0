@@ -30,7 +30,7 @@ func _build_block(mgr: SWBuildManager) -> Array[SWBuildItemDefine]:
 	var arr: Array[SWBuildItemDefine] = []
 	for y in SIDE_Y:
 		for x in SIDE_X:
-			var b := SwDefine.SWBuildCreator(Vector2i(x, y) * SwDefine.GRID_SIZE, WIRE_DEF, 0)
+			var b := SWDefine.SWBuildCreator(Vector2i(x, y) * SWDefine.GRID_SIZE, WIRE_DEF, 0)
 			if mgr.addBuild(b):
 				arr.append(b)
 	return arr
@@ -86,7 +86,7 @@ func test_bulk_remove_runs_staged_and_keeps_survivors() -> void:
 		if mgr.getBuild(b.buildAxisPos) != b:
 			lost += 1
 			continue
-		if b.buildState.state == SwDefine.BuildState.TO_BE_REMOVED:
+		if b.buildState.state == SWDefine.BuildState.TO_BE_REMOVED:
 			stuck += 1
 	assert_eq(lost, 0, "活元件不能被误删")
 	assert_eq(stuck, 0, "活元件不能残留待删除状态")

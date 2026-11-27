@@ -12,7 +12,7 @@ extends GutTest
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
 
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 const COL_X: int = 3
 const ROW_Y: int = 5
 

@@ -26,7 +26,7 @@ var managed_by_layer_manager: bool = false
 func _ready() -> void:
 	#只收本场景的工具栏按钮：分屏调试时两边的 HUD 同时在树里，
 	#直接 get_nodes_in_group 会把另一边的工具也接管（图标与点击都串）
-	selTools = SwCommon.GetNodesInGroupInScene(self, "SelTool")
+	selTools = SWCommon.GetNodesInGroupInScene(self, "SelTool")
 	_apply_atlas()
 	for tool:TextureButton in selTools:
 		tool.pressed.connect(_on_sel_tool_pressed.bind(tool.name))
@@ -533,9 +533,9 @@ func _on_io_del_pressed() -> void:
 		_io_set_custom_msg("删除失败")
 		return
 	if str(_io_build.get("io_name")) == target:
-		var is_out: bool = ct == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
-		_io_build.set("io_name", SWIODir.auto_name(is_out,
-				SWIODir.name_dir(int(_io_build.get("rotation"))), 0))
+		var is_out: bool = ct == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT
+		_io_build.set("io_name", SWIODirection.auto_name(is_out,
+				SWIODirection.name_dir(int(_io_build.get("rotation"))), 0))
 		if not io_name_changed.get_connections().is_empty():
 			io_name_changed.emit(_io_build)
 	_rebuild_io_options("")
@@ -552,10 +552,10 @@ func _refresh_io_info() -> void:
 		return
 	var facing: int = int(_io_build.get("rotation"))
 	var name: String = str(_io_build.get("io_name"))
-	var world: String = SWIODir.dir_cn(SWIODir.name_dir(facing))
+	var world: String = SWIODirection.dir_cn(SWIODirection.name_dir(facing))
 	var io_kind: String = "输出"
 	if _io_build.buildDefine != null and \
-			_io_build.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+			_io_build.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 		io_kind = "输入"
 	_io_info.text = "朝向：%s　机器人界面朝%s%s\n当前名：%s" % [
 			IO_CATALOG.dir_name(facing), world, io_kind, name]
@@ -587,12 +587,12 @@ func _on_io_name_selected(index: int) -> void:
 	var is_out: bool = true
 	if _io_build.buildDefine != null:
 		is_out = _io_build.buildDefine.circuit_component_type \
-				== SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
+				== SWDefine.CircuitComponentType.EXTERNAL_OUTPUT
 	if index == 0:
 		# 自动命名：先按当前朝向填一个格式名，序号交给建筑层按同方向重排。
 		# 这里必须给个非系统名，否则建筑层的重排会把它当成「系统名」跳过
-		_io_build.set("io_name", SWIODir.auto_name(is_out,
-				SWIODir.name_dir(int(_io_build.get("rotation"))), 0))
+		_io_build.set("io_name", SWIODirection.auto_name(is_out,
+				SWIODirection.name_dir(int(_io_build.get("rotation"))), 0))
 	else:
 		var pick: int = index - 1
 		if pick >= _io_options.size():
@@ -614,13 +614,13 @@ func _on_io_rotate_pressed() -> void:
 	if io_rotate_requested.get_connections().is_empty():
 		build.rotOnce()
 		# 名字也得跟着方向走，否则面板显示的名字与朝向不一致
-		if not SWIODir.is_system_name(str(build.get("io_name"))):
+		if not SWIODirection.is_system_name(str(build.get("io_name"))):
 			var is_out: bool = true
 			if build.buildDefine != null:
 				is_out = build.buildDefine.circuit_component_type \
-						== SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
-			build.set("io_name", SWIODir.auto_name(is_out,
-					SWIODir.name_dir(int(build.get("rotation"))), 0))
+						== SWDefine.CircuitComponentType.EXTERNAL_OUTPUT
+			build.set("io_name", SWIODirection.auto_name(is_out,
+					SWIODirection.name_dir(int(build.get("rotation"))), 0))
 	else:
 		io_rotate_requested.emit(build)
 	# 建筑层旋转是同步的（信号直接回调），这里刷新就能看到新朝向

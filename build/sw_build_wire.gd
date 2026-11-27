@@ -1,11 +1,11 @@
 class_name SWBuildWire extends SWBuildWireCom
 
 func _sub_init() -> void:
-	var renderable = getCompoent(SwDefine.BuildCompoentType.RENDER_ABLE) as SWBuildCompoentRenderable
+	var renderable = getCompoent(SWDefine.BuildCompoentType.RENDER_ABLE) as SWBuildComponentRenderable
 	renderable.buildHasAtlas = false
 	renderable.buildHasBase = false
 	
-func getDirBuild(swBuildManager:SWBuildManager,rot:SwDefine.SW_Dir) -> SWBuildItemDefine:
+func getDirBuild(swBuildManager:SWBuildManager,rot:SWDefine.SW_Dir) -> SWBuildItemDefine:
 	var build = super.getDirBuild(swBuildManager,rot)
 	if build is SWBuildWire:
 		var wireBuild = build as SWBuildWire
@@ -13,8 +13,8 @@ func getDirBuild(swBuildManager:SWBuildManager,rot:SwDefine.SW_Dir) -> SWBuildIt
 			return null
 	return build
 	
-func getCircuitCompoent() -> SWBuildCompoentCircuit:
+func getCircuitCompoent() -> SWBuildComponentCircuit:
 	if _circuitCompoent == null:
-		_circuitCompoent = getCompoent(SwDefine.BuildCompoentType.CIRCUIT_WIRE) as SWBuildCompoentCircuit
+		_circuitCompoent = getCompoent(SWDefine.BuildCompoentType.CIRCUIT_WIRE) as SWBuildComponentCircuit
 		_circuitCompoent.setBuildRef(self)
 	return _circuitCompoent

@@ -16,7 +16,7 @@ func create_layer_system() -> SWLayerSystem:
 
 func _ready() -> void:
 	sw_draw_manager.set_name("buildDrawManager")
-	sw_draw_manager.setDrawMode(SwDefine.GridDrawMode.ByContent)
+	sw_draw_manager.setDrawMode(SWDefine.GridDrawMode.ByContent)
 	sw_draw_manager.useName = "Content"
 	# 内容变化（放置/删除/连线/加载）走 updataChunks 整块重建前，
 	# 先把电路求值翻转的 net 电平写进信号纹理，防几何重建后首帧显示旧电平
@@ -97,7 +97,7 @@ func _sync_dirty_net_textures() -> void:
 		if net == null or net.netId < 0:
 			continue
 		if net.curSignal != net.paintedSignal:
-			tex.set_level(net.netId, net.curSignal == SwDefine.CircuitSignal.HIGH)
+			tex.set_level(net.netId, net.curSignal == SWDefine.CircuitSignal.HIGH)
 			net.paintedSignal = net.curSignal
 	tex.flush()
 
@@ -126,7 +126,7 @@ func refresh_builds(builds: Array,geomDirty:bool = true) -> void:
 			build.markRenderPartsDirty()
 		else:
 			build.markColorDirty()
-		var chunk_pos := SwCommon.GetChunkPos(build.buildAxisPos)
+		var chunk_pos := SWCommon.GetChunkPos(build.buildAxisPos)
 		if not seen.has(chunk_pos):
 			seen[chunk_pos] = true
 			chunk_positions.append(chunk_pos)

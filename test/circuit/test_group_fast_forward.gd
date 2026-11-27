@@ -9,9 +9,9 @@ extends GutTest
 #   godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_group_fast_forward.gd
 
 const GFF := preload("res://circuit/sim/sw_group_fast_forward.gd")
-const DIR_Q: int = SwDefine.SW_Dir.RIGHT
-const DIR_CLK: int = SwDefine.SW_Dir.UP
-const DIR_D: int = SwDefine.SW_Dir.LEFT
+const DIR_Q: int = SWDefine.SW_Dir.RIGHT
+const DIR_CLK: int = SWDefine.SW_Dir.UP
+const DIR_D: int = SWDefine.SW_Dir.LEFT
 const NB: int = 9          # 跨两个 64 位字，覆盖位平面进位/掩码边界
 const K: int = 37          # 逐拍对拍的拍数（奇数，覆盖末相位）
 

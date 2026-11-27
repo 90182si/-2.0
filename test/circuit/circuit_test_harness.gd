@@ -103,11 +103,11 @@ func click_build(grid_pos: Vector2i) -> bool:
 	if btn == null:
 		push_error("点击失败：位置 %s 不是可点击的按钮/开关" % str(grid_pos))
 		return false
-	if comp_type == SwDefine.CircuitComponentType.SWITCH:
+	if comp_type == SWDefine.CircuitComponentType.SWITCH:
 		# 开关：切换并保持
 		btn.onPressed(not btn.pressed)
 		_notify_signal_changed(btn)
-	elif comp_type == SwDefine.CircuitComponentType.BUTTON:
+	elif comp_type == SWDefine.CircuitComponentType.BUTTON:
 		# 按钮：按下再松开，产生一次脉冲（最终回到未按下状态）
 		btn.onPressed(true)
 		_notify_signal_changed(btn)
@@ -133,13 +133,13 @@ func set_switch(grid_pos: Vector2i, on: bool) -> bool:
 # 对灯泡(SWBuildLed)而言，signal_state 即其亮灭：HIGH=亮，LOW=灭。
 # 灯泡走 currentSignal() 现场推导：GPU LED resolve 下 CPU 不再遍历灯泡，
 # signal_state 只在 CPU 路径更新，直接读会在带渲染设备跑测试时拿到旧值。
-func get_signal_state(grid_pos: Vector2i) -> SwDefine.CircuitSignal:
+func get_signal_state(grid_pos: Vector2i) -> SWDefine.CircuitSignal:
 	var build := get_build(grid_pos)
 	if build == null:
-		return SwDefine.CircuitSignal.NONE
+		return SWDefine.CircuitSignal.NONE
 	if build is SWBuildLed:
 		return (build as SWBuildLed).currentSignal()
-	return build.signal_state as SwDefine.CircuitSignal
+	return build.signal_state as SWDefine.CircuitSignal
 
 func _notify_signal_changed(build: SWBuildItemDefine) -> void:
 	var affected = build_layer.sw_circuit_control.buildSignalChanged(build)

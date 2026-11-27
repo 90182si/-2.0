@@ -17,14 +17,14 @@ config/icon="res://atlas/icon.svg"
 
 [autoload]
 
-SwDefine="*res://data/constants/sw_define.gd"
-SwObjectPool="*res://core/resource/sw_object_pool.gd"
-SwCrashLogger="*res://tools/crash/sw_crash_logger.gd"
-SwCommon="*res://core/util/sw_common.gd"
-SwAtlas="*res://render/atlas/sw_atlas.gd"
+SWDefine="*res://data/constants/sw_define.gd"
+SWObjectPoolNode="*res://core/resource/sw_object_pool.gd"
+SWCrashLogger="*res://tools/crash/sw_crash_logger.gd"
+SWCommon="*res://core/util/sw_common.gd"
+SWAtlas="*res://render/atlas/sw_atlas.gd"
 Ezcha="*uid://b6odi12jokac"
-SwTimeTool="*res://tools/util/sw_time_tool.gd"
-SwStaticFunction="*res://core/util/sw_static_function.gd"
+SWTimeTool="*res://tools/util/sw_time_tool.gd"
+SWStaticFunction="*res://core/util/sw_static_function.gd"
 
 [debug]
 

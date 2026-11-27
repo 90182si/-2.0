@@ -1,6 +1,6 @@
 class_name SWExprDescribe extends RefCounted
 
-# 把元件上的求值表达式树（SWBuildCompoentCircuit.pinExprMap）格式化成可读文本，
+# 把元件上的求值表达式树（SWBuildComponentCircuit.pinExprMap）格式化成可读文本，
 # 供鼠标悬浮提示显示「这个元件到底在算什么」。
 #
 # 表达式树是电路构建时 getBuildExpr() 递归建好的，这里**只读不重建**：
@@ -31,10 +31,10 @@ class_name SWExprDescribe extends RefCounted
 # 化简产物里的常量节点名（gate 层没有「常量 1」的写法，但表达式树可以有）
 const CONST_TRUE := "__CONST_1__"
 const CONST_FALSE := "__CONST_0__"
-const FUNC_AND := "SwCommon.AndValues"
-const FUNC_NAND := "SwCommon.NotAndValues"
-const FUNC_NOT := "SwCommon.NotValues"
-# 下面四个不是 SwCommon 里的函数（元件只有与/与非/非三套口子），而是化简器用
+const FUNC_AND := "SWCommon.AndValues"
+const FUNC_NAND := "SWCommon.NotAndValues"
+const FUNC_NOT := "SWCommon.NotValues"
+# 下面四个不是 SWCommon 里的函数（元件只有与/与非/非三套口子），而是化简器用
 # De Morgan 与 XOR 标准式**认出来**的等价形态：
 #   OR(a,b)  = NAND(NOT a, NOT b)
 #   NOR(a,b) = AND(NOT a, NOT b)
@@ -52,9 +52,9 @@ static func _io_name_line(build:SWBuildItemDefine) -> String:
 		return ""
 	var comp_type:int = build.buildDefine.circuit_component_type
 	var kind := ""
-	if comp_type == SwDefine.CircuitComponentType.EXTERNAL_INPUT:
+	if comp_type == SWDefine.CircuitComponentType.EXTERNAL_INPUT:
 		kind = "输入"
-	elif comp_type == SwDefine.CircuitComponentType.EXTERNAL_OUTPUT:
+	elif comp_type == SWDefine.CircuitComponentType.EXTERNAL_OUTPUT:
 		kind = "输出"
 	else:
 		return ""
@@ -63,14 +63,14 @@ static func _io_name_line(build:SWBuildItemDefine) -> String:
 		return "接口: （未命名）"
 	return "接口: %s（%s）" % [io_name, kind]
 
-# 元件层运算函数 → 显示名（SwCommon 里的那些）
+# 元件层运算函数 → 显示名（SWCommon 里的那些）
 const OP_NAMES:Dictionary = {
 	FUNC_AND: "AND",
 	FUNC_NAND: "NAND",
 	FUNC_NOT: "NOT",
-	"SwCommon.EqualValues": "EQ",
+	"SWCommon.EqualValues": "EQ",
 }
-# 世界方向 → 行首标记（SwDefine.SW_Dir：UP=0 RIGHT=1 DOWN=2 LEFT=3）
+# 世界方向 → 行首标记（SWDefine.SW_Dir：UP=0 RIGHT=1 DOWN=2 LEFT=3）
 const DIR_ARROWS:Array[String] = ["上↑", "右→", "下↓", "左←"]
 const DIR_NAMES:Array[String] = ["上", "右", "下", "左"]
 
@@ -86,16 +86,16 @@ static func dir_name(d:int) -> String:
 static func describe_build(build:SWBuildItemDefine) -> String:
 	if build == null or build.buildDefine == null:
 		return ""
-	var cell:Vector2i = build.buildAxisPos / SwDefine.GRID_SIZE
+	var cell:Vector2i = build.buildAxisPos / SWDefine.GRID_SIZE
 	var head := "%s  (%d, %d)" % [build.buildDefine.buildName, cell.x, cell.y]
 	var io_line := _io_name_line(build)
 	if not io_line.is_empty():
 		head += "\n" + io_line
-	var comp := build.getCircuitCompoent() as SWBuildCompoentCircuit
+	var comp := build.getCircuitCompoent() as SWBuildComponentCircuit
 	if comp == null:
 		return head + "\n（没有电路组件）"
 	if comp.pinExprMap.is_empty():
-		if SwCommon.IsWireBuild(build):
+		if SWCommon.IsWireBuild(build):
 			return head + "\n导体：只连通，不参与运算"
 		return head + "\n（还没有构建表达式）"
 	var dirs:Array = comp.pinExprMap.keys()
@@ -135,13 +135,13 @@ static func describe_build(build:SWBuildItemDefine) -> String:
 
 # 表达式树里有没有组合环（有环就整体不化简，免得把环改形）
 static func _has_cycle(cir, visiting:Dictionary) -> bool:
-	if not (cir is SwDefine.SWCircuitStruct):
+	if not (cir is SWDefine.SWCircuitStruct):
 		return false
 	if visiting.has(cir):
 		return true
 	visiting[cir] = true
 	for arg in cir.args:
-		if arg is SwDefine.SWCircuitStruct and _has_cycle(arg, visiting):
+		if arg is SWDefine.SWCircuitStruct and _has_cycle(arg, visiting):
 			visiting.erase(cir)
 			return true
 	visiting.erase(cir)
@@ -157,7 +157,7 @@ static func _format_block(dirs:Array, ports:PackedStringArray,
 	return out
 
 # 一组表达式根 → [端口文本, 定义区行]
-static func _ports_and_defs(roots:Array, comp:SWBuildCompoentCircuit, prefix:String) -> Array:
+static func _ports_and_defs(roots:Array, comp:SWBuildComponentCircuit, prefix:String) -> Array:
 	var ctx := _make_ctx(roots, prefix)
 	var ports:PackedStringArray = []
 	for root in roots:
@@ -179,7 +179,7 @@ static func _make_ctx(roots:Array, prefix:String = "$") -> Dictionary:
 	var refs:Dictionary = {}
 	# 同一个节点被多个端口直接引用也算共享（化简后很常见：几个端口折成同一个节点）
 	for root in roots:
-		if root is SwDefine.SWCircuitStruct:
+		if root is SWDefine.SWCircuitStruct:
 			refs[root] = int(refs.get(root, 0)) + 1
 	var visited:Dictionary = {}
 	for root in roots:
@@ -196,11 +196,11 @@ static func _make_ctx(roots:Array, prefix:String = "$") -> Dictionary:
 # 数「父 → 子」的边：每个节点只遍历一次，被 ≥2 个父指向才算共享
 # （入参不加类型标注：化简会把整棵子树折成单个引脚叶子，根节点就不再是 SWCircuitStruct）
 static func _count_refs(cir, refs:Dictionary, visited:Dictionary) -> void:
-	if not (cir is SwDefine.SWCircuitStruct) or visited.has(cir):
+	if not (cir is SWDefine.SWCircuitStruct) or visited.has(cir):
 		return
 	visited[cir] = true
 	for arg in cir.args:
-		if arg is SwDefine.SWCircuitStruct:
+		if arg is SWDefine.SWCircuitStruct:
 			refs[arg] = int(refs.get(arg, 0)) + 1
 			_count_refs(arg, refs, visited)
 
@@ -208,34 +208,34 @@ static func _count_refs(cir, refs:Dictionary, visited:Dictionary) -> void:
 # ⚠ 即使本节点不值得编号（端口根节点本来就没被别的父引用）也必须往下走，
 #   否则子树里的共享节点永远薅不到编号。
 static func _number_shared(cir, refs:Dictionary, ids:Dictionary, visiting:Dictionary) -> void:
-	if not (cir is SwDefine.SWCircuitStruct) or visiting.has(cir) or ids.has(cir):
+	if not (cir is SWDefine.SWCircuitStruct) or visiting.has(cir) or ids.has(cir):
 		return
 	visiting[cir] = true
 	for arg in cir.args:
-		if arg is SwDefine.SWCircuitStruct:
+		if arg is SWDefine.SWCircuitStruct:
 			_number_shared(arg, refs, ids, visiting)
 	visiting.erase(cir)
 	if _is_shared(cir, refs):
 		ids[cir] = ids.size() + 1
 
 # 值得编号的：被 ≥2 个父引用，且不是「摊平就剩一个引脚」的短叶子（编号反而更长）
-static func _is_shared(cir:SwDefine.SWCircuitStruct, refs:Dictionary) -> bool:
+static func _is_shared(cir:SWDefine.SWCircuitStruct, refs:Dictionary) -> bool:
 	if cir == null or int(refs.get(cir, 0)) < 2:
 		return false
 	return not _is_plain_leaf(cir)
 
 # EQ 只有一个自源叶子（开关按下 / 寄存器 Q）：摊平后就是那个叶子本身
-static func _is_plain_leaf(cir:SwDefine.SWCircuitStruct) -> bool:
-	return cir.optFuncName == "SwCommon.EqualValues" and cir.args.size() == 1 \
-		and cir.args[0] is SwDefine.SWBuildPinStruct
+static func _is_plain_leaf(cir:SWDefine.SWCircuitStruct) -> bool:
+	return cir.optFuncName == "SWCommon.EqualValues" and cir.args.size() == 1 \
+		and cir.args[0] is SWDefine.SWBuildPinStruct
 
 # 一层表达式。不做深度截断（玩家要看完整式子）；防无限递归靠 visiting 记环。
 # 传空字典当 ctx 就是「不编号」的老用法：直接整棵展开。
-static func format_struct(cir, comp:SWBuildCompoentCircuit, ctx:Dictionary) -> String:
+static func format_struct(cir, comp:SWBuildComponentCircuit, ctx:Dictionary) -> String:
 	if cir == null:
 		return "—"
 	#化简会把整棵子树折成单个引脚叶子（AND(x) → x），这里要能直接显示它
-	if cir is SwDefine.SWBuildPinStruct:
+	if cir is SWDefine.SWBuildPinStruct:
 		return _pin_text(cir, comp)
 	#化简产物里的常量（表达式树能表达「恒 1」，gate 层表不了，所以只在文本层出现）
 	var cval:int = _const_of(cir)
@@ -267,24 +267,24 @@ static func format_struct(cir, comp:SWBuildCompoentCircuit, ctx:Dictionary) -> S
 	return text
 
 # 运算节点 → "NAME(a, b)"；空输入要写成常量 0（悬空 net 为低电平）
-static func _format_body(cir:SwDefine.SWCircuitStruct, comp:SWBuildCompoentCircuit,
+static func _format_body(cir:SWDefine.SWCircuitStruct, comp:SWBuildComponentCircuit,
 	ctx:Dictionary) -> String:
 	var parts:PackedStringArray = []
 	for arg in cir.args:
-		if arg is SwDefine.SWBuildPinStruct:
+		if arg is SWDefine.SWBuildPinStruct:
 			parts.append(_pin_text(arg, comp))
-		elif arg is SwDefine.SWCircuitStruct:
+		elif arg is SWDefine.SWCircuitStruct:
 			parts.append(format_struct(arg, comp, ctx))
 	var op_name:String = OP_NAMES.get(cir.optFuncName, cir.optFuncName)
 	#非门用的是「线与后取反」：只有一个输入时它就是 NOT，多输入才是 NAND，分开写更好读
-	if cir.optFuncName == "SwCommon.NotAndValues" and parts.size() <= 1:
+	if cir.optFuncName == "SWCommon.NotAndValues" and parts.size() <= 1:
 		op_name = "NOT"
 	if parts.is_empty():
 		return "%s()=0" % op_name
 	return "%s(%s)" % [op_name, ", ".join(parts)]
 
 # 叶子：某个建筑的某个引脚
-static func _pin_text(pin:SwDefine.SWBuildPinStruct, comp:SWBuildCompoentCircuit) -> String:
+static func _pin_text(pin:SWDefine.SWBuildPinStruct, comp:SWBuildComponentCircuit) -> String:
 	var b:SWBuildItemDefine = pin.build
 	if b == null:
 		return "?"
@@ -348,7 +348,7 @@ static func simplify_all(roots:Array) -> Array:
 static func _same_node(a, b) -> bool:
 	if a == b:
 		return true
-	if not (a is SwDefine.SWCircuitStruct and b is SwDefine.SWCircuitStruct):
+	if not (a is SWDefine.SWCircuitStruct and b is SWDefine.SWCircuitStruct):
 		return false
 	if a.optFuncName != b.optFuncName or a.args.size() != b.args.size():
 		return false
@@ -366,7 +366,7 @@ static func simplify(cir, memo:Dictionary, visiting:Dictionary, counter:Dictiona
 	if cir == null:
 		return null
 	# 已经是叶子（引脚 / 常量）：不动点迭代的第二轮会直接把上一轮折出来的叶子传进来
-	if not (cir is SwDefine.SWCircuitStruct):
+	if not (cir is SWDefine.SWCircuitStruct):
 		return cir
 	if memo.has(cir):
 		return memo[cir]
@@ -377,7 +377,7 @@ static func simplify(cir, memo:Dictionary, visiting:Dictionary, counter:Dictiona
 	visiting[cir] = true
 	var kids:Array = []
 	for arg in cir.args:
-		if arg is SwDefine.SWCircuitStruct:
+		if arg is SWDefine.SWCircuitStruct:
 			kids.append(simplify(arg, memo, visiting))
 		else:
 			kids.append(arg)
@@ -421,7 +421,7 @@ static func _fold_and(kids:Array, orig, negate:bool):
 	if kept.is_empty():
 		#没有输入（或全被去掉）：AND = 0（悬空 net 为低电平），NAND = 1
 		return _const(1 if negate else 0)
-	if kept.size() == 1 and kept[0] is SwDefine.SWCircuitStruct:
+	if kept.size() == 1 and kept[0] is SWDefine.SWCircuitStruct:
 		if negate:
 			return _fold_not(kept, kept[0])      #NAND(x) = NOT(x)
 		return kept[0]                            #AND(x) = x
@@ -437,7 +437,7 @@ static func _fold_and(kids:Array, orig, negate:bool):
 	var inner:Array = []
 	if all_not:
 		for kn in kept:
-			if not (kn is SwDefine.SWCircuitStruct) or kn.optFuncName != FUNC_NOT \
+			if not (kn is SWDefine.SWCircuitStruct) or kn.optFuncName != FUNC_NOT \
 					or kn.args.size() != 1:
 				all_not = false
 				break
@@ -455,7 +455,7 @@ static func _fold_not(kids:Array, orig):
 		return _const(1)
 	if c == 1:
 		return _const(0)
-	if k is SwDefine.SWCircuitStruct:
+	if k is SWDefine.SWCircuitStruct:
 		match k.optFuncName:
 			FUNC_NOT:
 				#NOT(NOT(x)) → x
@@ -496,7 +496,7 @@ static func _fold_or(kids:Array, orig, negate:bool):
 	if kept.is_empty():
 		#没有输入（或全被去掉）：OR = 0（悬空 net 为低电平），NOR = 1
 		return _const(1 if negate else 0)
-	if kept.size() == 1 and kept[0] is SwDefine.SWCircuitStruct:
+	if kept.size() == 1 and kept[0] is SWDefine.SWCircuitStruct:
 		if negate:
 			return _fold_not(kept, kept[0])      #NOR(x) = NOT(x)
 		return kept[0]                            #OR(x) = x
@@ -523,7 +523,7 @@ static func _fold_xor(kids:Array, orig, negate:bool):
 	if kept.is_empty():
 		#没有剩项：XOR = 0，XNOR = 1（flip 已经把取反算进 negate 了）
 		return _const(1 if negate else 0)
-	if kept.size() == 1 and kept[0] is SwDefine.SWCircuitStruct:
+	if kept.size() == 1 and kept[0] is SWDefine.SWCircuitStruct:
 		if negate:
 			return _fold_not(kept, kept[0])      #XNOR(x) = NOT(x)
 		return kept[0]                            #XOR(x) = x
@@ -538,7 +538,7 @@ static func _match_xor(kept:Array):
 		return null
 	var p = kept[0]
 	var q = kept[1]
-	if not (p is SwDefine.SWCircuitStruct) or not (q is SwDefine.SWCircuitStruct):
+	if not (p is SWDefine.SWCircuitStruct) or not (q is SWDefine.SWCircuitStruct):
 		return null
 	if p.optFuncName != FUNC_NAND or q.optFuncName != FUNC_NAND:
 		return null
@@ -561,7 +561,7 @@ static func _match_xor(kept:Array):
 	#a == b（两个内层完全一样）根本不是异或，按保守原则放弃
 	if t == null or a == null or b == null or a == b:
 		return null
-	if not (t is SwDefine.SWCircuitStruct) or t.optFuncName != FUNC_NAND \
+	if not (t is SWDefine.SWCircuitStruct) or t.optFuncName != FUNC_NAND \
 			or t.args.size() != 2:
 		return null
 	if not ((t.args[0] == a and t.args[1] == b) or (t.args[0] == b and t.args[1] == a)):
@@ -570,21 +570,21 @@ static func _match_xor(kept:Array):
 
 # 化简产物的常量识别（-1 = 不是常量）
 static func _const_of(k) -> int:
-	if k is SwDefine.SWCircuitStruct:
+	if k is SWDefine.SWCircuitStruct:
 		if k.optFuncName == CONST_TRUE:
 			return 1
 		if k.optFuncName == CONST_FALSE:
 			return 0
 	return -1
 
-static func _const(v:int) -> SwDefine.SWCircuitStruct:
-	var cir := SwDefine.SWCircuitStruct.new()
+static func _const(v:int) -> SWDefine.SWCircuitStruct:
+	var cir := SWDefine.SWCircuitStruct.new()
 	cir.optFuncName = CONST_TRUE if v != 0 else CONST_FALSE
 	cir.args = []
 	return cir
 
-static func _make(name:String, kids:Array, orig) -> SwDefine.SWCircuitStruct:
-	var cir := SwDefine.SWCircuitStruct.new()
+static func _make(name:String, kids:Array, orig) -> SWDefine.SWCircuitStruct:
+	var cir := SWDefine.SWCircuitStruct.new()
 	cir.optFuncName = name
 	cir.args = kids
 	# optFunc 只给本来就有的同名节点用（格式化不读它，但万一有人拿简化树求值也不会错）
@@ -596,10 +596,10 @@ static func _make(name:String, kids:Array, orig) -> SwDefine.SWCircuitStruct:
 
 static func _func_of(name:String) -> Callable:
 	match name:
-		FUNC_AND: return SwCommon.AndValues
-		FUNC_NAND: return SwCommon.NotAndValues
-		FUNC_NOT: return SwCommon.NotValues
-		"SwCommon.EqualValues": return SwCommon.EqualValues
+		FUNC_AND: return SWCommon.AndValues
+		FUNC_NAND: return SWCommon.NotAndValues
+		FUNC_NOT: return SWCommon.NotValues
+		"SWCommon.EqualValues": return SWCommon.EqualValues
 		#OR/NOR/XOR/XNOR 不是元件原语，只是化简器认出来的等价形态，求值要自己兜住
 		FUNC_OR: return func(args): return _or_values(args)
 		FUNC_NOR: return func(args): return _nor_values(args)
@@ -608,11 +608,11 @@ static func _func_of(name:String) -> Callable:
 	return Callable()
 
 # ---- OR/NOR/XOR/XNOR 的求值（只当自洽保险：显示层从不求简化树） ----
-# 引脚直接读电平，语义与 SwCommon.EqualValues 一致；其余交给 EvalStruct 递归
+# 引脚直接读电平，语义与 SWCommon.EqualValues 一致；其余交给 EvalStruct 递归
 static func _eval_arg(k) -> int:
-	if k is SwDefine.SWBuildPinStruct:
-		return SwCommon.EqualValues([k])
-	return SwCommon.EvalStruct(k)
+	if k is SWDefine.SWBuildPinStruct:
+		return SWCommon.EqualValues([k])
+	return SWCommon.EvalStruct(k)
 
 static func _or_values(args:Array) -> int:
 	for arg in args:

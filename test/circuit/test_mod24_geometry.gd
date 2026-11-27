@@ -2,7 +2,7 @@ extends GutTest
 # 模 24 计数器（备选 5 位同步）的**可加载几何存档**生成器 + 端到端验收。
 #
 # 编辑器没有可用「与门」元件（与门.tres 是脚手架）。本游戏 AND 靠「线与」：一根 net 挂多个
-# 驱动脚，net 电平 = 所有驱动之与（sw_cirucit_control._netSignal）。故几何只用
+# 驱动脚，net 电平 = 所有驱动之与（sw_circuit_control._netSignal）。故几何只用
 # 按钮/开关/非门/1bit寄存器/灯泡/电线A/电线桥梁。
 # 扇出：一个物理驱动脚只属一根 net → 信号进多个线与网用 NOT+NOT 双反相缓冲造新驱动脚。
 # 交叉：电线桥梁(cross) 的 v_net(UP/DOWN) 与 h_net(LEFT/RIGHT) 互不相连 → 用来让两根 net 垂直交叉。
@@ -12,10 +12,10 @@ extends GutTest
 #
 # 跑法：godot --headless --path . res://test/run_single.tscn -- res://test/circuit/test_mod24_geometry.gd
 
-const UP: int = SwDefine.SW_Dir.UP
-const RIGHT: int = SwDefine.SW_Dir.RIGHT
-const DOWN: int = SwDefine.SW_Dir.DOWN
-const LEFT: int = SwDefine.SW_Dir.LEFT
+const UP: int = SWDefine.SW_Dir.UP
+const RIGHT: int = SWDefine.SW_Dir.RIGHT
+const DOWN: int = SWDefine.SW_Dir.DOWN
+const LEFT: int = SWDefine.SW_Dir.LEFT
 const CELL: int = 128
 const SAVE_NAME: String = "模24计数器"
 
@@ -123,7 +123,7 @@ func _build_graph() -> Dictionary:
 
 
 func _vec(dir: int) -> Vector2i:
-	return SwDefine.dir_to_vec(dir)
+	return SWDefine.dir_to_vec(dir)
 
 
 func _axis_of(dir: int) -> int:
@@ -343,9 +343,9 @@ func _route_net(n: int) -> bool:
 		var rs: int = dev["cell"].y + 2 + (dev["depth"] % 3)
 		rows.append(rs)
 		var wp: Array = []
-		if dir == SwDefine.SW_Dir.RIGHT:
+		if dir == SWDefine.SW_Dir.RIGHT:
 			wp = [pc, pc + Vector2i(1, 0), Vector2i(pc.x + 1, rs), Vector2i(xn, rs)]
-		elif dir == SwDefine.SW_Dir.LEFT:
+		elif dir == SWDefine.SW_Dir.LEFT:
 			wp = [pc, Vector2i(pc.x - 1, rs), Vector2i(xn, rs)]
 		else:
 			wp = [pc, Vector2i(dev["cell"].x, dev["cell"].y - 2), Vector2i(dev["cell"].x - 4, dev["cell"].y - 2), Vector2i(dev["cell"].x - 4, rs), Vector2i(xn, rs)]
@@ -548,6 +548,6 @@ func test_geometry_save_counts_0_to_23() -> void:
 func _read_value(harness: CircuitTestHarness, led_pos: Array) -> int:
 	var v: int = 0
 	for i in led_pos.size():
-		if harness.get_signal_state(led_pos[i]) == SwDefine.CircuitSignal.HIGH:
+		if harness.get_signal_state(led_pos[i]) == SWDefine.CircuitSignal.HIGH:
 			v |= 1 << i
 	return v

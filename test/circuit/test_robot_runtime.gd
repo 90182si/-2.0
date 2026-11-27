@@ -14,7 +14,7 @@ extends GutTest
 const ENTITY_SYSTEM := preload("res://entity/sw_entity_layer_system.gd")
 const ROBOT_ENTITY := preload("res://entity/sw_robot_entity.gd")
 const ROBOT_TICK := preload("res://entity/tick/sw_robot_tick.gd")
-const MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 const BUNDLE := preload("res://circuit/sim/sw_circuit_bundle.gd")
 
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
@@ -23,7 +23,7 @@ const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 const WIRE_DEF: SWBuildDefine = preload("res://res/电线A.tres")
 const NOT_DEF: SWBuildDefine = preload("res://res/非门.tres")
 
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 
 # 每个用例各用各的电路文件，after_each 统一清掉
 const FILE_MOVE := "_robot_beat_move"
@@ -60,7 +60,7 @@ func _make_bundle(file_name: String, specs: Array):
 		#s = [格子, 定义, 可选 io_name, 可选旋转]：输出接口只有一个朝上的端子，
 		#线接在别的面时必须把元件转过去（旋转 2 = 端子朝南）
 		var rot: int = int(s[3]) if s.size() > 3 else 0
-		var build := SwDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
+		var build := SWDefine.SWBuildCreator((s[0] as Vector2i) * GRID, s[1], rot)
 		#输出接口合并后名字靠实例属性区分（第三个元素写名字）
 		if s.size() > 2:
 			build.set("io_name", str(s[2]))
@@ -127,10 +127,10 @@ func _make_toggle_bundle():
 	var q_net: int = nl.add_net(1)
 	var d_net: int = nl.add_net(2)
 	var rot_net: int = nl.add_net(3)   # 没人驱动 = 恒低（与线纹空输入同口径）
-	var up: int = SwDefine.SW_Dir.UP
-	var right: int = SwDefine.SW_Dir.RIGHT
-	var down: int = SwDefine.SW_Dir.DOWN
-	var left: int = SwDefine.SW_Dir.LEFT
+	var up: int = SWDefine.SW_Dir.UP
+	var right: int = SWDefine.SW_Dir.RIGHT
+	var down: int = SWDefine.SW_Dir.DOWN
+	var left: int = SWDefine.SW_Dir.LEFT
 	var src: int = nl.add_device(SWNetlist.DEV_SOURCE, 1 << up, 0)
 	nl.set_pin(src, up, clk_net)
 	nl.set_role(src, SWNetlist.ROLE_INPUT, nl.add_label("clk"))
@@ -236,7 +236,7 @@ func test_move_entity_reslots_render_item() -> void:
 	assert_same(_sys.entity_manager.getBuild(to_cell * GRID), e.draw_item,
 			"新格没有渲染代理（走一步就消失）")
 	assert_eq(e.draw_item.buildAxisPos, to_cell * GRID, "渲染代理坐标没跟上实体")
-	assert_eq(int(e.draw_item.buildState.state), int(SwDefine.BuildState.IDLE),
+	assert_eq(int(e.draw_item.buildState.state), int(SWDefine.BuildState.IDLE),
 			"重入表后状态必须是 IDLE：delBuilds 会把它标成待删除")
 
 
@@ -250,12 +250,12 @@ func test_select_at_robot() -> void:
 	assert_true(_sys.select_at(_w(cell)), "点到机器人应当算选中")
 	assert_same(_sys.get_selected(), e)
 	assert_signal_emit_count(_sys, "entity_selected", 1)
-	assert_eq(int(e.draw_item.buildState.state), int(SwDefine.BuildState.SELECTED),
+	assert_eq(int(e.draw_item.buildState.state), int(SWDefine.BuildState.SELECTED),
 			"选中的机器人没打上高亮状态")
 
 	assert_false(_sys.select_at(_w(Vector2i(9, 9))), "点到空地应当算取消选中")
 	assert_null(_sys.get_selected(), "点空地后不该还挂着选中")
-	assert_eq(int(e.draw_item.buildState.state), int(SwDefine.BuildState.IDLE),
+	assert_eq(int(e.draw_item.buildState.state), int(SWDefine.BuildState.IDLE),
 			"取消选中后高亮没清")
 
 

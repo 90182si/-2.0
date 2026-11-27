@@ -88,7 +88,7 @@ static func records_to_builds(records: Array) -> Array[SWBuildItemDefine]:
 			continue
 		var p: Dictionary = r.get("pos", {})
 		var rel := Vector2i(int(p.get("x", 0)), int(p.get("y", 0)))
-		out.append(SwDefine.SWBuildCreator(rel * SwDefine.GRID_SIZE, def, int(r.get("dir", 0))))
+		out.append(SWDefine.SWBuildCreator(rel * SWDefine.GRID_SIZE, def, int(r.get("dir", 0))))
 	return out
 
 ## 与 records_to_builds 逐条对齐的绑定电路文件名（空串=没绑）。

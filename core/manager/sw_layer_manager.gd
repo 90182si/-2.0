@@ -1,7 +1,7 @@
 class_name SWLayerManager extends Node
 
 #电路文件管理器：新建脚本的类名不在 headless 的全局类缓存里，一律走 preload
-const CIR_MANAGER := preload("res://circuit/sw_cir_manager.gd")
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 #跨场景会话："当前是哪个存档"要跨场景活，场景切掉这一层的实例就没了
 const SESSION := preload("res://data/session/sw_session.gd")
 
@@ -58,7 +58,7 @@ func _ready() -> void:
 		
 	#只收自己这个场景下的图层：分屏调试时机器人场景与电路场景同时在树里，
 	#直接 get_nodes_in_group 会把另一边的图层也收进来（build/entity 系统会被装配两遍）
-	for node in SwCommon.GetNodesInGroupInScene(self, "SWLayer"):
+	for node in SWCommon.GetNodesInGroupInScene(self, "SWLayer"):
 		var view := node as SWLayer
 		if view == null:
 			continue
@@ -89,7 +89,7 @@ func _ready() -> void:
 			buildSystem = system
 		elif String(system.get_script().resource_path).ends_with("sw_entity_layer_system.gd"):
 			entitySystem = system
-	for render_node:SWRenderNode in SwCommon.GetNodesInGroupInScene(self, "SWRender"):
+	for render_node:SWRenderNode in SWCommon.GetNodesInGroupInScene(self, "SWRender"):
 		var render_system:SWRenderSystem = render_node.create_render_system()
 		if render_system == null:
 			continue

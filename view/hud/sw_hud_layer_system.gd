@@ -9,7 +9,7 @@ signal io_rotate_requested(build)
 
 func _init() -> void:
 	system_name = &"core.layer.hud"
-	run_order = SwDefine.ORDER_LAYER_HUD
+	run_order = SWDefine.ORDER_LAYER_HUD
 	
 func attach_view(v:SWLayer) -> void:
 	super.attach_view(v)

@@ -11,7 +11,7 @@ var _middleButtonPressed = false
 
 func _init() -> void:
 	system_name = &"core.camera"
-	run_order = SwDefine.ORDER_CAMERA
+	run_order = SWDefine.ORDER_CAMERA
 	receives_frame = true
 
 func attach_camera(c:SWCamera2D) -> void:

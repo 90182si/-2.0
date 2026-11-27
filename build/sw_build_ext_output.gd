@@ -13,9 +13,9 @@ var _display_level:int = -1
 var live_level:int = -1
 
 #外部输出接口使用专用组件（汇聚输入语义，不进 LED 分组）
-func getCircuitCompoent() -> SWBuildCompoentCircuit:
+func getCircuitCompoent() -> SWBuildComponentCircuit:
 	if _circuitCompoent == null:
-		_circuitCompoent = getCompoent(SwDefine.BuildCompoentType.CIRCUIT_EXT_OUTPUT) as SWBuildCompoentCircuit
+		_circuitCompoent = getCompoent(SWDefine.BuildCompoentType.CIRCUIT_EXT_OUTPUT) as SWBuildComponentCircuit
 		_circuitCompoent.setBuildRef(self)
 	return _circuitCompoent
 
@@ -57,7 +57,7 @@ func refresh_display_level() -> bool:
 	_display_level = lv
 	#元件信息面板的「信号」一行读的是 signal_state：不跟着写的话它永远停在
 	#上一次的值（加载时是「输入无信号」/旧电平），和灯泡/主体颜色对不上
-	buildStateChanged(SwDefine.CircuitSignal.HIGH if lv == 1 else SwDefine.CircuitSignal.LOW)
+	buildStateChanged(SWDefine.CircuitSignal.HIGH if lv == 1 else SWDefine.CircuitSignal.LOW)
 	getRenderableCompoent().setSelfTintLevel(lv == 1)
 	return true
 
@@ -72,10 +72,10 @@ func load_state(state: Dictionary) -> void:
 	#这样升级前后编号完全一致（不会因为换个排序规则把玩家的口名打乱一次）
 	port_order = int(state.get("order", -1))
 	if port_order < 0:
-		port_order = SWIODir.name_index(io_name)
+		port_order = SWIODirection.name_index(io_name)
 
 func _sub_init() -> void:
-	var renderable = getCompoent(SwDefine.BuildCompoentType.RENDER_ABLE) as SWBuildCompoentRenderable
+	var renderable = getCompoent(SWDefine.BuildCompoentType.RENDER_ABLE) as SWBuildComponentRenderable
 	renderable.buildHasAtlas = true
 	renderable.buildHasBase = false
 	# 与寄存器同一套做法：**贴图不跟着旋转**，只让电线端子转（端子方向由 build_pin 的 pin_dir
@@ -88,4 +88,4 @@ func _sub_init() -> void:
 	# 默认名：按当前朝向自动生成方向名（output_south_0 这种）。
 	# 序号先给 0，建筑层放置完成后会按「同类型 + 同方向 + 放置顺序」重排成连续编号。
 	# 想当 move / rotation / push 用就在名称面板里手动选 —— 系统名不参与编号，旋转也不改名
-	io_name = SWIODir.auto_name(true, SWIODir.name_dir(int(rotation)), 0)
+	io_name = SWIODirection.auto_name(true, SWIODirection.name_dir(int(rotation)), 0)

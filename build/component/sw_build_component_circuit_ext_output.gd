@@ -1,4 +1,4 @@
-class_name SWBuildCompoentCircuitExtOutput extends SWBuildCompoentCircuit
+class_name SWBuildComponentCircuitExtOutput extends SWBuildComponentCircuit
 
 # 外部输出接口（move/rotation）：只读所连 net 电平，不驱动任何 net。
 # 与灯泡的区别：不进 LED 分组、不切图集帧、不写任何渲染状态 —— 它是逻辑读取点。
@@ -10,7 +10,7 @@ func setPortFlag(buildDef:SWBuildDefine) -> void:
 	if buildDef == null or buildDef.build_pin == null or buildDef.build_pin.is_empty():
 		return
 	for p:SWBuildPinDefine in buildDef.build_pin:
-		setPinDefine(p.pin_dir, SwDefine.CircuitPinType.INPUT)
+		setPinDefine(p.pin_dir, SWDefine.CircuitPinType.INPUT)
 
 # 与灯泡同款的汇聚表达式：把上游驱动表达式拉进表达式图。
 # 表达式路径（DAG）要求下游先把上游表达式建出来，否则这条线的上游求值不到
@@ -23,9 +23,9 @@ func getBuildExpr() -> void:
 		var net:SWNet = pinNetMap.get(dir,null)
 		if not net:
 			continue
-		pinExprMap[dir] = SwDefine.SWCircuitStruct.new()
-		pinExprMap[dir].optFunc = SwCommon.AndValues
-		pinExprMap[dir].optFuncName = "SwCommon.AndValues"
+		pinExprMap[dir] = SWDefine.SWCircuitStruct.new()
+		pinExprMap[dir].optFunc = SWCommon.AndValues
+		pinExprMap[dir].optFuncName = "SWCommon.AndValues"
 		var drivers = net.getDrivers()
 		for driver:Dictionary in drivers:
 			var build = driver["build"]

@@ -216,7 +216,7 @@ func test_not_gate_display_uses_input_level() -> void:
 					continue
 				# 组件口径（独立 oracle）：evalOutput = 1 - 输入位，而贴图显示的是输入位
 				var want_high: bool = 1 - notComp.evalOutput() == 1
-				var shown_high: bool = rr.buildRef.signal_state == SwDefine.CircuitSignal.HIGH
+				var shown_high: bool = rr.buildRef.signal_state == SWDefine.CircuitSignal.HIGH
 				if shown_high != want_high:
 					bad += 1
 				checked += 1
@@ -228,10 +228,10 @@ func _input_vals(prog: SWGateProgram) -> PackedInt32Array:
 	var vals := PackedInt32Array()
 	for comp in prog.input_comps:
 		var ref = comp.buildRef
-		if comp is SWBuildCompoentCircuitClockSiggen:
+		if comp is SWBuildComponentCircuitClockSiggen:
 			var clk := ref as SWBuildClockSiggen
-			vals.append(1 if clk != null and clk.curSig == SwDefine.CircuitSignal.HIGH else 0)
-		elif comp is SWBuildCompoentCircuitSource:
+			vals.append(1 if clk != null and clk.curSig == SWDefine.CircuitSignal.HIGH else 0)
+		elif comp is SWBuildComponentCircuitSource:
 			var btn := ref as SWBuildButton
 			vals.append(1 if btn != null and btn.pressed else 0)
 		else:

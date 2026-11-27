@@ -9,7 +9,7 @@ extends GutTest
 # │   3) LED_EXPECTATIONS    期望某些位置的灯泡处于亮(HIGH)还是灭(LOW)           │
 # └────────────────────────────────────────────────────────────────────────┘
 #
-# 位置一律用网格坐标 Vector2i（即建筑物的 buildAxisPos，通常是 SwDefine.GEID_SIZE 的整数倍）。
+# 位置一律用网格坐标 Vector2i（即建筑物的 buildAxisPos，通常是 SWDefine.GEID_SIZE 的整数倍）。
 # 若不确定坐标，可先用 print_builds_around() 打印存档里所有建筑物及其位置来定位。
 
 # ===== TODO 1：填写存档名 =================================================
@@ -68,36 +68,36 @@ func test_led_states_after_interactions() -> void:
 	await wait_process_frames(1)
 
 	# ===== TODO 3：填写期望的 LED 状态 =====================================
-	# 每一项：{ "pos": Vector2i, "expect": SwDefine.CircuitSignal.HIGH 或 LOW }
+	# 每一项：{ "pos": Vector2i, "expect": SWDefine.CircuitSignal.HIGH 或 LOW }
 	var led_expectations: Array = [
-		{ "pos": Vector2i(6016, 384),  "expect": SwDefine.CircuitSignal.LOW }, # 应灭
-		{ "pos": Vector2i(4736, 384),  "expect": SwDefine.CircuitSignal.LOW }, # 应灭
-		{ "pos": Vector2i(3456, 384),  "expect": SwDefine.CircuitSignal.LOW }, # 应灭
-		{ "pos": Vector2i(2176, 384),  "expect": SwDefine.CircuitSignal.LOW }, # 应灭
-		{ "pos": Vector2i(896, 384),  "expect": SwDefine.CircuitSignal.HIGH }, # 应亮
+		{ "pos": Vector2i(6016, 384),  "expect": SWDefine.CircuitSignal.LOW }, # 应灭
+		{ "pos": Vector2i(4736, 384),  "expect": SWDefine.CircuitSignal.LOW }, # 应灭
+		{ "pos": Vector2i(3456, 384),  "expect": SWDefine.CircuitSignal.LOW }, # 应灭
+		{ "pos": Vector2i(2176, 384),  "expect": SWDefine.CircuitSignal.LOW }, # 应灭
+		{ "pos": Vector2i(896, 384),  "expect": SWDefine.CircuitSignal.HIGH }, # 应亮
 	]
 
 	assert_gt(led_expectations.size(), 0, "尚未配置 LED 期望（led_expectations 为空）")
 	for expect_item: Dictionary in led_expectations:
 		var led_pos: Vector2i = expect_item["pos"]
-		var expect: SwDefine.CircuitSignal = expect_item["expect"]
-		var actual: SwDefine.CircuitSignal = harness.get_signal_state(led_pos)
+		var expect: SWDefine.CircuitSignal = expect_item["expect"]
+		var actual: SWDefine.CircuitSignal = harness.get_signal_state(led_pos)
 		assert_eq(actual, expect,
 			"灯泡 %s 状态不符：期望 %s，实际 %s" % [str(led_pos), _sig_name(expect), _sig_name(actual)])
 
-func _sig_name(s: SwDefine.CircuitSignal) -> String:
+func _sig_name(s: SWDefine.CircuitSignal) -> String:
 	match s:
-		SwDefine.CircuitSignal.HIGH: return "HIGH(亮)"
-		SwDefine.CircuitSignal.LOW: return "LOW(灭)"
+		SWDefine.CircuitSignal.HIGH: return "HIGH(亮)"
+		SWDefine.CircuitSignal.LOW: return "LOW(灭)"
 		_: return "NONE"
 
-func _comp_name(c: SwDefine.CircuitComponentType) -> String:
+func _comp_name(c: SWDefine.CircuitComponentType) -> String:
 	match c:
-		SwDefine.CircuitComponentType.BUTTON: return "BUTTON"
-		SwDefine.CircuitComponentType.SWITCH: return "SWITCH"
-		SwDefine.CircuitComponentType.LED: return "LED"
-		SwDefine.CircuitComponentType.WIRE: return "WIRE"
-		SwDefine.CircuitComponentType.NOT_GATE: return "NOT_GATE"
-		SwDefine.CircuitComponentType.AND_GATE: return "AND_GATE"
-		SwDefine.CircuitComponentType.WIRE_TUNNEL: return "WIRE_TUNNEL"
+		SWDefine.CircuitComponentType.BUTTON: return "BUTTON"
+		SWDefine.CircuitComponentType.SWITCH: return "SWITCH"
+		SWDefine.CircuitComponentType.LED: return "LED"
+		SWDefine.CircuitComponentType.WIRE: return "WIRE"
+		SWDefine.CircuitComponentType.NOT_GATE: return "NOT_GATE"
+		SWDefine.CircuitComponentType.AND_GATE: return "AND_GATE"
+		SWDefine.CircuitComponentType.WIRE_TUNNEL: return "WIRE_TUNNEL"
 		_: return "OTHER(%d)" % c

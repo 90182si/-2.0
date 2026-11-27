@@ -21,7 +21,7 @@ const DELTA: float = 0.02     # n_half=400（period_sec=0.0001）→ ff_beats=20
 
 
 func _w(cell: Vector2i) -> Vector2i:
-	var gs: Vector2i = SwDefine.GRID_SIZE
+	var gs: Vector2i = SWDefine.GRID_SIZE
 	return Vector2i(cell.x * gs.x, cell.y * gs.y)
 
 

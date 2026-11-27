@@ -22,7 +22,7 @@ extends RefCounted
 
 const SYS := preload("res://entity/sw_entity_layer_system.gd")
 const TICK := preload("res://entity/tick/sw_robot_tick.gd")
-const CIR := preload("res://circuit/sw_cir_manager.gd")
+const CIR := preload("res://circuit/sw_circuit_manager.gd")
 const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 
 const MCU_FILE: String = "mcu1124"
@@ -117,7 +117,7 @@ func _load_def(nm: String) -> SWBuildDefine:
 	return load(path) as SWBuildDefine
 
 
-# 名称表可编辑时先追加自定义名再重建网表，这样 SWIODir 就不会把它当成
+# 名称表可编辑时先追加自定义名再重建网表，这样 SWIODirection 就不会把它当成
 # 「按方向自动命名」的口，在重建/读档阶段按方向覆盖回去（引擎的存档路径就是这么干的）
 func _ensure_custom_name(comp_type: int, nm: String) -> bool:
 	if SWIOCatalog.all_output_names().has(nm) or SWIOCatalog.all_input_names().has(nm):
@@ -131,8 +131,8 @@ func _export_with_ports(name: String, renames: Dictionary, more_out: Array,
 	var data: Dictionary = SWSaveManager.load_builds(name)
 	if data.is_empty():
 		return false
-	var out_type := SwDefine.CircuitComponentType.EXTERNAL_OUTPUT
-	var in_type := SwDefine.CircuitComponentType.EXTERNAL_INPUT
+	var out_type := SWDefine.CircuitComponentType.EXTERNAL_OUTPUT
+	var in_type := SWDefine.CircuitComponentType.EXTERNAL_INPUT
 	for nm: String in renames.values():
 		_ensure_custom_name(out_type, nm)
 	for nm: String in more_out:
@@ -157,7 +157,7 @@ func _export_with_ports(name: String, renames: Dictionary, more_out: Array,
 			continue
 		var p: Dictionary = rec.get("pos", {})
 		var pos: Vector2i = Vector2i(int(p.get("x", 0)), int(p.get("y", 0)))
-		var b = SwDefine.SWBuildCreator(pos, def, int(rec.get("rot", 0)))
+		var b = SWDefine.SWBuildCreator(pos, def, int(rec.get("rot", 0)))
 		if b == null:
 			continue
 		# 输入/输出接口的口名存在 state.io_name 里
@@ -205,7 +205,7 @@ func _export_from_save(name: String) -> bool:
 
 
 func _w(cell: Vector2i) -> Vector2i:
-	var gs: Vector2i = SwDefine.GRID_SIZE
+	var gs: Vector2i = SWDefine.GRID_SIZE
 	return Vector2i(cell.x * gs.x, cell.y * gs.y)
 
 

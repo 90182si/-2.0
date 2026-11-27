@@ -6,7 +6,7 @@ extends GutTest
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const SESSION := preload("res://data/session/sw_session.gd")
-const GRID: Vector2i = SwDefine.GRID_SIZE
+const GRID: Vector2i = SWDefine.GRID_SIZE
 
 func _save_data() -> Dictionary:
 	return {"builds": [
@@ -226,7 +226,7 @@ func test_real_save_wires_follow_clk() -> void:
 	var stale: int = 0
 	var checked: int = 0
 	for build in sys.build_manager.getAllBuilds():
-		if build.buildDefine.circuit_component_type != SwDefine.CircuitComponentType.WIRE:
+		if build.buildDefine.circuit_component_type != SWDefine.CircuitComponentType.WIRE:
 			continue
 		var cir = build.getCircuitCompoent()
 		var live: int = -1
@@ -264,7 +264,7 @@ func test_real_save_wires_follow_clk() -> void:
 		var nt = sys.circuit_control._netById[nid]
 		if nt == null or nt.netId < 0:
 			continue
-		var want: float = 1.0 if nt.curSignal == SwDefine.CircuitSignal.HIGH else 0.0
+		var want: float = 1.0 if nt.curSignal == SWDefine.CircuitSignal.HIGH else 0.0
 		var got: float = SWSignalTexture.instance.image.get_pixel(
 				nid % SWSignalTexture.TEX_COLS, nid / SWSignalTexture.TEX_COLS).r
 		if not is_equal_approx(got, want):

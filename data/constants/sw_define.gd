@@ -378,14 +378,14 @@ class SWCircuitData extends RefCounted:
 	#var signalAntiMaps = {}
 	#var signalValues = {}
 	func _init() -> void:
-		circuitID = SwCommon.GenNextBuildId()
+		circuitID = SWCommon.GenNextBuildId()
 
 class SWWireGroup extends RefCounted:
 	var wireGroupID:int
 	var wireBuilds:Dictionary[SWBuildItemDefine,SWBuildItemDefine] = {}
 	var wireName:String
 	func _init() -> void:
-		wireGroupID = SwCommon.GenNextBuildId()
+		wireGroupID = SWCommon.GenNextBuildId()
 
 	#自动给wireBuild设置wireGroup
 	func addWireBuild(build:SWBuildItemDefine) -> void:

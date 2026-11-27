@@ -22,9 +22,9 @@ func _out_pin(tunnel: SWBuildWireTunnel) -> int:
 func test_set_net_fills_both_physical_pins() -> void:
 	for rot in 4:
 		var tunnel := _make_tunnel(rot)
-		var comp := tunnel.getCircuitCompoent() as SWBuildCompoentCircuitTunnel
+		var comp := tunnel.getCircuitCompoent() as SWBuildComponentCircuitTunnel
 		var net := SWNet.new()
-		comp.setNet(net, SwDefine.SW_Dir.UP)
+		comp.setNet(net, SWDefine.SW_Dir.UP)
 		assert_same(comp.net, net, "rotation=%d 时组件 net 引用未更新" % rot)
 		assert_same(comp.pinNetMap.get(_in_pin(tunnel)), net, "rotation=%d 入口口未指向 net" % rot)
 		assert_same(comp.pinNetMap.get(_out_pin(tunnel)), net, "rotation=%d 出口口未指向 net" % rot)
@@ -32,19 +32,19 @@ func test_set_net_fills_both_physical_pins() -> void:
 # 「先放隧道（自建 net）→ 再连线（换 net）」：两个口必须一起换，不能留下一个口指着旧 net
 func test_set_net_replaces_both_pins() -> void:
 	var tunnel := _make_tunnel(0)
-	var comp := tunnel.getCircuitCompoent() as SWBuildCompoentCircuitTunnel
+	var comp := tunnel.getCircuitCompoent() as SWBuildComponentCircuitTunnel
 	var old_net := SWNet.new()
 	var new_net := SWNet.new()
 	comp.setNet(old_net, _out_pin(tunnel))
-	comp.setNet(new_net, SwDefine.SW_Dir.LEFT)
+	comp.setNet(new_net, SWDefine.SW_Dir.LEFT)
 	assert_same(comp.pinNetMap.get(_in_pin(tunnel)), new_net, "入口口还留在旧 net")
 	assert_same(comp.pinNetMap.get(_out_pin(tunnel)), new_net, "出口口还留在旧 net")
 
 # 重建时 resetPortState 必须把两个口一起清掉，否则旧 net 会跨轮残留
 func test_reset_port_state_clears_both_pins() -> void:
 	var tunnel := _make_tunnel(1)
-	var comp := tunnel.getCircuitCompoent() as SWBuildCompoentCircuitTunnel
-	comp.setNet(SWNet.new(), SwDefine.SW_Dir.DOWN)
+	var comp := tunnel.getCircuitCompoent() as SWBuildComponentCircuitTunnel
+	comp.setNet(SWNet.new(), SWDefine.SW_Dir.DOWN)
 	comp.resetPortState()
 	assert_null(comp.net, "resetPortState 后 net 未清空")
 	assert_null(comp.pinNetMap.get(_in_pin(tunnel)), "resetPortState 后入口口仍有 net")

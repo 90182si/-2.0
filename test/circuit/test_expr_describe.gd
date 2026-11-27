@@ -26,49 +26,49 @@ const SWITCH_DEF: SWBuildDefine = preload("res://res/开关.tres")
 const WIRE_DEF: SWBuildDefine = preload("res://res/电线A.tres")
 
 #手搓一层表达式节点（optFunc 不填：格式化只看 optFuncName）
-func _struct(func_name: String, args: Array) -> SwDefine.SWCircuitStruct:
-	var cir := SwDefine.SWCircuitStruct.new()
+func _struct(func_name: String, args: Array) -> SWDefine.SWCircuitStruct:
+	var cir := SWDefine.SWCircuitStruct.new()
 	cir.optFuncName = func_name
 	cir.args = args
 	return cir
 
-func _pin(build: SWBuildItemDefine, dir: int) -> SwDefine.SWBuildPinStruct:
-	return SwDefine.SWBuildPinStruct.new(build, dir)
+func _pin(build: SWBuildItemDefine, dir: int) -> SWDefine.SWBuildPinStruct:
+	return SWDefine.SWBuildPinStruct.new(build, dir)
 
 func _led() -> SWBuildItemDefine:
-	return SwDefine.SWBuildCreator(Vector2i(5, 4) * SwDefine.GRID_SIZE, LED_DEF, 0)
+	return SWDefine.SWBuildCreator(Vector2i(5, 4) * SWDefine.GRID_SIZE, LED_DEF, 0)
 
 # 1) 一层与门：来源引脚要写清是哪个元件从哪个方向来的
 func test_format_leaf_and() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
-	var cir := _struct("SwCommon.AndValues", [_pin(sw, SwDefine.SW_Dir.UP)])
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var cir := _struct("SWCommon.AndValues", [_pin(sw, SWDefine.SW_Dir.UP)])
 	assert_eq(DESC.format_struct(cir, _led().getCircuitCompoent(), {}), "AND(开关[上])")
 
 # 2) 嵌套 + 非门显示名：单输入 NOT / 多输入 NAND
 func test_format_nested_and_not() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var comp := _led().getCircuitCompoent()
-	var not1 := _struct("SwCommon.NotAndValues", [_pin(sw, SwDefine.SW_Dir.DOWN)])
+	var not1 := _struct("SWCommon.NotAndValues", [_pin(sw, SWDefine.SW_Dir.DOWN)])
 	assert_eq(DESC.format_struct(not1, comp, {}), "NOT(开关[下])", "只有一个输入时它就是 NOT")
-	var nand2 := _struct("SwCommon.NotAndValues", [_pin(sw, SwDefine.SW_Dir.UP), _pin(sw, SwDefine.SW_Dir.RIGHT)])
+	var nand2 := _struct("SWCommon.NotAndValues", [_pin(sw, SWDefine.SW_Dir.UP), _pin(sw, SWDefine.SW_Dir.RIGHT)])
 	assert_eq(DESC.format_struct(nand2, comp, {}), "NAND(开关[上], 开关[右])", "多输入才是 NAND")
-	var outer := _struct("SwCommon.AndValues", [not1, _pin(sw, SwDefine.SW_Dir.LEFT)])
+	var outer := _struct("SWCommon.AndValues", [not1, _pin(sw, SWDefine.SW_Dir.LEFT)])
 	assert_eq(DESC.format_struct(outer, comp, {}), "AND(NOT(开关[下]), 开关[左])", "子树要递归展开")
 
 # 3) 自源叶子、空输入、空表达式
 func test_format_self_pin_and_empty() -> void:
 	var led := _led()
 	var comp := led.getCircuitCompoent()
-	var eq := _struct("SwCommon.EqualValues", [_pin(led, SwDefine.SW_Dir.RIGHT)])
+	var eq := _struct("SWCommon.EqualValues", [_pin(led, SWDefine.SW_Dir.RIGHT)])
 	assert_eq(DESC.format_struct(eq, comp, {}), "自身[右]", "指向自己的 EQ 摊平成「自身」")
-	assert_eq(DESC.format_struct(_struct("SwCommon.AndValues", []), comp, {}), "AND()=0",
+	assert_eq(DESC.format_struct(_struct("SWCommon.AndValues", []), comp, {}), "AND()=0",
 		"没有输入的与门恒低，不能显示成恒真")
 	assert_eq(DESC.format_struct(null, comp, {}), "—", "空表达式给占位符")
 
 # 4) 组合环：显示 ↺，不能无限递归下去
 func test_format_cycle_shows_loop_mark() -> void:
-	var a := _struct("SwCommon.AndValues", [])
-	var b := _struct("SwCommon.AndValues", [])
+	var a := _struct("SWCommon.AndValues", [])
+	var b := _struct("SWCommon.AndValues", [])
 	a.args = [b]
 	b.args = [a]
 	assert_eq(DESC.format_struct(a, _led().getCircuitCompoent(), {}), "AND(AND(↺))",
@@ -76,26 +76,26 @@ func test_format_cycle_shows_loop_mark() -> void:
 
 # 4b) 深链不截断：整棵式子铺开，不能拿 … 糊弄（有 visiting 记环就不会无限递归）
 func test_deep_chain_is_not_truncated() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var comp := _led().getCircuitCompoent()
-	var inner := _struct("SwCommon.AndValues", [_pin(sw, SwDefine.SW_Dir.UP)])
+	var inner := _struct("SWCommon.AndValues", [_pin(sw, SWDefine.SW_Dir.UP)])
 	for i in 20:
-		inner = _struct("SwCommon.AndValues", [inner])
+		inner = _struct("SWCommon.AndValues", [inner])
 	var text := DESC.format_struct(inner, comp, {})
 	assert_false(text.contains("…"), "深链不能被 … 截掉：%s" % text)
 	assert_eq(text.count("AND("), 21, "21 层 AND 要一层不少地展开")
 
 # 4c) 共享子表达式：正文两处都写 $1，真正的式子只在定义区出现一次
 func test_shared_subexpr_is_defined_once() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var led := _led()
 	var comp := led.getCircuitCompoent()
-	var inner := _struct("SwCommon.NotAndValues",
-		[_pin(sw, SwDefine.SW_Dir.UP), _pin(sw, SwDefine.SW_Dir.RIGHT)])
-	comp.pinExprMap[SwDefine.SW_Dir.UP] = _struct("SwCommon.AndValues",
-		[inner, _pin(sw, SwDefine.SW_Dir.DOWN)])
-	comp.pinExprMap[SwDefine.SW_Dir.LEFT] = _struct("SwCommon.AndValues",
-		[inner, _pin(sw, SwDefine.SW_Dir.DOWN)])
+	var inner := _struct("SWCommon.NotAndValues",
+		[_pin(sw, SWDefine.SW_Dir.UP), _pin(sw, SWDefine.SW_Dir.RIGHT)])
+	comp.pinExprMap[SWDefine.SW_Dir.UP] = _struct("SWCommon.AndValues",
+		[inner, _pin(sw, SWDefine.SW_Dir.DOWN)])
+	comp.pinExprMap[SWDefine.SW_Dir.LEFT] = _struct("SWCommon.AndValues",
+		[inner, _pin(sw, SWDefine.SW_Dir.DOWN)])
 	var text := DESC.describe_build(led)
 	assert_eq(text.count("NAND("), 1, "共享子表达式只完整展开一次：\n%s" % text)
 	assert_eq(text.count("$1"), 3, "两处引用 + 一行定义")
@@ -104,13 +104,13 @@ func test_shared_subexpr_is_defined_once() -> void:
 # 4d) 嵌套共享：先内后外编号，父的定义只引用比它小的编号；
 #     同时验证化简块用 # 前缀、与原式的 $ 不混。
 func test_nested_shared_definition_order() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var led := _led()
 	var comp := led.getCircuitCompoent()
-	var inner := _struct("SwCommon.NotAndValues", [_pin(sw, SwDefine.SW_Dir.UP)])
-	var parent := _struct("SwCommon.AndValues", [inner, inner])
-	comp.pinExprMap[SwDefine.SW_Dir.UP] = _struct("SwCommon.AndValues", [parent])
-	comp.pinExprMap[SwDefine.SW_Dir.LEFT] = _struct("SwCommon.AndValues", [parent])
+	var inner := _struct("SWCommon.NotAndValues", [_pin(sw, SWDefine.SW_Dir.UP)])
+	var parent := _struct("SWCommon.AndValues", [inner, inner])
+	comp.pinExprMap[SWDefine.SW_Dir.UP] = _struct("SWCommon.AndValues", [parent])
+	comp.pinExprMap[SWDefine.SW_Dir.LEFT] = _struct("SWCommon.AndValues", [parent])
 	assert_eq(DESC.describe_build(led),
 		"灯泡  (5, 4)\n[原式]\n上↑ AND($2)\n左← AND($2)\n$1 = NOT(开关[上])\n$2 = AND($1, $1)"
 		+ "\n[简化]\n上↑ #1\n左← #1\n#1 = NOT(开关[上])",
@@ -118,18 +118,18 @@ func test_nested_shared_definition_order() -> void:
 
 # 4e) 不共享不出编号；只有一个引脚的短叶子也不编号
 func test_no_numbering_when_not_worth_it() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var led := _led()
 	var comp := led.getCircuitCompoent()
-	comp.pinExprMap[SwDefine.SW_Dir.UP] = _struct("SwCommon.AndValues", [_pin(sw, SwDefine.SW_Dir.UP)])
-	comp.pinExprMap[SwDefine.SW_Dir.LEFT] = _struct("SwCommon.AndValues", [_pin(sw, SwDefine.SW_Dir.DOWN)])
+	comp.pinExprMap[SWDefine.SW_Dir.UP] = _struct("SWCommon.AndValues", [_pin(sw, SWDefine.SW_Dir.UP)])
+	comp.pinExprMap[SWDefine.SW_Dir.LEFT] = _struct("SWCommon.AndValues", [_pin(sw, SWDefine.SW_Dir.DOWN)])
 	assert_false(DESC.describe_build(led).contains("$"), "没有共享就不该冒出编号")
 
 	var led2 := _led()
 	var comp2 := led2.getCircuitCompoent()
-	var leaf := _struct("SwCommon.EqualValues", [_pin(led2, SwDefine.SW_Dir.UP)])
-	comp2.pinExprMap[SwDefine.SW_Dir.UP] = _struct("SwCommon.AndValues", [leaf])
-	comp2.pinExprMap[SwDefine.SW_Dir.LEFT] = _struct("SwCommon.AndValues", [leaf])
+	var leaf := _struct("SWCommon.EqualValues", [_pin(led2, SWDefine.SW_Dir.UP)])
+	comp2.pinExprMap[SWDefine.SW_Dir.UP] = _struct("SWCommon.AndValues", [leaf])
+	comp2.pinExprMap[SWDefine.SW_Dir.LEFT] = _struct("SWCommon.AndValues", [leaf])
 	assert_eq(DESC.describe_build(led2),
 		"灯泡  (5, 4)\n[原式]\n上↑ AND(自身[上])\n左← AND(自身[上])"
 		+ "\n[简化]\n上↑ 自身[上]\n左← 自身[上]",
@@ -137,9 +137,9 @@ func test_no_numbering_when_not_worth_it() -> void:
 
 # 4f) 双非门抵消：用户点名的简化规则
 func test_simplify_not_not_cancels() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var comp := _led().getCircuitCompoent()
-	var pin := _pin(sw, SwDefine.SW_Dir.UP)
+	var pin := _pin(sw, SWDefine.SW_Dir.UP)
 	var not1 := _struct(DESC.FUNC_NOT, [pin])
 	var not2 := _struct(DESC.FUNC_NOT, [not1])
 	assert_eq(DESC.format_struct(DESC.simplify(not2, {}, {}), comp, {}), "开关[上]",
@@ -150,10 +150,10 @@ func test_simplify_not_not_cancels() -> void:
 
 # 4g) 转高级门：NAND(x)→NOT(x)、NOT(NAND(a,b))→AND(a,b)、NOT(AND(a,b))→NAND(a,b)、AND(x)→x
 func test_simplify_upgrades_gates() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var comp := _led().getCircuitCompoent()
-	var p1 := _pin(sw, SwDefine.SW_Dir.UP)
-	var p2 := _pin(sw, SwDefine.SW_Dir.RIGHT)
+	var p1 := _pin(sw, SWDefine.SW_Dir.UP)
+	var p2 := _pin(sw, SWDefine.SW_Dir.RIGHT)
 	var nand1 := _struct(DESC.FUNC_NAND, [p1])
 	assert_eq(DESC.format_struct(DESC.simplify(nand1, {}, {}), comp, {}), "NOT(开关[上])",
 		"单输入的线与后取反就是非门")
@@ -171,10 +171,10 @@ func test_simplify_upgrades_gates() -> void:
 
 # 4h) AND 去重 / 常量折叠 / 环不动
 func test_simplify_dedup_and_const() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var comp := _led().getCircuitCompoent()
-	var p1 := _pin(sw, SwDefine.SW_Dir.UP)
-	var p2 := _pin(sw, SwDefine.SW_Dir.RIGHT)
+	var p1 := _pin(sw, SWDefine.SW_Dir.UP)
+	var p2 := _pin(sw, SWDefine.SW_Dir.RIGHT)
 	var dup := _struct(DESC.FUNC_AND, [p1, p1, p2])
 	assert_eq(DESC.format_struct(DESC.simplify(dup, {}, {}), comp, {}),
 		"AND(开关[上], 开关[右])", "重复项只留一个")
@@ -191,15 +191,15 @@ func test_simplify_dedup_and_const() -> void:
 	var b := _struct(DESC.FUNC_NOT, [a])
 	a.args = [b]
 	assert_true(DESC._has_cycle(a, {}), "成环的表达式要能识别出来")
-	ccomp.pinExprMap[SwDefine.SW_Dir.UP] = a
+	ccomp.pinExprMap[SWDefine.SW_Dir.UP] = a
 	assert_false(DESC.describe_build(cyc).contains("[简化]"), "有环就不化简")
 
 # 4i) 多轮简化：一直折到简化量为 0（不是只扫一遍）
 func test_simplify_runs_until_stable() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var comp := _led().getCircuitCompoent()
-	var p1 := _pin(sw, SwDefine.SW_Dir.UP)
-	var p2 := _pin(sw, SwDefine.SW_Dir.RIGHT)
+	var p1 := _pin(sw, SWDefine.SW_Dir.UP)
+	var p2 := _pin(sw, SWDefine.SW_Dir.RIGHT)
 	# 6 层取反串起来：全要抵消掉
 	var node = p1
 	for _i in 6:
@@ -221,10 +221,10 @@ func test_simplify_runs_until_stable() -> void:
 #     XOR(a,b) = NAND(NAND(a,t), NAND(b,t))，t = NAND(a,b)
 #     XNOR     = NOT(XOR)
 func test_simplify_recognizes_or_xor() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i.ZERO, SWITCH_DEF, 0)
 	var comp := _led().getCircuitCompoent()
-	var p1 := _pin(sw, SwDefine.SW_Dir.UP)
-	var p2 := _pin(sw, SwDefine.SW_Dir.RIGHT)
+	var p1 := _pin(sw, SWDefine.SW_Dir.UP)
+	var p2 := _pin(sw, SWDefine.SW_Dir.RIGHT)
 
 	# or 就是 nand(not, not)
 	var or_node := _struct(DESC.FUNC_NAND,
@@ -251,7 +251,7 @@ func test_simplify_recognizes_or_xor() -> void:
 		"XNOR(开关[上], 开关[右])", "取反异或就是同或")
 
 	# 保守：只是共用了一个普通输入，不能算成异或（否则把与门写成 XOR 就是错的）
-	var shared := _pin(sw, SwDefine.SW_Dir.LEFT)
+	var shared := _pin(sw, SWDefine.SW_Dir.LEFT)
 	var fake := _struct(DESC.FUNC_NAND,
 		[_struct(DESC.FUNC_NAND, [p1, shared]), _struct(DESC.FUNC_NAND, [p2, shared])])
 	assert_eq(DESC.format_struct(DESC.simplify_all([fake])[0], comp, {}),
@@ -268,12 +268,12 @@ func test_simplify_recognizes_or_xor() -> void:
 
 # 5) 整块描述：头行 + 端口行
 func test_describe_build_head_and_ports() -> void:
-	var sw := SwDefine.SWBuildCreator(Vector2i(2, 3) * SwDefine.GRID_SIZE, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i(2, 3) * SWDefine.GRID_SIZE, SWITCH_DEF, 0)
 	var comp := sw.getCircuitCompoent()
-	comp.pinExprMap[SwDefine.SW_Dir.UP] = _struct("SwCommon.EqualValues",
-		[_pin(sw, SwDefine.SW_Dir.UP)])
-	comp.pinExprMap[SwDefine.SW_Dir.DOWN] = _struct("SwCommon.AndValues",
-		[_pin(sw, SwDefine.SW_Dir.UP)])
+	comp.pinExprMap[SWDefine.SW_Dir.UP] = _struct("SWCommon.EqualValues",
+		[_pin(sw, SWDefine.SW_Dir.UP)])
+	comp.pinExprMap[SWDefine.SW_Dir.DOWN] = _struct("SWCommon.AndValues",
+		[_pin(sw, SWDefine.SW_Dir.UP)])
 	var text := DESC.describe_build(sw)
 	assert_eq(text, "开关  (2, 3)\n上↑ 自身[上]\n下↓ AND(自身[上])",
 		"头行带格子坐标，每个已构建端口一行")
@@ -281,9 +281,9 @@ func test_describe_build_head_and_ports() -> void:
 # 6) 没东西可显示时也要说清原因，别让玩家以为提示坏了
 func test_describe_build_explains_missing() -> void:
 	assert_eq(DESC.describe_build(null), "", "空建筑什么都不显示")
-	var wire := SwDefine.SWBuildCreator(Vector2i(3, 4) * SwDefine.GRID_SIZE, WIRE_DEF, 0)
+	var wire := SWDefine.SWBuildCreator(Vector2i(3, 4) * SWDefine.GRID_SIZE, WIRE_DEF, 0)
 	assert_true(DESC.describe_build(wire).contains("导体"), "电线只说它是导体")
-	var fresh := SwDefine.SWBuildCreator(Vector2i(0, 0), LED_DEF, 0)
+	var fresh := SWDefine.SWBuildCreator(Vector2i(0, 0), LED_DEF, 0)
 	assert_true(DESC.describe_build(fresh).contains("还没有构建表达式"), "没建过表达式要说清楚")
 
 # 8) HUD 面板：show / hide 与文本一致
@@ -291,10 +291,10 @@ func test_hud_panel_show_and_hide() -> void:
 	var hud := HUD_SCRIPT.new()
 	add_child_autofree(hud)
 	assert_false(hud.is_build_expr_visible(), "一开始不该显示")
-	var sw := SwDefine.SWBuildCreator(Vector2i(2, 3) * SwDefine.GRID_SIZE, SWITCH_DEF, 0)
+	var sw := SWDefine.SWBuildCreator(Vector2i(2, 3) * SWDefine.GRID_SIZE, SWITCH_DEF, 0)
 	var comp := sw.getCircuitCompoent()
-	comp.pinExprMap[SwDefine.SW_Dir.UP] = _struct("SwCommon.EqualValues",
-		[_pin(sw, SwDefine.SW_Dir.UP)])
+	comp.pinExprMap[SWDefine.SW_Dir.UP] = _struct("SWCommon.EqualValues",
+		[_pin(sw, SWDefine.SW_Dir.UP)])
 	hud.show_build_expr(sw)
 	assert_true(hud.is_build_expr_visible(), "悬浮元件应当显示面板")
 	assert_eq(hud.get_build_expr_text(), DESC.describe_build(sw), "面板文本要与格式化一致")

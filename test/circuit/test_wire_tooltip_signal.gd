@@ -29,7 +29,7 @@ func _wires(harness) -> Array:
 	var out: Array = []
 	for b in harness.build_layer.sw_build_manager.buildStoreManager.values():
 		if b != null and b.buildDefine != null \
-				and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.WIRE:
+				and b.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.WIRE:
 			out.append(b)
 	return out
 
@@ -44,15 +44,15 @@ func test_wire_tooltip_follows_net_level() -> void:
 	for i in 40:
 		await get_tree().process_frame
 		for w in wires:
-			var comp := w.getCircuitCompoent() as SWBuildCompoentCircuitWire
+			var comp := w.getCircuitCompoent() as SWBuildComponentCircuitWire
 			if comp == null or comp.net == null:
 				continue
 			var text: String = mon._format_build_info(w)
 			assert_false(text.contains("输入无信号"), "电线提示不该再走恒 NONE 的 signal_state")
-			if comp.net.curSignal == SwDefine.CircuitSignal.HIGH:
+			if comp.net.curSignal == SWDefine.CircuitSignal.HIGH:
 				seen_high = true
 				assert_true(text.contains("信号: 高电平"), "高电平电线应显示高电平，实际: %s" % text)
-			elif comp.net.curSignal == SwDefine.CircuitSignal.LOW:
+			elif comp.net.curSignal == SWDefine.CircuitSignal.LOW:
 				seen_low = true
 				assert_true(text.contains("信号: 低电平"), "低电平电线应显示低电平，实际: %s" % text)
 		if seen_high and seen_low:
@@ -75,11 +75,11 @@ func test_non_wire_keeps_signal_state_text() -> void:
 	var led: SWBuildItemDefine = null
 	for b in r[0].build_layer.sw_build_manager.buildStoreManager.values():
 		if b != null and b.buildDefine != null \
-				and b.buildDefine.circuit_component_type == SwDefine.CircuitComponentType.LED:
+				and b.buildDefine.circuit_component_type == SWDefine.CircuitComponentType.LED:
 			led = b
 			break
 	if led == null:
 		return  # 存档没灯泡就跳过这条
-	led.signal_state = SwDefine.CircuitSignal.HIGH
+	led.signal_state = SWDefine.CircuitSignal.HIGH
 	assert_true(mon._format_build_info(led).contains("信号: 输入高电平"),
 			"非电线元件仍读 signal_state")

@@ -15,7 +15,7 @@ const BEATS: int = 10
 func make_group(force_gd: bool):
 	var grp := GROUP.new()
 	grp.force_gdscript_glue = force_gd
-	grp.setup(SWCirManager.load_bundle(SAVE_NAME))
+	grp.setup(SWCircuitManager.load_bundle(SAVE_NAME))
 	grp.prepare(SWRobotActions.ACTION_NAMES, SWRobotActions.SIG_DIR_NAMES,
 			SWRobotActions.RES_PORT_NAMES, SWRobotActions.DETECT_COUNT - 1)
 	return grp

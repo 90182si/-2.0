@@ -10,9 +10,9 @@ var io_name:String = "clk"
 var _display_level:int = -1
 
 #外部输入接口使用专用组件承载电路逻辑（信号源语义，电平取实例字段）
-func getCircuitCompoent() -> SWBuildCompoentCircuit:
+func getCircuitCompoent() -> SWBuildComponentCircuit:
 	if _circuitCompoent == null:
-		_circuitCompoent = getCompoent(SwDefine.BuildCompoentType.CIRCUIT_EXT_INPUT) as SWBuildCompoentCircuit
+		_circuitCompoent = getCompoent(SWDefine.BuildCompoentType.CIRCUIT_EXT_INPUT) as SWBuildComponentCircuit
 		_circuitCompoent.setBuildRef(self)
 	return _circuitCompoent
 
@@ -46,10 +46,10 @@ func load_state(state: Dictionary) -> void:
 	#这样升级前后编号完全一致（不会因为换个排序规则把玩家的口名打乱一次）
 	port_order = int(state.get("order", -1))
 	if port_order < 0:
-		port_order = SWIODir.name_index(io_name)
+		port_order = SWIODirection.name_index(io_name)
 
 func _sub_init() -> void:
-	var renderable = getCompoent(SwDefine.BuildCompoentType.RENDER_ABLE) as SWBuildCompoentRenderable
+	var renderable = getCompoent(SWDefine.BuildCompoentType.RENDER_ABLE) as SWBuildComponentRenderable
 	renderable.buildHasAtlas = true
 	renderable.buildHasBase = false
 	# 主体按自采样槽上色（高=亮绿/低=暗绿）：接口元件在电路场景里要靠自己把电平显示出来
@@ -58,4 +58,4 @@ func _sub_init() -> void:
 	# 默认名：按当前朝向自动生成方向名（input_south_0 这种）。
 	# 序号先给 0，建筑层放置完成后会按「同类型 + 同方向 + 放置顺序」重排成连续编号。
 	# 想当 clk / detect_res_* 用就在名称面板里手动选 —— 系统名不参与编号，旋转也不改名
-	io_name = SWIODir.auto_name(false, SWIODir.name_dir(int(rotation)), 0)
+	io_name = SWIODirection.auto_name(false, SWIODirection.name_dir(int(rotation)), 0)

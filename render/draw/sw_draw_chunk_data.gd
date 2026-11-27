@@ -9,38 +9,38 @@ var chunk_pos:Vector2i
 func _init(chunkPos:Vector2i) -> void:
 	chunk_pos = chunkPos
 	chunk_key = "{}|{}".format([chunkPos.x,chunkPos.y])
-	for index in range(SwDefine.CHUNK_SIZE*SwDefine.CHUNK_SIZE):
+	for index in range(SWDefine.CHUNK_SIZE*SWDefine.CHUNK_SIZE):
 		builds.append(null)
 
 func addBuild(build:SWBuildItemDefine) -> bool:
-	var curChunkRect := Rect2i(chunk_pos,SwDefine.CHUNK_SIZE*SwDefine.GRID_SIZE)
+	var curChunkRect := Rect2i(chunk_pos,SWDefine.CHUNK_SIZE*SWDefine.GRID_SIZE)
 	if not curChunkRect.has_point(build.buildAxisPos):
 		return false
-	var inChunkPos:Vector2i = (build.buildAxisPos-curChunkRect.position)/SwDefine.GRID_SIZE
-	if builds[inChunkPos.x*SwDefine.CHUNK_SIZE+inChunkPos.y] != null:
+	var inChunkPos:Vector2i = (build.buildAxisPos-curChunkRect.position)/SWDefine.GRID_SIZE
+	if builds[inChunkPos.x*SWDefine.CHUNK_SIZE+inChunkPos.y] != null:
 		return false
-	builds[inChunkPos.x*SwDefine.CHUNK_SIZE+inChunkPos.y] = build
+	builds[inChunkPos.x*SWDefine.CHUNK_SIZE+inChunkPos.y] = build
 	notNullBuilds.append(build)
 	return true
 	
 func getBuild(axisPos:Vector2i) -> SWBuildItemDefine:
-	var curChunkRect := Rect2i(chunk_pos,SwDefine.CHUNK_SIZE*SwDefine.GRID_SIZE)
+	var curChunkRect := Rect2i(chunk_pos,SWDefine.CHUNK_SIZE*SWDefine.GRID_SIZE)
 	if not curChunkRect.has_point(axisPos):
 		return null
-	var inChunkPos:Vector2i = (axisPos-curChunkRect.position)/SwDefine.GRID_SIZE
-	return builds[inChunkPos.x*SwDefine.CHUNK_SIZE+inChunkPos.y]
+	var inChunkPos:Vector2i = (axisPos-curChunkRect.position)/SWDefine.GRID_SIZE
+	return builds[inChunkPos.x*SWDefine.CHUNK_SIZE+inChunkPos.y]
 	
 func delBuild(build:SWBuildItemDefine) -> bool:
-	var curChunkRect := Rect2i(chunk_pos,SwDefine.CHUNK_SIZE*SwDefine.GRID_SIZE)
+	var curChunkRect := Rect2i(chunk_pos,SWDefine.CHUNK_SIZE*SWDefine.GRID_SIZE)
 	if not curChunkRect.has_point(build.buildAxisPos):
 		return false
-	var inChunkPos:Vector2i = (build.buildAxisPos-curChunkRect.position)/SwDefine.GRID_SIZE
-	if builds[inChunkPos.x*SwDefine.CHUNK_SIZE+inChunkPos.y] == null:
+	var inChunkPos:Vector2i = (build.buildAxisPos-curChunkRect.position)/SWDefine.GRID_SIZE
+	if builds[inChunkPos.x*SWDefine.CHUNK_SIZE+inChunkPos.y] == null:
 		return false
-	var realBuild = builds[inChunkPos.x*SwDefine.CHUNK_SIZE+inChunkPos.y]
+	var realBuild = builds[inChunkPos.x*SWDefine.CHUNK_SIZE+inChunkPos.y]
 	notNullBuilds.erase(realBuild)
 	#realBuild.free()
-	builds[inChunkPos.x*SwDefine.CHUNK_SIZE+inChunkPos.y] = null
+	builds[inChunkPos.x*SWDefine.CHUNK_SIZE+inChunkPos.y] = null
 	return true
 
 # 批量删除：先清槽位，再一次性压缩 notNullBuilds。
@@ -51,15 +51,15 @@ func removeBuilds(toRemove:Array) -> Array[SWBuildItemDefine]:
 	var gone:Array[SWBuildItemDefine] = []
 	if toRemove.is_empty():
 		return gone
-	var curChunkRect := Rect2i(chunk_pos,SwDefine.CHUNK_SIZE*SwDefine.GRID_SIZE)
+	var curChunkRect := Rect2i(chunk_pos,SWDefine.CHUNK_SIZE*SWDefine.GRID_SIZE)
 	var goneMap:Dictionary[SWBuildItemDefine,bool] = {}
 	for build:SWBuildItemDefine in toRemove:
 		if build == null:
 			continue
 		if not curChunkRect.has_point(build.buildAxisPos):
 			continue
-		var inChunkPos:Vector2i = (build.buildAxisPos-curChunkRect.position)/SwDefine.GRID_SIZE
-		var idx:int = inChunkPos.x*SwDefine.CHUNK_SIZE+inChunkPos.y
+		var inChunkPos:Vector2i = (build.buildAxisPos-curChunkRect.position)/SWDefine.GRID_SIZE
+		var idx:int = inChunkPos.x*SWDefine.CHUNK_SIZE+inChunkPos.y
 		if builds[idx] != build:
 			continue
 		builds[idx] = null
