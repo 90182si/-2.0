@@ -12,6 +12,7 @@
 [ext_resource type="Script" uid="uid://dj2gxthmo4sqc" path="res://view/camera/sw_camera_2d.gd" id="10_camera"]
 [ext_resource type="Script" path="res://domain/entity/tick/sw_robot_tick.gd" id="11_tick"]
 [ext_resource type="PackedScene" uid="uid://d0rsseeae8ejg" path="res://tools/perf/sw_performance_monitor.tscn" id="12_perf"]
+[ext_resource type="Script" path="res://core/runtime/sw_scene_kernel.gd" id="13_kernel"]
 
 [node name="SWRobotScene" type="Node"]
 script = ExtResource("1_scene")
@@ -61,5 +62,8 @@ view_speed_min = 1000.0
 
 [node name="SWRobotTick" type="Node" parent="."]
 script = ExtResource("11_tick")
+
+[node name="SWSceneKernel" type="Node" parent="."]
+script = ExtResource("13_kernel")
 
 [node name="SWPerformanceMonitor" parent="." instance=ExtResource("12_perf")]

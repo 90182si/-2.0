@@ -28,6 +28,10 @@ var system_manager: SWSystemManager = null
 var camera_system: SWCameraSystem = null
 var render_system: SWRenderSystem = null
 
+#引擎内核（事件总线 / 命令分发器 / 模块注册表）：子节点（如 SWRobotTick）靠
+#"向上找 engine_kernel 属性"接入命令系统，所以它在场景根上必须叫这个名字
+var engine_kernel: SWSceneKernel = null
+
 #进分屏前的宿主节点 / 所在的分屏壳：退出时原路搬回去（不重新加载场景）
 var _split_host: Node = null
 var _split_shell: Node = null
@@ -36,20 +40,9 @@ var _split_shell: Node = null
 var entity_system = null
 
 func _init() -> void:
-	#渲染纹理单例必须先于任何烘焙/补丁创建一个（与 SWLogicScene 同口径）。
-	#分屏壳里两个场景同时在树里：只由最先创建的那个建一次，后来的直接复用。
-	#否则后建的那个会把单例换成自己的实例，先建那边所有材质的 uniform 全指到废纹理
-	if SWSignalTexture.instance == null:
-		SWStyleTexture.instance = SWStyleTexture.new()
-		SWSignalTexture.instance = SWSignalTexture.create_backend()
-		SWSignalTexture.instance.init()
-	#刷新回调总是挂到自己身上：单例可能是壳或另一个场景建的，而回调绑的是创建者，
-	#那一方退出后回调就失效（再多建几个 mesh 也不会重设 uniform）
-	var refresh_cb := _refresh_texture_uniforms
-	SWStyleTexture._refresh_cb = refresh_cb
-	SWSignalTexture._palette_refresh_cb = refresh_cb
-	#幂等：已预热就直接返回
-	SWObjectPool.InitSWChunkDataObject()
+	#跨场景单例（贴图 / 对象池）统一由 SWSceneParts 初始化：三处场景共用一份逻辑，
+	#避免"谁先建谁负责"的时序约定散落在各个场景里
+	SWSceneParts.ensure_singletons(Callable(self, "_refresh_texture_uniforms"))
 	system_manager = SWSystemManager.new()
 	camera_system = SWCameraSystem.new()
 	render_system = SWRenderSystem.new()
@@ -66,12 +59,31 @@ func _ready() -> void:
 	for layer in sw_layer_manager.layers:
 		sw_camera_2d.addLayerNotify(layer)
 	system_manager.start()
+	#引擎内核：事件总线/命令分发器/模块注册表。实体层连线要在内核就绪之后，
+	#这样实体层模块注册的命令一条都不会落到"无处理器"分支
+	_boot_engine_kernel()
 	#SWLayerManager._ready 先把系统装好，这里才能取到实体层系统并连线
 	_wire_entity_layer()
 	#去电路场景改完电路回来时，机器人得还在原地（切出时存在 _robot_scene.json）
 	_restore_scene_state()
 	#延后一帧再初始化视野，避免窗口尺寸/相机尚未稳定导致首帧加载不完整
 	call_deferred("_init_camera_view")
+
+## 装配引擎内核：建总线/分发器/注册表，并把本场景的业务模块注册进去后统一启动。
+## 为什么内核在场景里而不做 autoload：分屏时左场景会被搬进 SubViewport 反复进出树，
+## autoload 的生命周期与场景不一致；放在场景里则"场景活多久，内核活多久"，
+## 卸载即停模块，不会留下僵尸订阅。
+func _boot_engine_kernel() -> void:
+	engine_kernel = SWSceneParts.ensure_kernel(self)
+	if engine_kernel == null:
+		push_error("[RobotScene] 引擎内核不可用：命令系统与事件总线将全部失效")
+		return
+	engine_kernel.setup()
+	#system_manager 交给内核统一 clear，避免场景与内核两边各管一份
+	engine_kernel.system_manager = system_manager
+	#业务模块由各自节点在 _ready 里注册（见 SWRobotTick._register_to_engine），
+	#顺序无关：注册表 start_all() 会遍历全部已注册模块，晚注册的模块单独 start 即可
+	engine_kernel.start()
 
 func _wire_entity_layer() -> void:
 	entity_system = sw_layer_manager.get_layer_system("SWEntityLayer")
@@ -317,3 +329,8 @@ func _exit_tree() -> void:
 	#这里清掉会把还在跑的那一边的区块数据全抽走
 	if not SESSION.split_mode:
 		SWObjectPool.ClearSWChunkDataObject()
+	#引擎内核停模块（逆序）：各模块退订事件、注销命令，避免残留订阅打到本场景已释放的对象。
+	#放在存盘之后：存盘可能还要读实体系统的状态
+	if engine_kernel != null:
+		engine_kernel.system_manager = null
+		engine_kernel.stop()

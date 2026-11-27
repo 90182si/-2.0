@@ -12,6 +12,8 @@ var render_system :SWRenderSystem = null
 #建筑层系统引用：必须在 _ready 里抓住。SWLayerManager._exit_tree 会把 buildSystem 置空，
 #而子节点的 _exit_tree 先于父节点执行，退出时再从 sw_layer_manager.buildSystem 取就是 null
 var build_system: SWBuildLayerSystem = null
+#引擎内核（事件总线 / 命令分发器 / 模块注册表）：建筑层与手持层模块注册在这里
+var engine_kernel: SWSceneKernel = null
 #视野是不是已经从存档还原过（open_circuit / load_save_by_name 里的 apply_viewport）。
 #_init_camera_view 那次默认缩放在它之后跑，会把还原的偏移和缩放拽回默认档
 var _view_from_save: bool = false
@@ -20,20 +22,8 @@ var _view_from_save: bool = false
 var _enter_tree_pending: bool = false
 
 func _init() -> void:
-	# 渲染纹理单例必须先于任何烘焙/补丁创建一个（与 SWRobotScene 同口径）。
-	# 分屏壳里两个场景同时在树里：只由最先创建的那个建一次，后来的直接复用。
-	# 否则后建的那个会把单例换成自己的实例，先建那边所有材质的 uniform 全指到废纹理
-	if SWSignalTexture.instance == null:
-		SWStyleTexture.instance = SWStyleTexture.new()
-		SWSignalTexture.instance = SWSignalTexture.create_backend()
-		SWSignalTexture.instance.init()
-	#刷新回调总是挂到自己身上：单例可能是壳或另一个场景建的，而回调绑的是创建者，
-	#那一方退出后回调就失效（再多建几个 mesh 也不会重设 uniform）
-	var refresh_cb := _refresh_texture_uniforms
-	SWStyleTexture._refresh_cb = refresh_cb
-	SWSignalTexture._palette_refresh_cb = refresh_cb
-	# 幂等：已预热就直接返回
-	SWObjectPool.InitSWChunkDataObject()
+	# 跨场景单例（贴图 / 对象池）统一由 SWSceneParts 初始化，与 SWRobotScene 同口径
+	SWSceneParts.ensure_singletons(Callable(self, "_refresh_texture_uniforms"))
 	system_manager = SWSystemManager.new()
 	camera_system = SWCameraSystem.new()
 	render_system = SWRenderSystem.new()
@@ -51,6 +41,8 @@ func _ready() -> void:
 	for layer in sw_layer_manager.layers:
 		sw_camera_2d.addLayerNotify(layer)
 	system_manager.start()
+	#引擎内核：建筑层/手持层的命令与事件都挂在这里（图层管理器已在这之前建好系统）
+	_boot_engine_kernel()
 	#图层管理器的 _ready（子节点先跑）已经把建筑层系统建好，这里只是把引用留住
 	if sw_layer_manager != null:
 		build_system = sw_layer_manager.buildSystem
@@ -146,10 +138,26 @@ func _exit_tree() -> void:
 	#这里清掉会把还在跑的那一边的区块数据全抽走
 	if not SESSION.split_mode:
 		SWObjectPool.ClearSWChunkDataObject()
+	#引擎内核停模块（逆序）：建筑层/手持层退订事件、注销命令，防止残留订阅打到已释放对象
+	if engine_kernel != null:
+		engine_kernel.system_manager = null
+		engine_kernel.stop()
 
 #分屏壳取建筑层系统/相机用（导出、读档前需要先问它有没有东西可导）
 func get_build_system() -> SWBuildLayerSystem:
 	return build_system
+
+
+## 装配引擎内核：建总线/分发器/注册表并启动已注册模块。
+## 与 SWRobotScene 同构（两个场景各有一份内核，分屏时互不干扰）。
+func _boot_engine_kernel() -> void:
+	engine_kernel = SWSceneParts.ensure_kernel(self)
+	if engine_kernel == null:
+		push_error("[LogicScene] 引擎内核不可用：命令系统与事件总线将全部失效")
+		return
+	engine_kernel.setup()
+	engine_kernel.system_manager = system_manager
+	engine_kernel.start()
 
 #分屏右侧当前打开的是哪条电路（= 存档名）。空串 = 空白 / 还没打开任何电路。
 #分屏壳用它判断「点的那台是不是已经在右边开着了」，是就不重载

@@ -11,6 +11,7 @@
 [ext_resource type="Resource" uid="uid://bysn6qa4xtydj" path="res://res/格子.tres" id="8_kn8ac"]
 [ext_resource type="Script" uid="uid://dj2gxthmo4sqc" path="res://view/camera/sw_camera_2d.gd" id="11_ahrpj"]
 [ext_resource type="PackedScene" uid="uid://d0rsseeae8ejg" path="res://tools/perf/sw_performance_monitor.tscn" id="12_n2bbv"]
+[ext_resource type="Script" path="res://core/runtime/sw_scene_kernel.gd" id="13_kernel"]
 
 [node name="SWLogicScene" type="Node" unique_id=1920520235]
 script = ExtResource("1_vpxko")
@@ -58,3 +59,6 @@ script = ExtResource("11_ahrpj")
 view_speed_min = 1000.0
 
 [node name="SWPerformanceMonitor" parent="." unique_id=1125474679 instance=ExtResource("12_n2bbv")]
+
+[node name="SWSceneKernel" type="Node" parent="."]
+script = ExtResource("13_kernel")

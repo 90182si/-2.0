@@ -1,88 +1,138 @@
-# ==============================================================================
-# 文件：core/command/sw_command_ids.gd
-# 用途：命令 ID 常量集中定义（命令系统的"路由表键"）
-#
-# 依赖：无（纯常量）
-#
-# 命名格式：<领域>.<对象>.<动词>
-#   领域 = build / hold / entity / circuit / save / ui / camera / robot(时钟)
-#   动词 = place / remove / select / bind / load / toggle ...
-#
-# 为什么集中定义：
-#   命令 ID 同时被三处引用——命令类（声明自己是谁）、处理器注册处（声明自己处理谁）、
-#   外部调用方（dispatch 时指定谁）。集中定义 + 常量引用，保证改名时编译期就能发现。
-#
-# 新增命令的步骤：
-#   1) 在此追加常量；2) 在 core/command/cmd/<领域>/ 下新建命令类继承 SWCommand；
-#   3) 在对应业务模块的处理器里注册（见文档「命令系统整体流程」）。
-# ==============================================================================
+@tool
 class_name SWCommandIds
 extends RefCounted
+## ---------------------------------------------------------------------------
+## 用途
+##   全局命令 ID 集中定义处。所有"外部想改变某个模块状态"的操作都必须封装成命令，
+##   用这里的 ID 经 SWCommandDispatcher 下发；模块内部的私有方法不对外。
+##
+## 依赖
+##   无。只放常量。
+##
+## 三条铁律（改动前必读）
+##   1. **ID 永不改名、永不复用**。ID 会被写进撤销栈、日志、录制回放，改名等于破坏历史。
+##      要改语义就新增一个 ID，把旧的标 `@deprecated` 保留一版。
+##   2. **外部只能经分发器**。禁止 `some_system.internal_place()` 这种直连；模块之间的
+##      调用也只能是"派命令"或"发事件"。
+##   3. **args 的键只增不改语义**。旧的键必须一直保持原有含义，新参数一律新增键并给默认值。
+##
+## 处理器签名（固定，不允许重载）
+##   func(ctx: Dictionary, command: SWCommand) -> bool
+##   ctx = {"event_bus": SWEventBus, "dispatcher": SWCommandDispatcher, "args": Dictionary}
+##   返回 false = 执行失败（分发器会发 COMMAND_FAILED 并回滚撤销栈记账）。
+##   `validate(ctx)` 返回非空字符串 = 前置条件不满足，分发器直接发 COMMAND_REJECTED，
+##   不惊动处理器——这是"便宜的前置检查"与"真正的执行"分开的标准做法。
+##
+## 设计理由
+##   命令对象（SWCommand 子类 / SWCommandBase 通用壳）承载参数与撤销语义，分发器只管
+##   路由与记账，模块只管实现。三者分离后，撤销/回放/网络同步都能在分发器一层完成，
+##   不需要每个模块各写一遍。
+## ---------------------------------------------------------------------------
 
-#region 建筑编辑（build）
-## 放置建筑。args: { builds: Array, positions: Array }
+# region 建筑层（建筑放置/删除/选择/读档）
+## 放置建筑。args: {builds: Array, positions: Array, replace: bool}
 const BUILD_PLACE := &"build.place"
-## 删除建筑。args: { positions: Array }
+## 删除指定位置的建筑。args: {positions: Array}
 const BUILD_REMOVE := &"build.remove"
-## 矩形框选。args: { rect: Rect2 }
+## 框选。args: {rect: Rect2}
 const BUILD_SELECT_BY_RECT := &"build.select_by_rect"
-## 矩形框选取消。args: { rect: Rect2 }
+## 取消框选。args: {rect: Rect2}
 const BUILD_DESELECT_BY_RECT := &"build.deselect_by_rect"
-## 清空全部建筑。args: {}
+## 清空所有建筑。
 const BUILD_CLEAR := &"build.clear"
-## 读取存档数据装载建筑层。args: { save_name: String }
+## 载入存档。args: {save_name: String}
 const BUILD_LOAD_SAVE := &"build.load_save"
-#endregion
+## 粘贴剪贴板。
+const BUILD_PASTE := &"build.paste"
+## 删除选中。
+const BUILD_DELETE_SELECTION := &"build.delete_selection"
+## 复制选中。
+const BUILD_COPY_SELECTION := &"build.copy_selection"
+## 剪切选中。
+const BUILD_CUT_SELECTION := &"build.cut_selection"
+## 点击某个格子的建筑（按钮/开关/接口）。args: {grid_pos: Vector2i}
+const BUILD_CLICK_AT := &"build.click_at"
+# endregion
 
-#region 手持区（hold / 剪贴板）
-## 把手持内容提交到地图。args: {}
+# region 手持层
+## 提交手持内容。args: {}（手持内容由模块自己持有）
 const HOLD_COMMIT := &"hold.commit"
-## 旋转手持内容或选区。args: { clockwise: bool }
+## 旋转手持。args: {clockwise: bool}（默认 true；false = 逆时针，隧道模式下用）
 const HOLD_ROTATE := &"hold.rotate"
-## 清空手持区。args: {}
+## 清空手持。
 const HOLD_CLEAR := &"hold.clear"
-## 切换手持工具。args: { tool: StringName }
+## 切换手持工具。args: {tool: StringName}（取值见 SWBuildToolIds）
 const HOLD_SET_TOOL := &"hold.set_tool"
-#endregion
+## 隧道模式开关。args: {enabled: bool}
+const HOLD_SET_TUNNEL_MODE := &"hold.set_tunnel_mode"
+## 框选开关（编辑场景要开，机器人场景要让给实体层）。args: {enabled: bool}
+const HOLD_SET_RECT_SELECT := &"hold.set_rect_select"
+## 安装预先准备好的手持渲染数据。args: {draw_data, shadow_data, make_visible: bool}
+const HOLD_INSTALL_PREPARED := &"hold.install_prepared"
+## 直接设置手持建筑集合。args: {builds: Array, center: Vector2}
+const HOLD_SET_BUILDS := &"hold.set_builds"
+# endregion
 
-#region 电路
-## 导出电路文件。args: { save_name: String }
+# region 电路
+## 导出电路。args: {save_name: String}
 const CIRCUIT_EXPORT := &"circuit.export"
-## 装载电路文件。args: { save_name: String }
+## 载入电路。args: {save_name: String}
 const CIRCUIT_LOAD := &"circuit.load"
-## 删除电路文件。args: { save_name: String }
+## 删除电路文件。args: {save_name: String}
 const CIRCUIT_DELETE := &"circuit.delete"
-#endregion
+# endregion
 
-#region 实体
-## 绑定实体到电路。args: { entity: RefCounted, circuit_file: String }
+# region 实体层
+## 单个实体绑定电路。args: {entity, circuit_file: String}
 const ENTITY_BIND_CIRCUIT := &"entity.bind_circuit"
-## 快速推进 IO 到稳定。args: {}
+## 批量绑定。args: {entities: Array, circuit_file: String}
+const ENTITY_BIND_CIRCUIT_MULTI := &"entity.bind_circuit_multi"
+## 快速快进 IO。args: {}
 const ENTITY_FAST_FORWARD_IO := &"entity.fast_forward_io"
-## 单拍推进。args: { count: int }
+## 单拍推进。args: {count: int}
 const ENTITY_STEP_BEAT := &"entity.step_beat"
-## 刷新实体渲染。args: {}
+## 重刷全部渲染。
 const ENTITY_REFRESH_RENDER := &"entity.refresh_render"
-#endregion
+## 点击选中。args: {grid_pos: Vector2i}
+const ENTITY_SELECT_AT := &"entity.select_at"
+## 指定实体选中。args: {entity, additive: bool}
+const ENTITY_SET_SELECTED := &"entity.set_selected"
+## 清空选中。
+const ENTITY_CLEAR_SELECTION := &"entity.clear_selection"
+## 矩形选中。args: {rect: Rect2, subtract: bool}
+const ENTITY_SELECT_RECT := &"entity.select_rect"
+## 复制选中实体。
+const ENTITY_COPY_SELECTION := &"entity.copy_selection"
+## 剪切选中实体。
+const ENTITY_CUT_SELECTION := &"entity.cut_selection"
+## 删除选中实体。
+const ENTITY_DELETE_SELECTION := &"entity.delete_selection"
+## 粘贴剪贴板里的实体。
+const ENTITY_PASTE_CLIPBOARD := &"entity.paste_clipboard"
+# endregion
 
-#region 时钟（robot tick）
-## 暂停节拍。args: {}
+# region 机器人节拍器
+## 暂停发拍。
 const ROBOT_PAUSE := &"robot.pause"
-## 继续节拍。args: {}
+## 恢复发拍。
 const ROBOT_RESUME := &"robot.resume"
-## 复位时钟。args: {}
+## 清零累计时间。
 const ROBOT_RESET_CLOCK := &"robot.reset_clock"
-## 设置周期。args: { period_sec: float }
+## 设置节拍周期。args: {period_sec: float}
 const ROBOT_SET_PERIOD := &"robot.set_period"
-#endregion
+## 单拍步进（先暂停再走一拍）。
+const ROBOT_STEP_ONCE := &"robot.step_once"
+## 解除自适应降频（slow_scale 归 1）。
+const ROBOT_RESET_SPEED := &"robot.reset_speed"
+# endregion
 
-#region 存档 / 场景
-## 保存游戏。args: { save_name: String }
+# region 存档 / 场景
+## 存档。args: {save_name: String}
 const SAVE_SAVE := &"save.save"
-## 读取游戏。args: { save_name: String }
+## 读档。args: {save_name: String}
 const SAVE_LOAD := &"save.load"
-## 进入分屏。args: {}
+## 进入分屏。
 const SCENE_ENTER_SPLIT := &"scene.enter_split"
-## 退出分屏。args: {}
+## 退出分屏。
 const SCENE_RETURN_FROM_SPLIT := &"scene.return_from_split"
-#endregion
+# endregion

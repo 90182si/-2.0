@@ -463,25 +463,25 @@ func test_tick_driver_emits_on_period() -> void:
 	tick.bind_entity_system(_sys)
 
 	# 不到一个节拍不发拍
-	tick._physics_process(0.1)
+	tick.manual_advance(0.1)
 	assert_eq(tick.get_beat_count(), 0, "没攒够一个节拍不该发拍")
-	tick._physics_process(0.2)
+	tick.manual_advance(0.2)
 	assert_eq(tick.get_beat_count(), 1, "攒够 250ms 应当正好发一拍")
 
 	# 关掉总开关后不再发拍
 	tick.enabled = false
-	tick._physics_process(1.0)
+	tick.manual_advance(1.0)
 	assert_eq(tick.get_beat_count(), 1, "关掉后还在发拍")
 
 	# 没绑系统时也不发拍
 	tick.enabled = true
 	tick.bind_entity_system(null)
-	tick._physics_process(1.0)
+	tick.manual_advance(1.0)
 	assert_eq(tick.get_beat_count(), 1, "没绑系统还在发拍")
 
 	# 重新绑上：一帧里该走的拍要全部走完（不能被「跳格保护」吞掉中间拍）
 	tick.bind_entity_system(_sys)
-	tick._physics_process(0.25 * 20.0)
+	tick.manual_advance(0.25 * 20.0)
 	assert_eq(tick.get_beat_count(), 1 + 20,
 			"一帧饯 20 拍就该跑 20 拍（旧实现限死 8 拍，高频下就是「跳过中间指令」）")
 	# 超出上限要截断：卡顿/超高 clk 不能让一帧跑成秒级
@@ -490,7 +490,7 @@ func test_tick_driver_emits_on_period() -> void:
 	# 测到的就不是上限了
 	tick.frame_budget_usec = 0
 	tick.bind_entity_system(_sys)
-	tick._physics_process(0.25 * (ROBOT_TICK.MAX_BEATS_PER_FRAME + 40))
+	tick.manual_advance(0.25 * (ROBOT_TICK.MAX_BEATS_PER_FRAME + 40))
 	assert_eq(tick.get_beat_count(), 21 + int(ROBOT_TICK.MAX_BEATS_PER_FRAME),
 			"单帧补拍数应当被 MAX_BEATS_PER_FRAME 限住")
 
@@ -512,7 +512,7 @@ func test_tick_batch_runs_every_beat() -> void:
 	tick.set_period(0.01)
 	tick.bind_entity_system(_sys)
 	#一帧 0.1s = 10 拍：move = Q 每拍翻转，所以 10 拍里正好走 5 格
-	tick._physics_process(0.1)
+	tick.manual_advance(0.1)
 	assert_eq(tick.get_beat_count(), 10, "一帧该走的 10 拍没跑完")
 	assert_eq(e.grid_pos, _w(cell + Vector2i(0, -5)),
 			"10 拍里的 5 次 move 没全部执行（被最后一拍覆盖了）")
@@ -535,7 +535,7 @@ func test_tick_float_tail_keeps_full_beats() -> void:
 	tick.set_period(0.01)
 	tick.bind_entity_system(_sys)
 	#一帧 0.4s / 半拍 0.005s = 80 个半拍，必须跑满 40 拍
-	tick._physics_process(0.4)
+	tick.manual_advance(0.4)
 	assert_eq(tick.get_beat_count(), 40, "浮点尾差把整拍吃掉了一个半拍")
 	assert_eq(e.grid_pos, _w(cell + Vector2i(0, -20)),
 			"40 拍里的 20 次 move 没全执行（少掉半个拍就少走一格）")
@@ -550,13 +550,13 @@ func test_tick_pause_resume_blocks_beats() -> void:
 
 	tick.pause()
 	assert_false(tick.is_running(), "暂停后还报在跑")
-	tick._physics_process(1.0)
+	tick.manual_advance(1.0)
 	assert_eq(tick.get_beat_count(), 0, "暂停后物理帧还在发拍")
 
 	#暂停期间攒下的时间不能在恢复时变成一串补拍
 	tick.resume()
 	assert_true(tick.is_running(), "恢复后还报停着")
-	tick._physics_process(0.25)
+	tick.manual_advance(0.25)
 	assert_eq(tick.get_beat_count(), 1, "恢复后应当正好发一拍")
 
 
@@ -575,7 +575,7 @@ func test_tick_step_once_moves_exactly_one_beat() -> void:
 	tick.step_once()
 	assert_eq(tick.get_beat_count(), 2, "连点两次步进应当走两拍")
 	#步进之后物理帧不能自己接着跑
-	tick._physics_process(2.0)
+	tick.manual_advance(2.0)
 	assert_eq(tick.get_beat_count(), 2, "步进后物理帧又自己发拍了")
 
 	#没绑实体系统时步进不开拍，返回 -1
@@ -603,7 +603,7 @@ func test_tick_splits_beat_into_two_phases() -> void:
 	e.set_bundle(bundle, "_test_toggle")
 
 	#半拍：只走上升沿相位 —— 落一条高相位样本，机器还没动
-	tick._physics_process(0.125)
+	tick.manual_advance(0.125)
 	assert_eq(tick.get_beat_count(), 1, "半拍应当发到上升沿相位")
 	assert_eq(e.timing.size(), 1, "上升沿相位应当只落一条样本（不是两条）")
 	assert_eq(int(e.timing[0].x), 1, "上升沿相位那条不是高电平")
@@ -612,7 +612,7 @@ func test_tick_splits_beat_into_two_phases() -> void:
 	assert_almost_eq(float(tick.get_phase_frac()), 0.0, 0.001, "刚发完上升沿，相位进度应当归零")
 
 	#再跑半拍的四分之一：相位进度要能跟上（红线靠它把最新一格慢慢画出来）
-	tick._physics_process(0.0625)
+	tick.manual_advance(0.0625)
 	assert_almost_eq(float(tick.get_phase_frac()), 0.5, 0.05, "相位进度没跟上物理时间")
 	assert_eq(e.timing.size(), 1, "没到下降沿就不该再落样本")
 
@@ -749,7 +749,7 @@ func test_tick_reports_actual_hz() -> void:
 	tick.set_period(0.02)                  # 50Hz
 	tick.bind_entity_system(_sys)
 	for i in 20:
-		tick._physics_process(0.0167)
+		tick.manual_advance(0.0167)
 	assert_almost_eq(float(tick.get_actual_hz()), 50.0, 2.5,
 			"实际刷新率与设定值不符")
 
@@ -761,7 +761,7 @@ func test_tick_actual_hz_drops_when_limited() -> void:
 	tick.set_period(0.02)
 	tick.bind_entity_system(_sys)
 	for i in 40:
-		tick._physics_process(0.0167)
+		tick.manual_advance(0.0167)
 	assert_gt(tick.get_slow_scale(), 1.0, "超预算了却没降频")
 	assert_lt(float(tick.get_actual_hz()), 50.0, "降频后实际刷新率没降")
 
@@ -773,7 +773,7 @@ func test_tick_pause_clears_actual_hz() -> void:
 	tick.set_period(0.02)
 	tick.bind_entity_system(_sys)
 	for i in 20:
-		tick._physics_process(0.0167)
+		tick.manual_advance(0.0167)
 	assert_gt(float(tick.get_actual_hz()), 0.0, "跑了一段却没统计出刷新率")
 	tick.pause()
 	assert_eq(float(tick.get_actual_hz()), 0.0, "暂停后实际刷新率没清零")

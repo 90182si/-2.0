@@ -60,3 +60,9 @@ static func is_active(state: int) -> bool:
 ## 是否处于"需要清理资源"的状态（stop() 是否真的有事可做）。
 static func needs_cleanup(state: int) -> bool:
 	return state == RUNNING or state == STARTING or state == FAILED
+
+
+## 是否已进入终态（不会再自行变化，需要外部动作才能离开）。
+## 用途：注册表在启动失败后判断"这个模块是否还需要人工重试"。
+static func is_terminal(state: int) -> bool:
+	return state == STOPPED or state == FAILED

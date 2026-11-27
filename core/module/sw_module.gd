@@ -40,8 +40,21 @@ extends RefCounted
 
 ## 模块当前状态（SWModuleState 常量）
 var state: int = SWModuleState.UNINITIALIZED
-## 是否被临时禁用（enable=false 时仍 RUNNING，但不处理命令/帧回调）
-var enabled: bool = true
+
+## 是否被临时禁用（enable=false 时仍 RUNNING，但不处理命令/帧回调）。
+##
+## 用 getter/setter 属性而不是裸露字段的理由：外部大量代码写 `module.enabled = false`，
+## 若只是个字段，赋值就绕过了"卸载命令处理器"这一步，模块禁用后命令照样能打进来。
+## 做成属性后，赋值与 set_enabled() 走同一段逻辑，两种写法行为完全一致。
+##
+## 注意（GDScript 限制）：**子类不能重新声明 var enabled**——父类已声明成员，
+## 子类重复声明会报 "Member already exists in parent class"。子类要挂到开关上，
+## 覆写 `_on_enable_changed()` 钩子。
+var enabled: bool = true:
+	get:
+		return _is_enabled()
+	set(value):
+		_set_enabled_internal(value)
 
 # 注入依赖（set_context 设置，测试时可为 null）
 var _event_bus: SWEventBus = null
@@ -53,6 +66,8 @@ var _teardown: Array = []
 var _event_handles: Array = []
 # command_id -> Callable，保留处理器本体以便 set_enabled(false/true) 时卸载/重挂
 var _registered_commands: Dictionary = {}
+# enabled 的真实存储位（属性 getter/setter 读写它，避免 setter 内自赋值递归）
+var _enabled_flag: bool = true
 # 启动失败原因（调试面板显示）
 var _last_error: String = ""
 
@@ -106,8 +121,13 @@ func _on_enable_changed(_enabled: bool) -> void:
 ## @param event_bus  全局事件总线
 ## @param dispatcher 全局命令分发器
 func set_context(event_bus: SWEventBus, dispatcher: SWCommandDispatcher) -> void:
+	var had_dispatcher: bool = _dispatcher != null
 	_event_bus = event_bus
 	_dispatcher = dispatcher
+	# 运行中的模块从"没有分发器"变为"有分发器"：把启动期攒下的处理器补挂上去。
+	# 这是独立使用模块（先 start 后注入上下文）的唯一正确顺序，缺了这步命令会永远失效。
+	if dispatcher != null and not had_dispatcher and state == SWModuleState.RUNNING and _enabled_flag:
+		_reattach_commands()
 
 
 ## 启动模块（幂等）。
@@ -187,15 +207,7 @@ func reset() -> void:
 ## 临时启用/禁用（不销毁资源）。
 ## 禁用的模块：不再响应命令（分发器侧 unregister），仍可被订阅的事件触达与否由子类决定。
 func set_enabled(value: bool) -> void:
-	if enabled == value:
-		return
-	enabled = value
-	if state == SWModuleState.RUNNING:
-		if enabled:
-			_reattach_commands()
-		else:
-			_detach_commands()
-	_safe_on_enable_changed(value)
+	_set_enabled_internal(value)
 
 
 ## 当前是否可用（运行中 且 未被禁用）。子类在自己的命令处理器开头应检查它。
@@ -244,7 +256,12 @@ func listen(topic: StringName, callback: Callable, filter: Callable = Callable()
 ## @return true = 注册成功
 func register_command(command_id: StringName, handler: Callable) -> bool:
 	if _dispatcher == null:
-		push_error("[SWModule] %s 未注入命令分发器就 register_command()" % module_id())
+		# 没接命令系统时**只登记不挂载**，不算错误。
+		# 理由：模块必须能脱离引擎单独 new + start（纯逻辑测试、工具脚本、空场景）。
+		# 这时命令无处可挂是正常状态；等 set_context() 注入分发器后，
+		# _reattach_commands() 会把这里攒下的处理器一次性挂上去。
+		# 早期实现直接 push_error，导致"独立使用模块"的场景刷满错误日志。
+		_registered_commands[command_id] = handler
 		return false
 	if not _dispatcher.register(command_id, handler, module_id()):
 		return false
@@ -290,7 +307,33 @@ func command_dispatcher() -> SWCommandDispatcher:
 
 
 #region 内部实现
+## 读 enabled（属性 getter 调它）。
+func _is_enabled() -> bool:
+	return _enabled_flag
+
+
+## 写 enabled（属性 setter 与 set_enabled 都走这里，保证两条路径行为一致）。
+func _set_enabled_internal(value: bool) -> void:
+	# 幂等短路：重复设同一个值不做任何事（否则会反复挂/卸命令处理器）
+	if _enabled_flag == value:
+		return
+	_enabled_flag = value
+	# 只有运行中的模块才需要动命令注册表；未启动的模块在 _on_start 时才注册
+	if state == SWModuleState.RUNNING:
+		if _enabled_flag:
+			_reattach_commands()
+		else:
+			_detach_commands()
+	_safe_on_enable_changed(_enabled_flag)
+
+
 func _safe_on_start() -> bool:
+	# start() 已经先把 state 置成 STARTING，而 `enabled` 这个开关的语义是
+	# "**运行中**临时禁用"（见字段注释）。因此进入启动钩子前一律把闸门摆回打开：
+	# 否则在"构造期就有人把 enabled 读/写了一次"的场景里（例如测试在 add_child 之前
+	# 读过 enabled），启动出来的模块会带着一个 false 的闸门，永远不干活。
+	if not _enabled_flag:
+		_enabled_flag = true
 	return bool(_on_start())
 
 func _safe_on_stop() -> void:
