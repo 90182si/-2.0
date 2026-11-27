@@ -21,7 +21,7 @@ extends RefCounted
 ##   排查"谁在监听这个事件"时不必翻全项目。
 ## ---------------------------------------------------------------------------
 
-# region 模块生命周期（由 core/module/sw_module.gd 基类统一发射）
+# region 模块生命周期（由 core/lifecycle/sw_module.gd 基类统一发射）
 ## 模块启动成功。载荷：{module_id: StringName, state: int}
 const MODULE_STARTED := &"module.started"
 ## 模块已停止（含主动 stop 与场景卸载）。载荷：{module_id: StringName, state: int}

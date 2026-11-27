@@ -1,12 +1,12 @@
 # ==============================================================================
-# 文件：core/module/sw_module.gd
+# 文件：core/lifecycle/sw_module.gd
 # 用途：模块生命周期基类。所有可独立启停的模块都继承它。
 #
 # 依赖：
-#   - core/module/sw_module_state.gd（状态枚举）
-#   - core/event/sw_event_bus.gd（事件总线，注入）
+#   - core/lifecycle/sw_module_state.gd（状态枚举）
+#   - core/event_bus/sw_event_bus.gd（事件总线，注入）
 #   - core/command/sw_command_dispatcher.gd（命令分发器，注入）
-#   - core/event/sw_event_names.gd（发 MODULE_* 生命周期事件）
+#   - core/event_bus/sw_event_names.gd（发 MODULE_* 生命周期事件）
 #   - 不依赖任何具体业务模块（这是它能当基类的前提）
 #
 # 设计要点：

@@ -7,7 +7,7 @@ class_name SWSceneKernel extends Node
 #
 # 依赖：
 #   - core/runtime/sw_engine_bootstrap.gd（事件总线 + 命令分发器 + 模块注册表）
-#   - core/module/sw_module.gd（模块基类）
+#   - core/lifecycle/sw_module.gd（模块基类）
 #   - core/system/sw_system_manager.gd（既有的帧驱动系统管理，未改造的旧系统仍走它）
 #
 # 为什么要有它（而不是让每个场景自己 new 一堆）：

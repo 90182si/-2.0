@@ -1,5 +1,5 @@
 # ==============================================================================
-# 文件：core/module/sw_module_ids.gd
+# 文件：core/lifecycle/sw_module_ids.gd
 # 用途：模块 ID 常量集中定义（模块注册表、事件 owner、命令 handler owner 都靠它）
 #
 # 依赖：无（纯常量）

@@ -58,10 +58,10 @@ func _ready() -> void:
 # _ready **之后**才建模块，模块来不及连上一个还不存在的系统；由"拥有信号的一端"
 # 负责转发，时序天然成立。两边都转会导致同一次点击发两次事件（比如存档弹两次框），
 # 所以用 _layer_bridges_module() 二选一（判定规则写在模块里，图层只管"托管了才转"）。
-const HUD_SIGNAL_FORWARDS := preload("res://core/event/sw_hud_signal_forward.gd")
+const HUD_SIGNAL_FORWARDS := preload("res://core/event_bus/sw_hud_signal_forward.gd")
 const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
 
-const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
+const SIGNAL_BRIDGE := preload("res://core/event_bus/sw_signal_bridge.gd")
 var _hooked_system: SWLayerSystem = null
 var _module_hooks: Array = []
 

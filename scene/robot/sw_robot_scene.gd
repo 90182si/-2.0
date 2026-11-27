@@ -24,8 +24,8 @@ const SPLIT_SCENE_PATH: String = "res://scene/split/sw_split_scene.tscn"
 #与实体摆位存档分开：视野是相机的事，实体系统不该知道相机
 const VIEW_STATE_PATH: String = "user://saves/_robot_view.json"
 #事件名枚举与载荷取值助手：场景根订阅实体层事件、下发命令时用
-const EV := preload("res://core/event/sw_event_names.gd")
-const SWPayload := preload("res://core/event/sw_payload.gd")
+const EV := preload("res://core/event_bus/sw_event_names.gd")
+const SWPayload := preload("res://core/event_bus/sw_payload.gd")
 const SWCommandIds := preload("res://core/command/sw_command_ids.gd")
 const SWCommandBase := preload("res://core/command/sw_command_base.gd")
 

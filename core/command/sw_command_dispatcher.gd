@@ -4,8 +4,8 @@
 #
 # 依赖：
 #   - core/command/sw_command.gd（命令基类）
-#   - core/event/sw_event_bus.gd（发 COMMAND_* 事件；由外部注入，可为 null）
-#   - core/event/sw_event_names.gd（事件名常量）
+#   - core/event_bus/sw_event_bus.gd（发 COMMAND_* 事件；由外部注入，可为 null）
+#   - core/event_bus/sw_event_names.gd（事件名常量）
 #
 # 设计要点：
 #   1. **单一入口**：外部（HUD / 快捷键 / 场景脚本 / 测试）只调 dispatch(命令)，

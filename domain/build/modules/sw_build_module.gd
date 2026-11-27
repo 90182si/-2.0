@@ -1,14 +1,14 @@
 # ==============================================================================
-# 文件：view/build/modules/sw_build_module.gd
+# 文件：domain/build/modules/sw_build_module.gd
 # 用途：**建筑层模块**。把 SWBuildLayerSystem（建筑增删/框选/剪贴板/后台分片任务/
 #       时钟与 IO 端口/电路重建）包进统一的 SWModule 生命周期，让它的输入输出
 #       全部走「命令系统 + 事件总线」。
 #
 # 依赖（全部为基类 + 契约，业务对象由外部注入）：
-#   - core/module/sw_module.gd              模块基类（生命周期 / 状态机 / 自动回收）
+#   - core/lifecycle/sw_module.gd              模块基类（生命周期 / 状态机 / 自动回收）
 #   - core/command/sw_command_ids.gd        本模块注册的命令 ID
-#   - core/event/sw_event_names.gd          发布/订阅的事件名
-#   - core/event/sw_payload.gd              payload/args 取值助手
+#   - core/event_bus/sw_event_names.gd          发布/订阅的事件名
+#   - core/event_bus/sw_payload.gd              payload/args 取值助手
 #   - 注入：view/build/sw_build_layer_system.gd（被包装对象，**不 import**）
 #
 # 数据流（重构后的目标形态）：
@@ -34,9 +34,9 @@ const ARG_POSITIONS: StringName = &"positions"
 const ARG_REPLACE: StringName = &"replace"
 const ARG_RECT: StringName = &"rect"
 ## 完成通知类信号的转发表（与 SWBuildLayer 共用同一份数据，避免两处漂移）
-const BUILD_SIGNAL_FORWARDS := preload("res://core/event/sw_build_signal_forward.gd")
+const BUILD_SIGNAL_FORWARDS := preload("res://core/event_bus/sw_build_signal_forward.gd")
 ## 信号适配器：把"Godot 系统信号"接到本模块的 _publish_signal（见该文件头的坑位说明）。
-const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
+const SIGNAL_BRIDGE := preload("res://core/event_bus/sw_signal_bridge.gd")
 
 ## 被包装的建筑层系统（SWBuildLayerSystem）。鸭子类型调用，原因同手持层模块。
 var layer_system = null
@@ -474,7 +474,7 @@ func _on_load_progress(percent: float, text: String) -> void:
 ##   1. 图层托管时：SWBuildLayer._forward_system_signal() -> 这里；
 ##   2. 未托管时（测试里手工 new 的系统）：本模块 _install_bridges() 自己连系统信号 -> 这里。
 ##
-## @param key 系统信号名（见 core/event/sw_build_signal_forward.gd 的 LIST）
+## @param key 系统信号名（见 core/event_bus/sw_build_signal_forward.gd 的 LIST）
 ## @param a 该信号的第一个参数（信号声明顺序）
 func _publish_signal(key: StringName, a = null, _b = null, _c = null) -> void:
 	if not is_active():

@@ -1,11 +1,11 @@
 # ==============================================================================
-# 文件：core/event/sw_signal_bridge.gd
+# 文件：core/event_bus/sw_signal_bridge.gd
 # 用途：把「Godot 系统信号」适配成「总线事件转发」的**唯一**工具函数。
 #
 # 依赖：无（纯函数 + Godot 基础类型）。
 # 被谁用：view/hold/sw_hold_layer.gd、view/build/sw_build_layer.gd、
 #          view/hud/sw_hud_layer.gd（托管模式下的图层转发），
-#          view/hold/modules/sw_hold_module.gd（非托管模式下的模块自连）。
+#          domain/hold/modules/sw_hold_module.gd（非托管模式下的模块自连）。
 #
 # ------------------------------------------------------------------------------
 # 为什么需要它（这是一个真实踩过的坑，务必读懂再动）：

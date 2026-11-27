@@ -3,9 +3,9 @@
 # 用途：模块注册表与生命周期编排器。统一管理所有模块的注册、启动、停止、查询。
 #
 # 依赖：
-#   - core/module/sw_module.gd（模块基类）
-#   - core/module/sw_module_state.gd（状态枚举）
-#   - core/event/sw_event_bus.gd 与 core/command/sw_command_dispatcher.gd（通过 register 时注入给模块）
+#   - core/lifecycle/sw_module.gd（模块基类）
+#   - core/lifecycle/sw_module_state.gd（状态枚举）
+#   - core/event_bus/sw_event_bus.gd 与 core/command/sw_command_dispatcher.gd（通过 register 时注入给模块）
 #   - 不依赖任何具体业务模块
 #
 # 设计要点：

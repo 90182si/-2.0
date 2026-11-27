@@ -33,10 +33,10 @@ var _systemManager: SWSystemManager = null
 # 图层节点 -> 引擎模块：图层需要发总线事件时用它找到"自己的模块"。
 # 这里**只建实例并注入系统**，注册与启动交给场景内核（SWSceneKernel）——
 # 装配层不决定"谁先启动"，那是注册表按依赖拓扑排序的事。
-const HOLD_MODULE := preload("res://view/hold/modules/sw_hold_module.gd")
-const BUILD_MODULE := preload("res://view/build/modules/sw_build_module.gd")
-const HUD_MODULE := preload("res://view/hud/modules/sw_hud_module.gd")
-const ENTITY_MODULE := preload("res://domain/entity/modules/sw_entity_module.gd")
+const HOLD_MODULE := preload("res://domain/hold/modules/sw_hold_module.gd")
+const BUILD_MODULE := preload("res://domain/build/modules/sw_build_module.gd")
+const HUD_MODULE := preload("res://domain/hud/modules/sw_hud_module.gd")
+const ENTITY_MODULE := preload("res://entity/modules/sw_entity_module.gd")
 var hold_module: SWHoldModule = null
 var build_module: SWBuildModule = null
 var hud_module: SWHudModule = null

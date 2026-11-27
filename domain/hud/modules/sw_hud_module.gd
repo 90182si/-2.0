@@ -1,16 +1,16 @@
 class_name SWHudModule extends SWModule
 # =============================================================================
-# 文件：view/hud/modules/sw_hud_module.gd
+# 文件：domain/hud/modules/sw_hud_module.gd
 # 用途：HUD 层的引擎模块。把 SWHudLayerSystem 里"玩家意图"的那几个信号翻成事件，
 #       把"HUD 显示刷新"那几件事包成命令，让 HUD 与建筑层 / 电路 / 存档彻底解耦。
 #
 # 依赖（单向，全部向下）：
-#   core/module/sw_module.gd          模块基类（状态机 + 命令注册 + 事件订阅记账）
-#   core/module/sw_module_ids.gd      模块 ID 枚举
+#   core/lifecycle/sw_module.gd          模块基类（状态机 + 命令注册 + 事件订阅记账）
+#   core/lifecycle/sw_module_ids.gd      模块 ID 枚举
 #   core/command/sw_command_ids.gd    命令 ID 枚举
-#   core/event/sw_event_names.gd      事件名枚举
-#   core/event/sw_payload.gd          载荷取值助手
-#   core/event/sw_hud_signal_forward.gd  需要转发的 HUD 信号白名单
+#   core/event_bus/sw_event_names.gd      事件名枚举
+#   core/event_bus/sw_payload.gd          载荷取值助手
+#   core/event_bus/sw_hud_signal_forward.gd  需要转发的 HUD 信号白名单
 #   domain/build/define/sw_build_tool_catalog.gd  工具资源反查 ID
 #
 # 被谁依赖：只有 core/manager/sw_layer_manager.gd（装配层）会 new 它，
@@ -27,9 +27,9 @@ class_name SWHudModule extends SWModule
 #      这样 view/hud 与 view/hud/modules 之间不会产生编译期互相 preload。
 # =============================================================================
 
-const PAYLOAD := preload("res://core/event/sw_payload.gd")
+const PAYLOAD := preload("res://core/event_bus/sw_payload.gd")
 const TOOL_CATALOG := preload("res://domain/build/define/sw_build_tool_catalog.gd")
-const HUD_FORWARDS := preload("res://core/event/sw_hud_signal_forward.gd")
+const HUD_FORWARDS := preload("res://core/event_bus/sw_hud_signal_forward.gd")
 
 ## 桥接用的信号名常量。**必须**与 SWHudSignalForward.LIST 完全一致。
 ## 之所以在这里再抄一份而不是直接引用 LIST：connect 需要的是字面量常量，

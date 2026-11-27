@@ -3,9 +3,9 @@
 # 用途：核心框架自检脚本（headless 可运行，不依赖场景树 / GUT）
 #
 # 依赖：
-#   - core/event/sw_event_bus.gd、sw_event_names.gd
+#   - core/event_bus/sw_event_bus.gd、sw_event_names.gd
 #   - core/command/sw_command.gd、sw_command_dispatcher.gd、sw_command_ids.gd
-#   - core/module/sw_module.gd、sw_module_state.gd
+#   - core/lifecycle/sw_module.gd、sw_module_state.gd
 #   - core/registry/sw_module_registry.gd
 #   - core/runtime/sw_engine_bootstrap.gd
 #

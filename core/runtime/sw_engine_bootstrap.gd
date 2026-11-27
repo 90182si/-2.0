@@ -4,11 +4,11 @@
 #       并把它们分发给所有模块。它是全局唯一的装配点（composition root）。
 #
 # 依赖：
-#   - core/event/sw_event_bus.gd
+#   - core/event_bus/sw_event_bus.gd
 #   - core/command/sw_command_dispatcher.gd
 #   - core/registry/sw_module_registry.gd
-#   - core/module/sw_module.gd
-#   - core/event/sw_event_names.gd（发引导完成事件）
+#   - core/lifecycle/sw_module.gd
+#   - core/event_bus/sw_event_names.gd（发引导完成事件）
 #   - 不依赖任何业务模块（业务模块由场景侧注册进来）
 #
 # 为什么需要它：

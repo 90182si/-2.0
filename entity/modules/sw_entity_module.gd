@@ -1,18 +1,18 @@
 class_name SWEntityModule extends SWModule
 # =============================================================================
-# 文件：domain/entity/modules/sw_entity_module.gd
+# 文件：entity/modules/sw_entity_module.gd
 # 用途：机器人场景的**实体层引擎模块**。包装 SWEntityLayerSystem（3500+ 行、负责
 #       机器人/箱子/LED/MCU 的增删改查、选中、电路绑定、逐拍推进与渲染刷新），
 #       把它改造成"命令执行者 + 事件发布者"，使场景根 / HUD / 手持层都不必直接认识它。
 #
 # 依赖（全部向下，无反向引用）：
-#   core/module/sw_module.gd              模块基类（状态机 + 命令注册 + 订阅记账）
-#   core/module/sw_module_ids.gd          模块 ID 枚举
+#   core/lifecycle/sw_module.gd              模块基类（状态机 + 命令注册 + 订阅记账）
+#   core/lifecycle/sw_module_ids.gd          模块 ID 枚举
 #   core/command/sw_command_ids.gd        命令 ID 枚举
-#   core/event/sw_event_names.gd          事件名枚举
-#   core/event/sw_payload.gd              载荷取值助手
-#   core/event/sw_entity_signal_forward.gd 实体层信号白名单（与图层侧共用）
-#   core/event/sw_signal_bridge.gd        信号→事件适配器（避免 bind 参数错位）
+#   core/event_bus/sw_event_names.gd          事件名枚举
+#   core/event_bus/sw_payload.gd              载荷取值助手
+#   core/event_bus/sw_entity_signal_forward.gd 实体层信号白名单（与图层侧共用）
+#   core/event_bus/sw_signal_bridge.gd        信号→事件适配器（避免 bind 参数错位）
 #
 # 被谁依赖：只有装配侧（SWLayerManager / SWRobotScene）会 new 它并注入系统。
 #
@@ -30,9 +30,9 @@ class_name SWEntityModule extends SWModule
 #      世界数据不该因为停一个模块就消失；重新 start() 一切照旧。
 # =============================================================================
 
-const PAYLOAD := preload("res://core/event/sw_payload.gd")
-const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
-const ENTITY_FORWARDS := preload("res://core/event/sw_entity_signal_forward.gd")
+const PAYLOAD := preload("res://core/event_bus/sw_payload.gd")
+const SIGNAL_BRIDGE := preload("res://core/event_bus/sw_signal_bridge.gd")
+const ENTITY_FORWARDS := preload("res://core/event_bus/sw_entity_signal_forward.gd")
 
 ## 命令参数键（集中定义，避免各处手写字符串拼错）。
 const ARG_BUILDS := &"builds"

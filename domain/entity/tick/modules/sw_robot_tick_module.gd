@@ -3,12 +3,12 @@
 # 用途：机器人统一节拍器的**核心实现**（纯逻辑，不依赖场景树）。
 #
 # 依赖：
-#   - core/module/sw_module.gd          模块生命周期基类
-#   - core/module/sw_module_ids.gd      模块 ID 常量
+#   - core/lifecycle/sw_module.gd          模块生命周期基类
+#   - core/lifecycle/sw_module_ids.gd      模块 ID 常量
 #   - core/command/sw_command_ids.gd    命令 ID 常量（ROBOT_*）
 #   - core/command/sw_command_base.gd   函数式命令
-#   - core/event/sw_event_names.gd      事件名（ENTITY_BEAT_PHASE / ENTITY_TICK_STATE_CHANGED）
-#   - core/event/sw_payload.gd          事件载荷取值助手
+#   - core/event_bus/sw_event_names.gd      事件名（ENTITY_BEAT_PHASE / ENTITY_TICK_STATE_CHANGED）
+#   - core/event_bus/sw_payload.gd          事件载荷取值助手
 #   - 不依赖场景节点、不依赖 SWEntityLayerSystem 的具体类型（entity_system 是鸭子类型）
 #
 # 为什么把实现从 Node 里拆出来：

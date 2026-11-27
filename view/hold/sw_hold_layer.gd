@@ -1,7 +1,7 @@
 class_name SWHoldLayer extends SWLayer
 
 # 信号转发表（契约层数据）：图层与手持层模块共用同一份清单，避免两处漂移
-const HOLD_SIGNAL_FORWARDS := preload("res://core/event/sw_hold_signal_forward.gd")
+const HOLD_SIGNAL_FORWARDS := preload("res://core/event_bus/sw_hold_signal_forward.gd")
 # 装配层：只在"取本图层对应的模块"时用到一个静态查询，不产生反向依赖
 #（SWLayerManager 引用图层与模块，图层引用它的静态方法，C#/GDScript 都不构成循环实例化）
 const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
@@ -170,7 +170,7 @@ func _ready() -> void:
 # 为什么要判 managed_by_layer_manager：
 #   没有装配层时（测试里手工 new 的系统、或图层被单独拖进场景）模块会自己连
 #   系统信号；若两边都转，同一事件会被投递两遍。
-const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
+const SIGNAL_BRIDGE := preload("res://core/event_bus/sw_signal_bridge.gd")
 var _hooked_system: SWLayerSystem = null
 # 每条转发记录 {signal, callable}，_exit_tree 时精确断开
 var _module_hooks: Array = []

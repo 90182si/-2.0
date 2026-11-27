@@ -3,7 +3,7 @@
 # 用途：模块生命周期接口契约。
 #
 # 依赖：
-#   - core/module/sw_module_state.gd（状态常量）
+#   - core/lifecycle/sw_module_state.gd（状态常量）
 #
 # 契约内容（最小可启停单元）：
 #   set_context(bus, dispatcher) -> void

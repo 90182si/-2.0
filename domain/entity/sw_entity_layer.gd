@@ -52,8 +52,8 @@ func _ready() -> void:
 # **之后**才建模块，模块来不及连上一个还不存在的系统；由"拥有信号的一端"负责转发，
 # 时序天然成立。两边都转会导致一次选择发两次事件，所以用 _layer_bridges_module()
 # 二选一（判定规则写在模块里，图层只管"托管了才转"）。
-const ENTITY_SIGNAL_FORWARDS := preload("res://core/event/sw_entity_signal_forward.gd")
-const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
+const ENTITY_SIGNAL_FORWARDS := preload("res://core/event_bus/sw_entity_signal_forward.gd")
+const SIGNAL_BRIDGE := preload("res://core/event_bus/sw_signal_bridge.gd")
 const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
 
 var _hooked_system: SWLayerSystem = null

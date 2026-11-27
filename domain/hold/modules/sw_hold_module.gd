@@ -1,14 +1,14 @@
 # ==============================================================================
-# 文件：view/hold/modules/sw_hold_module.gd
+# 文件：domain/hold/modules/sw_hold_module.gd
 # 用途：**手持层模块**。把 SWHoldLayerSystem（手持预览 / 放置擦除输入 / 电线拖拽
 #       规划 / 框选）包进统一的 SWModule 生命周期，并把它的对外通信全部改走
 #       「命令系统 + 事件总线」。
 #
 # 依赖（均为"注入"，不直接 new / 不直接引用对方实现）：
-#   - core/module/sw_module.gd             模块基类（生命周期 / 状态机 / 自动回收）
+#   - core/lifecycle/sw_module.gd             模块基类（生命周期 / 状态机 / 自动回收）
 #   - core/command/sw_command_ids.gd       本模块注册的命令 ID
-#   - core/event/sw_event_names.gd         本模块发布与订阅的事件名
-#   - core/event/sw_payload.gd             payload/args 取值助手
+#   - core/event_bus/sw_event_names.gd         本模块发布与订阅的事件名
+#   - core/event_bus/sw_payload.gd             payload/args 取值助手
 #   - domain/build/define/sw_build_tool_catalog.gd  工具 ID <-> .tres 资源翻译
 #   - 注入：view/hold/sw_hold_layer_system.gd（被包装的业务对象，本模块**不**import它）
 #
@@ -34,7 +34,7 @@ extends SWModule
 ## 工具目录：把 StringName 工具 ID 翻译成 SWBuildDefine（.tres 资源）。
 const TOOL_CATALOG := preload("res://domain/build/define/sw_build_tool_catalog.gd")
 ## 信号适配器：把"Godot 系统信号"接到本模块的 _publish_signal（见该文件头的坑位说明）。
-const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
+const SIGNAL_BRIDGE := preload("res://core/event_bus/sw_signal_bridge.gd")
 ## 放置批/擦除批在 payload 里的键名（与建筑层订阅方约定的契约）。
 const ARG_BUILDS: StringName = &"builds"
 const ARG_POSITIONS: StringName = &"positions"
