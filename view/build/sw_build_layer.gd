@@ -37,6 +37,7 @@ func _ready() -> void:
 const BUILD_SIGNAL_FORWARDS := preload("res://core/event/sw_build_signal_forward.gd")
 const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
 
+const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
 var _hooked_system: SWLayerSystem = null
 var _module_hooks: Array = []
 
@@ -50,7 +51,7 @@ func _install_module_hooks() -> void:
 	for signal_name: StringName in BUILD_SIGNAL_FORWARDS.LIST:
 		if not _hooked_system.has_signal(signal_name):
 			continue
-		var cb := Callable(self, "_forward_system_signal").bind(signal_name)
+		var cb := SIGNAL_BRIDGE.make(_hooked_system, signal_name, Callable(self, "_forward_publish"))
 		_hooked_system.connect(signal_name, cb)
 		_module_hooks.append({ "signal": signal_name, "callable": cb })
 
@@ -65,10 +66,10 @@ func _remove_module_hooks() -> void:
 	_hooked_system = null
 
 ## 统一转发入口：翻译规则在建筑层模块里（唯一实现）。
-func _forward_system_signal(a = null, b = null, c = null, signal_name: StringName = &"") -> void:
+func _forward_publish(key: StringName, a = null, b = null, c = null) -> void:
 	var module = LAYER_MANAGER.find_module_of(self)
 	if module != null and module.has_method("_publish_signal"):
-		module.call("_publish_signal", signal_name, a, b, c)
+		module.call("_publish_signal", key, a, b, c)
 
 func _exit_tree() -> void:
 	_remove_module_hooks()

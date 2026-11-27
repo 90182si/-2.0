@@ -168,6 +168,7 @@ func _ready() -> void:
 # 为什么要判 managed_by_layer_manager：
 #   没有装配层时（测试里手工 new 的系统、或图层被单独拖进场景）模块会自己连
 #   系统信号；若两边都转，同一事件会被投递两遍。
+const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
 var _hooked_system: SWLayerSystem = null
 # 每条转发记录 {signal, callable}，_exit_tree 时精确断开
 var _module_hooks: Array = []
@@ -188,7 +189,7 @@ func _install_module_hooks() -> void:
 	for signal_name: StringName in _MODULE_SIGNAL_FORWARD:
 		if not _hooked_system.has_signal(signal_name):
 			continue
-		var cb := Callable(self, "_forward_system_signal").bind(signal_name)
+		var cb := SIGNAL_BRIDGE.make(_hooked_system, signal_name, Callable(self, "_forward_publish"))
 		_hooked_system.connect(signal_name, cb)
 		_module_hooks.append({ "signal": signal_name, "callable": cb })
 
@@ -204,10 +205,10 @@ func _remove_module_hooks() -> void:
 
 ## 统一转发入口：把系统信号的散参数交给模块翻译成事件。
 ## 这里只负责"找到模块"，翻译规则全部在模块里（唯一的一处实现）。
-func _forward_system_signal(a = null, b = null, c = null, signal_name: StringName = &"") -> void:
+func _forward_publish(key: StringName, a = null, b = null, c = null) -> void:
 	var module = get_module()
 	if module != null and module.has_method("_publish_signal"):
-		module.call("_publish_signal", signal_name, a, b, c)
+		module.call("_publish_signal", key, a, b, c)
 
 ## 取本图层对应的引擎模块（由装配层注入；没有装配层时为 null）。
 func get_module():

@@ -143,3 +143,18 @@ const SCENE_ENTER_SPLIT := &"scene.enter_split"
 ## 退出分屏。
 const SCENE_RETURN_FROM_SPLIT := &"scene.return_from_split"
 # endregion
+
+# region HUD 层
+## 右上角「建筑信息」表达式面板开关。args: {enabled: bool}
+const HUD_SET_EXPR_ENABLED := &"hud.set_expr_enabled"
+## 弹出接口元件改名面板。args: {build: SWBuildItemDefine}
+const HUD_SHOW_IO_NAME_PANEL := &"hud.show_io_name_panel"
+## 收起接口元件改名面板。args: {}
+const HUD_HIDE_IO_NAME_PANEL := &"hud.hide_io_name_panel"
+## 刷新右上角悬浮表达式面板。args: {build: SWBuildItemDefine}（build 为 null 即收起）
+##
+## 为什么 HUD 的"通知"也做成命令而不是事件：HUD 只负责显示，刷新面板是外部主动
+## 下发的一次动作（谁触发就谁负责下发），入队后天然获得"帧内顺序 + 可被拒绝 + 可被
+## 记录"三个好处；只有 HUD 主动产生的"用户意图"才走事件（见 SWHudModule 的发声部分）。
+const HUD_REFRESH_EXPR := &"hud.refresh_expr"
+# endregion

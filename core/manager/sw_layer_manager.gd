@@ -31,8 +31,10 @@ var _systemManager: SWSystemManager = null
 # 装配层不决定"谁先启动"，那是注册表按依赖拓扑排序的事。
 const HOLD_MODULE := preload("res://view/hold/modules/sw_hold_module.gd")
 const BUILD_MODULE := preload("res://view/build/modules/sw_build_module.gd")
+const HUD_MODULE := preload("res://view/hud/modules/sw_hud_module.gd")
 var hold_module: SWHoldModule = null
 var build_module: SWBuildModule = null
+var hud_module: SWHudModule = null
 ## 图层节点 -> 模块（按节点实例索引，重入树也稳定）
 var _modules_by_view: Dictionary = {}
 #endregion
@@ -101,6 +103,11 @@ func _build_modules() -> void:
 		build_module.attach_system(buildSystem)
 		if buildLayer != null:
 			_modules_by_view[buildLayer] = build_module
+	if hudSystem != null and hud_module == null:
+		hud_module = HUD_MODULE.new()
+		hud_module.attach_system(hudSystem)
+		if hudLayer != null:
+			_modules_by_view[hudLayer] = hud_module
 
 ## 取某个图层对应的引擎模块（供图层发总线事件用；没有则返回 null）。
 ## @param layer 图层节点（SWHoldLayer / SWBuildLayer……）
@@ -116,7 +123,7 @@ func register_modules_to(kernel: SWSceneKernel) -> int:
 	if kernel == null:
 		return 0
 	var n := 0
-	for module in [hold_module, build_module]:
+	for module in [hold_module, build_module, hud_module]:
 		if module != null and kernel.register_module(module):
 			n += 1
 	return n
@@ -136,6 +143,7 @@ func _exit_tree() -> void:
 	#这里只丢引用，避免"装配层与内核各停一遍"导致重复清理
 	hold_module = null
 	build_module = null
+	hud_module = null
 	_modules_by_view.clear()
 	systems_by_view.clear()
 

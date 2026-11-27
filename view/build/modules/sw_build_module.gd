@@ -35,6 +35,8 @@ const ARG_REPLACE: StringName = &"replace"
 const ARG_RECT: StringName = &"rect"
 ## 完成通知类信号的转发表（与 SWBuildLayer 共用同一份数据，避免两处漂移）
 const BUILD_SIGNAL_FORWARDS := preload("res://core/event/sw_build_signal_forward.gd")
+## 信号适配器：把"Godot 系统信号"接到本模块的 _publish_signal（见该文件头的坑位说明）。
+const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
 
 ## 被包装的建筑层系统（SWBuildLayerSystem）。鸭子类型调用，原因同手持层模块。
 var layer_system = null
@@ -142,7 +144,9 @@ func _install_bridges() -> void:
 		for signal_name: StringName in BUILD_SIGNAL_FORWARDS.LIST:
 			if not layer_system.has_signal(signal_name):
 				continue
-			var sys_cb := Callable(self, "_on_system_signal").bind(signal_name)
+			var sys_cb := SIGNAL_BRIDGE.make(layer_system, signal_name, Callable(self, "_publish_signal"))
+			if not sys_cb.is_valid():
+				continue
 			layer_system.connect(signal_name, sys_cb)
 			_sys_bridges.append({ "signal": signal_name, "callable": sys_cb })
 	# 这些是**请求**语义的事件（手持层发出）：只有本模块认领。
@@ -198,13 +202,43 @@ func _remove_bridges() -> void:
 func _layer_bridges_module() -> bool:
 	if layer_system == null:
 		return false
-	var flag: Variant = layer_system.get("managed_by_layer_manager")
+	# 标记在**图层**（SWLayer 子类）上，不在系统上：系统是纯逻辑对象，不该知道谁装配了它。
+	var view_node: Variant = layer_system.get("view")
+	if view_node == null or not (view_node is Node):
+		return false
+	var flag: Variant = (view_node as Node).get("managed_by_layer_manager")
 	return flag is bool and flag == true
 
 
 ## 非托管模式下的系统信号回调：统一交给 _publish_signal 翻译。
-func _on_system_signal(a = null, b = null, c = null, key: StringName = &"") -> void:
-	_publish_signal(key, a, b, c)
+##
+## ⚠ **绝不加 key 参数**：Godot 的 Callable.bind() 永远把绑定参数**追加在最后**，
+## 所以 2 参数信号(tool_selected 之类)会派发成 (a, b, key) —— 绑定键落到 b 而不是
+## 第三个位置。写成交错的 (a, b, key) 会让 key 恒为空，match 全落 default，
+## 表现为"事件一个都不发"（曾踩过一次）。这里只接前三个实参，键由 _forward_system_signal
+## （绑定在最后一个位置，因为它的签名末尾正好是 key）负责。托管模式下图层走的是
+## _forward_system_signal(a, b, c, signal_name) —— 那个函数的 key 在第四位，与签名对齐，安全。
+func _on_system_signal(a = null, b = null, c = null) -> void:
+	push_warning("[SWBuildModule] 内部桥接回调被调用：托管模式下应由图层转发，"
+		+ "请检查 _layer_bridges_module() 判定与 _install_bridges() 的分支")
+	# 这里拿不到键名，但三个实参足以按形状区分：Array 只可能来自放置/擦除，
+	# Rect2 只可能来自框选，SWBuildItemDefine 只可能来自"编辑元件请求"。
+	# 之所以不直接 return：万一图层的 managed 标记还没置位，事件也要发得出去。
+	_publish_by_shape(a, b, c)
+
+
+## 按实参形状推断事件种类（仅在拿不到键名时的兜底）。
+func _publish_by_shape(a = null, b = null, c = null) -> void:
+	if a is Array:
+		# 放置：(builds, positions, replace) / 擦除：(positions,)
+		if b is Array:
+			_publish_signal(&"hold_idle_builds", a, b, c)
+		else:
+			_publish_signal(&"hold_remove_builds", a, null, null)
+	elif a is Rect2:
+		_publish_signal(&"select_builds_by_rect", a, null, null)
+	elif a != null:
+		_publish_signal(&"edit_build_requested", a, null, null)
 
 
 ## BUILD_PLACE：放置一批（模板 × 格子笛卡尔积）。切到系统线程里同步建立任务即可，

@@ -14,6 +14,15 @@ const ROBOT_SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
 const IO_CATALOG := preload("res://domain/circuit/io/sw_io_name_catalog.gd")
 var selTools:Array = []
 
+# 图层是否由装配层（SWLayerManager）托管：由 SWLayer._enter_tree 置位。
+#
+# 设计理由：本图层自己 _ready 就能跑（直接拖进场景就能用），但**不能**自己去碰
+# 命令系统与事件总线——那是模块的事。只有当装配层把它收进 SWLayerManager、
+# 由 SWLayerManager 建好对应的 SWHudModule 之后，"玩家的意图信号"才应该转成
+# 总线事件。用一个 has_method 能探测的标记位而不是直接引用 SWLayerManager，
+# 是为了让 view/hud 不依赖 core/manager（依赖方向始终是 装配层 -> 图层）。
+var managed_by_layer_manager: bool = false
+
 func _ready() -> void:
 	#只收本场景的工具栏按钮：分屏调试时两边的 HUD 同时在树里，
 	#直接 get_nodes_in_group 会把另一边的工具也接管（图标与点击都串）
@@ -36,6 +45,57 @@ func _ready() -> void:
 	_build_job_panel()
 	_build_expr_panel()
 	_build_io_panel()
+	#托管模式下把系统的事件信号转成总线事件（详见下方 region 注释）
+	_install_module_hooks()
+
+
+# =========================================================
+# 托管模式：把本图层系统的意图信号转成总线事件
+# =========================================================
+# 与 SWHoldLayer / SWBuildLayer 同一套做法，理由见那边的注释：装配层在本图层
+# _ready **之后**才建模块，模块来不及连上一个还不存在的系统；由"拥有信号的一端"
+# 负责转发，时序天然成立。两边都转会导致同一次点击发两次事件（比如存档弹两次框），
+# 所以用 _layer_bridges_module() 二选一（判定规则写在模块里，图层只管"托管了才转"）。
+const HUD_SIGNAL_FORWARDS := preload("res://core/event/sw_hud_signal_forward.gd")
+const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
+
+const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
+var _hooked_system: SWLayerSystem = null
+var _module_hooks: Array = []
+
+## 安装转发（幂等）。
+func _install_module_hooks() -> void:
+	if not managed_by_layer_manager:
+		return
+	if _hooked_system != null or layer_system == null:
+		return
+	_hooked_system = layer_system
+	for signal_name: StringName in HUD_SIGNAL_FORWARDS.LIST:
+		if not _hooked_system.has_signal(signal_name):
+			continue
+		var cb := SIGNAL_BRIDGE.make(_hooked_system, signal_name, Callable(self, "_forward_publish"))
+		_hooked_system.connect(signal_name, cb)
+		_module_hooks.append({ "signal": signal_name, "callable": cb })
+
+## 卸载转发（图层退出树时，此时系统对象仍有效）。
+func _remove_module_hooks() -> void:
+	if _hooked_system != null:
+		for row: Dictionary in _module_hooks:
+			var cb: Callable = row["callable"]
+			if _hooked_system.is_connected(row["signal"], cb):
+				_hooked_system.disconnect(row["signal"], cb)
+	_module_hooks.clear()
+	_hooked_system = null
+
+## 统一转发入口：翻译规则在 HUD 模块里（唯一实现）。
+func _forward_publish(key: StringName, a = null, b = null, c = null) -> void:
+	var module = LAYER_MANAGER.find_module_of(self)
+	if module != null and module.has_method("_publish_signal"):
+		module.call("_publish_signal", key, a, b, c)
+
+func _exit_tree() -> void:
+	_remove_module_hooks()
+	super._exit_tree()
 
 # ========== 左下角场景切换（只给电路场景用，机器人场景开关见下） ==========
 var scene_switch_enabled: bool = true

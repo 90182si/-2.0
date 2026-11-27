@@ -33,6 +33,8 @@ extends SWModule
 
 ## 工具目录：把 StringName 工具 ID 翻译成 SWBuildDefine（.tres 资源）。
 const TOOL_CATALOG := preload("res://domain/build/define/sw_build_tool_catalog.gd")
+## 信号适配器：把"Godot 系统信号"接到本模块的 _publish_signal（见该文件头的坑位说明）。
+const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
 ## 放置批/擦除批在 payload 里的键名（与建筑层订阅方约定的契约）。
 const ARG_BUILDS: StringName = &"builds"
 const ARG_POSITIONS: StringName = &"positions"
@@ -297,7 +299,11 @@ func _cmd_commit(ctx: Dictionary, _command: SWCommand) -> bool:
 func _layer_bridges_module() -> bool:
 	if layer_system == null:
 		return false
-	var flag: Variant = layer_system.get("managed_by_layer_manager")
+	# 标记在**图层**（SWLayer 子类）上，不在系统上：系统是纯逻辑对象，不该知道谁装配了它。
+	var view_node: Variant = layer_system.get("view")
+	if view_node == null or not (view_node is Node):
+		return false
+	var flag: Variant = (view_node as Node).get("managed_by_layer_manager")
 	return flag is bool and flag == true
 
 
@@ -307,13 +313,28 @@ func _install_bridges() -> void:
 	if _layer_bridges_module():
 		# 图层托管：转发由图层完成，模块只管订阅（不能重复投递）
 		return
+	# ⚠ 先置 _bridged 再连：connect 失败也**不要**回滚这个标志，
+	# 否则每次调用都会重连一遍已经连上的信号（重复投递），且排查时看不出问题。
+	# 真连不上的信号由 SWSignalBridge.make 返回空 Callable 自然跳过。
 	_bridged = true
 	for signal_name: StringName in _BRIDGE_SIGNALS:
 		if not layer_system.has_signal(signal_name):
 			continue
-		var cb := Callable(self, "_on_system_signal").bind(signal_name)
+		# ⚠ 必须用 SWSignalBridge 生成"参数个数与信号一致"的适配器，
+		# 不能直接 .bind(signal_name)：bind 的参数永远追加在最后，键会落到错误位置。
+		var cb := SIGNAL_BRIDGE.make(layer_system, signal_name, Callable(self, "_publish_signal"))
+		if not cb.is_valid():
+			continue
 		layer_system.connect(signal_name, cb)
 		_bridges.append({ "signal": signal_name, "callable": cb })
+
+
+## 惰性补桥：系统可能在模块 start() 之后才被注入（装配层建模块的时序就是如此）。
+## _on_system_signal 之外的任何入口都不该调用它；调用方应在本模块"每帧会被调到"的
+## 地方调一次（本模块没有帧钩子，所以由 attach_system / _on_start / 命令入口兜底）。
+func ensure_bridges() -> void:
+	if is_active() and not _layer_bridges_module() and _bridges.is_empty():
+		_install_bridges()
 
 
 func _remove_bridges() -> void:
@@ -345,16 +366,10 @@ const _BRIDGE_SIGNALS: Array[StringName] = [
 
 ## 统一回调：把 Godot 信号的散参数翻译成总线事件。
 ##
-## 为什么用一个入口而不是 10 个专用回调：桥接表与回调必须一一对应，
-## 分开写时最容易出现"表里加了、回调忘了"的漏发，而漏发是静默失败（最难查）。
-## 注意 `key` 由 bind 追加在最后，所以前面的位置参数要就着"最多三个"来写。
-func _on_system_signal(a = null, b = null, c = null, key: StringName = &"") -> void:
-	# 模块停止/禁用期间不再向总线转发：这正是"独立启停不波及别的模块"的落点。
-	# 注意这不影响系统自身继续响应输入——那由 SWSystemManager 的启停控制，
-	# 两者解耦：系统可以继续跑（画手持预览），只是不再对外广播事件。
-	if not is_active():
-		return
-	_publish_signal(key, a, b, c)
+## 注意：本函数**不再**从 bind 拿键（那样键会落到错误的参数位置，见 _bind_signal）。
+## 现在只剩一个用途——调试期的统一入口，键为空时直接忽略。
+func _on_system_signal(_a = null, _b = null, _c = null, _key: StringName = &"") -> void:
+	push_warning("[SWHoldModule] _on_system_signal 被直连调用：请改用 _bind_signal() 生成转发器")
 
 
 ## 信号参数 -> 总线事件（唯一的一处翻译逻辑，图层与模块两条路径共用）。

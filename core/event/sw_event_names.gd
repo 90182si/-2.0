@@ -147,3 +147,22 @@ const SAVE_LOADED := &"save.loaded"
 ## 场景模式切换（编辑/仿真/分屏）。载荷：{mode: String}
 const SCENE_MODE_CHANGED := &"scene.mode_changed"
 # endregion
+
+# region HUD 层
+## 玩家在工具栏点选了某个建筑工具（托盘里的 .tres）。
+## 载荷：{tool_id: StringName, build_define: SWBuildDefine, source}
+## tool_id 由 SWBuildToolCatalog 反查得到；找不到对应 ID 时为 SWBuildToolIds.NONE，
+## 消费方应忽略而不是报错 —— 允许美术直接在 res/ 里加新工具而不必先改枚举。
+const HUD_TOOL_SELECTED := &"hud.tool_selected"
+## 玩家点了存档按钮。载荷：{source}
+const HUD_SAVE_REQUESTED := &"hud.save_requested"
+## 玩家点了读档按钮。载荷：{source}
+const HUD_LOAD_REQUESTED := &"hud.load_requested"
+## 玩家在接口面板里给元件改名提交了。载荷：{build: SWBuildItemDefine, source}
+##
+## 注意：这里只是"用户提交了改名这个意图"，真正改网表的是电路（CIRCUIT_RENAME_PORT 命令）。
+## HUD 不知道电路存在，电路也不必知道 HUD 存在，两者只共享这个文件名。
+const HUD_IO_NAME_SUBMITTED := &"hud.io_name_submitted"
+## 玩家在接口面板里点了旋转端口。载荷：{build: SWBuildItemDefine, source}
+const HUD_IO_ROTATE_REQUESTED := &"hud.io_rotate_requested"
+# endregion
