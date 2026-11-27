@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cb0fkulmxfdf7"
-path="res://.godot/imported/移位寄存器.png-4c36d51279c0e09e9ee90770918e591d.ctex"
+path="res://.godot/imported/移位寄存器.png-ba84ed71ddf3c2e737ec0ec6695462ea.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://test/data/saves/移位寄存器.png"
-dest_files=["res://.godot/imported/移位寄存器.png-4c36d51279c0e09e9ee90770918e591d.ctex"]
+source_file="res://test/data/saves_sandbox/移位寄存器.png"
+dest_files=["res://.godot/imported/移位寄存器.png-ba84ed71ddf3c2e737ec0ec6695462ea.ctex"]
 
 [params]
 

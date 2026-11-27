@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b21givda77rea"
-path="res://.godot/imported/38译码器.png-a1f709b9706c5bdbffcccf2953bd14ba.ctex"
+path="res://.godot/imported/38译码器.png-dae6661aaebb8ee7bcd15982c47b3c22.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://test/data/saves/38译码器.png"
-dest_files=["res://.godot/imported/38译码器.png-a1f709b9706c5bdbffcccf2953bd14ba.ctex"]
+source_file="res://test/data/saves_sandbox/38译码器.png"
+dest_files=["res://.godot/imported/38译码器.png-dae6661aaebb8ee7bcd15982c47b3c22.ctex"]
 
 [params]
 

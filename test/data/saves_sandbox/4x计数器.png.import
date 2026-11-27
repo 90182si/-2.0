@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dy5gfcgk0sohv"
-path="res://.godot/imported/4x计数器.png-c353251cf3bc3bb085a4bb3d28233d66.ctex"
+path="res://.godot/imported/4x计数器.png-61f2e40c87f1d2611f9eff68e6b61cc0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://test/data/saves/4x计数器.png"
-dest_files=["res://.godot/imported/4x计数器.png-c353251cf3bc3bb085a4bb3d28233d66.ctex"]
+source_file="res://test/data/saves_sandbox/4x计数器.png"
+dest_files=["res://.godot/imported/4x计数器.png-61f2e40c87f1d2611f9eff68e6b61cc0.ctex"]
 
 [params]
 

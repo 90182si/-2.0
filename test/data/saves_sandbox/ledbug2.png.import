@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d3jpi3py6prdg"
-path="res://.godot/imported/ledbug2.png-471c503c756132de61c49ecc42693054.ctex"
+path="res://.godot/imported/ledbug2.png-e6f2d01848623baadfcaf721b566ff29.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://test/data/saves/ledbug2.png"
-dest_files=["res://.godot/imported/ledbug2.png-471c503c756132de61c49ecc42693054.ctex"]
+source_file="res://test/data/saves_sandbox/ledbug2.png"
+dest_files=["res://.godot/imported/ledbug2.png-e6f2d01848623baadfcaf721b566ff29.ctex"]
 
 [params]
 

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dh5nmy4xw2lll"
-path="res://.godot/imported/mcu1124.png-43ed0717300f203bd9b1ba0906bc5182.ctex"
+path="res://.godot/imported/mcu1124.png-0c463bf2652abdb24f2165e7f9540df9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://test/data/saves/mcu1124.png"
-dest_files=["res://.godot/imported/mcu1124.png-43ed0717300f203bd9b1ba0906bc5182.ctex"]
+source_file="res://test/data/saves_sandbox/mcu1124.png"
+dest_files=["res://.godot/imported/mcu1124.png-0c463bf2652abdb24f2165e7f9540df9.ctex"]
 
 [params]
 

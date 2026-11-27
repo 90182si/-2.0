@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0fhtphw7yvke"
-path="res://.godot/imported/加法器3.png-d673fe1964e60bc9bf01ac6d9c913a8b.ctex"
+path="res://.godot/imported/加法器3.png-ba74d39d3519a72d16295ce4762f4adc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://test/data/saves/加法器3.png"
-dest_files=["res://.godot/imported/加法器3.png-d673fe1964e60bc9bf01ac6d9c913a8b.ctex"]
+source_file="res://test/data/saves_sandbox/加法器3.png"
+dest_files=["res://.godot/imported/加法器3.png-ba74d39d3519a72d16295ce4762f4adc.ctex"]
 
 [params]
 

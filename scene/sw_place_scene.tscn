@@ -1,0 +1,60 @@
+[gd_scene format=3 uid="uid://cc82hoqvedswd"]
+
+[ext_resource type="Script" path="res://scene/sw_place_scene.gd" id="1_scene"]
+[ext_resource type="Script" uid="uid://cy6va8i6pjkxk" path="res://core/manager/sw_layer_manager.gd" id="2_lm"]
+[ext_resource type="Script" uid="uid://cq8ob084udlh6" path="res://layers/map/sw_map_layer.gd" id="3_map"]
+[ext_resource type="PackedScene" uid="uid://ds5xu8gs4pgd2" path="res://core/manager/sw_draw_manager.tscn" id="4_draw"]
+[ext_resource type="Script" uid="uid://c1mwu6jrj4mud" path="res://render/sw_render_node.gd" id="5_rnode"]
+[ext_resource type="PackedScene" uid="uid://dul3xb5alfuam" path="res://scene/entity/sw_entity_layer.tscn" id="6_ent"]
+[ext_resource type="Script" uid="uid://cnart3gf8r4gj" path="res://layers/hold/sw_hold_layer.gd" id="7_hold"]
+[ext_resource type="Script" uid="uid://dj2gxthmo4sqc" path="res://camera/sw_camera_2d.gd" id="8_cam"]
+[ext_resource type="Script" path="res://layers/hud/sw_place_hud_layer.gd" id="9_hud"]
+[ext_resource type="Resource" uid="uid://bysn6qa4xtydj" path="res://res/格子.tres" id="10_cell"]
+
+[node name="SWPlaceScene" type="Node" unique_id=522076370]
+script = ExtResource("1_scene")
+
+[node name="SWLayerManager" type="Node" parent="." unique_id=329746949]
+script = ExtResource("2_lm")
+
+[node name="SWMapLayer" type="Node" parent="." unique_id=1629670280 groups=["SWLayer"]]
+script = ExtResource("3_map")
+
+[node name="SWDrawManager" parent="SWMapLayer" unique_id=380207256 instance=ExtResource("4_draw")]
+useName = "Tiling"
+
+[node name="SWRenderNode" type="Node" parent="SWMapLayer" unique_id=1253148799]
+script = ExtResource("5_rnode")
+
+[node name="SWEntityLayer" parent="." unique_id=1378692824 groups=["SWLayer"] instance=ExtResource("6_ent")]
+
+[node name="SWHoldLayer" type="Node" parent="." unique_id=1025270074 groups=["SWLayer"]]
+script = ExtResource("7_hold")
+hold_shadow_define = ExtResource("10_cell")
+
+[node name="SWDrawManager2" parent="SWHoldLayer" unique_id=923841428 instance=ExtResource("4_draw")]
+useName = "Shadow"
+
+[node name="SWDrawManager" parent="SWHoldLayer" unique_id=587278694 instance=ExtResource("4_draw")]
+useName = "Hold"
+
+[node name="SelectRect" type="ColorRect" parent="SWHoldLayer" unique_id=1091107758]
+visible = false
+mouse_filter = 2
+color = Color(0.5568628, 1, 1, 0.298)
+
+[node name="SWHudCanvasLayer" type="CanvasLayer" parent="." unique_id=1955845999]
+
+[node name="SWHudLayer" type="Control" parent="SWHudCanvasLayer" unique_id=244989031 groups=["SWLayer"]]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("9_hud")
+
+[node name="SWCamera2D" type="Camera2D" parent="." unique_id=640176754]
+script = ExtResource("8_cam")
+view_speed_min = 1000.0

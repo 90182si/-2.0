@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3taecgxxftoh"
-path="res://.godot/imported/机器人测试3.png-3cf254ed4fb7ed7d8cf09d6a50f5c22e.ctex"
+path="res://.godot/imported/机器人测试3.png-c078532fe55bc29f0e08faa0a317b2d5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://test/data/saves/机器人测试3.png"
-dest_files=["res://.godot/imported/机器人测试3.png-3cf254ed4fb7ed7d8cf09d6a50f5c22e.ctex"]
+source_file="res://test/data/saves_sandbox/机器人测试3.png"
+dest_files=["res://.godot/imported/机器人测试3.png-c078532fe55bc29f0e08faa0a317b2d5.ctex"]
 
 [params]
 
