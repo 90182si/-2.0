@@ -15,11 +15,11 @@
 
 | 依赖 | 方向 | 说明 |
 | --- | --- | --- |
-| `core/module/sw_module.gd` | 继承 | `SWEntityModule extends SWModule` |
-| `core/event/sw_signal_bridge.gd` | 工具 | 信号转发 |
-| `core/event/sw_entity_signal_forward.gd` | 契约 | `[entity_selected, selection_cleared, selection_multi_changed, entities_changed]` |
+| `core/lifecycle/sw_module.gd` | 继承 | `SWEntityModule extends SWModule` |
+| `core/event_bus/sw_signal_bridge.gd` | 工具 | 信号转发 |
+| `core/event_bus/sw_entity_signal_forward.gd` | 契约 | `[entity_selected, selection_cleared, selection_multi_changed, entities_changed]` |
 | `core/command/sw_command_ids.gd` | 契约 | 19 条 `ENTITY_*` 命令（`ENTITY_STEP_BEAT` 刻意不注册） |
-| `core/event/sw_payload.gd` | 工具 | ctx.args 安全取值 |
+| `core/event_bus/sw_payload.gd` | 工具 | ctx.args 安全取值 |
 | 节拍器（**反向**） | 被调用 | 节拍器持系统对象，直接调 `step_beat_high/low` —— 这是**热路径直连**，不经命令 |
 | 手持层系统（单向） | 弱引用 | `entity_system.hold_system = hold_system`，只用来问 `is_hold_empty()` |
 | `SWEventBus` / `SWCommandDispatcher` | 通信 | 唯一对外通道 |
@@ -33,7 +33,7 @@
 | `entity/sw_entity_layer.gd` | 图层节点（托管转发钩子） |
 | `entity/actions/*` | 行为表（`ACTION_KIND_IDS`、移动/旋转掩码） |
 | `entity/detector/*` | 检测器 |
-| `core/event/sw_entity_signal_forward.gd` | 4 个信号名清单 |
+| `core/event_bus/sw_entity_signal_forward.gd` | 4 个信号名清单 |
 
 ## 4. 对外接口清单
 

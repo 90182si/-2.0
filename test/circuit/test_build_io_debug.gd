@@ -159,15 +159,19 @@ func test_tick_drives_input_and_lights_output() -> void:
 	var sys: SWBuildLayerSystem = r[1]
 	var in_build := _in_build(harness)
 	var out_build := _out_build(harness)
-	#先等初始电平落定再记基线：场景刚起来时 _refresh_io_displays 可能还没把
-	#首次电平写进 _display_level，早读会拿到 0，让"有变化"与"没变化"看起来一样
-	await get_tree().process_frame
+	#用例只用 "期望电平变了" 当断言，不用绝对值：电平接着上一轮（GUT 会把每个
+	#测试脚本实例化两次，静态/进程级状态会沿用下来），谁先谁后都不影响结论
 	var before: int = int(in_build.level)
-	#把计时器拨到「该翻了」，让系统自己的 tick 在下一帧完成这一次翻转 + 求值 + 显示
+	#把计时器拨到「该翻了」，让系统自己的 tick 在下一帧完成这一次翻转 + 求值 + 显示。
+	#多等几帧：场景里的放置任务（_place_running）期间 tick 会主动早退，
+	#只等 1~4 帧时首轮的区块烘焙可能还没结束，翻转被推迟到下一帧
 	sys._io_last_usec = Time.get_ticks_usec() - sys._io_half_usec()
-	for i in 4:
+	var after: int = before
+	for i in 8:
 		await get_tree().process_frame
-	var after: int = int(in_build.level)
+		after = int(in_build.level)
+		if after != before:
+			break
 	assert_ne(after, before, "build 层每拍要自动翻转外部输入口")
 	assert_eq(int(out_build.get("_display_level")), after,
 			"输出口要把本拍读到的电平显示在自己身上（%d）" % after)

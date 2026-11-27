@@ -12,17 +12,17 @@
 ## 2. 依赖
 
 **零依赖**。它不认识任何模块、任何业务概念。
-（事件名与载荷由 `core/event/sw_event_names.gd` 定义，但那是契约层，不是总线的依赖。）
+（事件名与载荷由 `core/event_bus/sw_event_names.gd` 定义，但那是契约层，不是总线的依赖。）
 
 ## 3. 文件分布
 
 | 文件 | 角色 |
 | --- | --- |
-| `core/event/sw_event_bus.gd` | 总线本体（`SWEventBus extends RefCounted`） |
-| `core/event/sw_event_names.gd` | 全部事件名常量（分组 + 载荷注释） |
-| `core/event/sw_payload.gd` | 载荷取值助手（静态，全项目共用） |
-| `core/event/sw_signal_bridge.gd` | Godot 信号 → Callable 适配器（解决 `bind` 参数错位） |
-| `core/event/sw_hold_signal_forward.gd` 等 4 个 | 各图层"需要转发的信号名"清单 |
+| `core/event_bus/sw_event_bus.gd` | 总线本体（`SWEventBus extends RefCounted`） |
+| `core/event_bus/sw_event_names.gd` | 全部事件名常量（分组 + 载荷注释） |
+| `core/event_bus/sw_payload.gd` | 载荷取值助手（静态，全项目共用） |
+| `core/event_bus/sw_signal_bridge.gd` | Godot 信号 → Callable 适配器（解决 `bind` 参数错位） |
+| `core/event_bus/sw_hold_signal_forward.gd` 等 4 个 | 各图层"需要转发的信号名"清单 |
 | `core/contract/sw_i_event_bus.gd` | 接口契约 |
 
 ## 4. 对外接口清单

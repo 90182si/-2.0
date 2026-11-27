@@ -15,10 +15,10 @@
 
 | 依赖 | 方向 | 说明 |
 | --- | --- | --- |
-| `core/module/sw_module.gd` | 继承 | 生命周期基类（start/stop/状态机/命令注册/事件订阅） |
-| `core/event/sw_event_bus.gd` | 发送 | 发 `ENTITY_BEAT_PHASE`、`ENTITY_TICK_STATE_CHANGED` |
+| `core/lifecycle/sw_module.gd` | 继承 | 生命周期基类（start/stop/状态机/命令注册/事件订阅） |
+| `core/event_bus/sw_event_bus.gd` | 发送 | 发 `ENTITY_BEAT_PHASE`、`ENTITY_TICK_STATE_CHANGED` |
 | `core/command/sw_command_ids.gd` | 契约 | `ROBOT_*` 6 条命令 ID |
-| `core/event/sw_payload.gd` | 工具 | 从 ctx.args 安全取值 |
+| `core/event_bus/sw_payload.gd` | 工具 | 从 ctx.args 安全取值 |
 | 实体层系统（**鸭子类型**，不 import） | 单向调用 | `step_beat_high/low`、`step_beat`、`begin_tick_batch/end_tick_batch`、`try_fast_forward_io`、`try_affine_fast_forward`、`try_chain_fast_forward`、`ff_big_jump_ready`、`get_entity_count`、`beat_period_sec` 属性 |
 
 > **为什么实体层是鸭子类型**：`test/circuit/test_robot_runtime.gd` 会注入假对象

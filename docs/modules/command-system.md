@@ -18,8 +18,8 @@
 | `core/command/sw_command.gd` | 抽象基类 | `command_id / display_name / payload / tag / can_undo / validate / execute` |
 | `core/command/sw_command_base.gd` | 通用实现 | 为"转调既有方法"准备的函数式命令对象 |
 | `core/command/sw_command_ids.gd` | 契约 | 全部命令 ID（**永不改名、永不复用**） |
-| `core/event/sw_event_bus.gd` | 发送 | `COMMAND_*` 事件 |
-| `core/event/sw_payload.gd` | 工具 | 处理器从 ctx.args 取值 |
+| `core/event_bus/sw_event_bus.gd` | 发送 | `COMMAND_*` 事件 |
+| `core/event_bus/sw_payload.gd` | 工具 | 处理器从 ctx.args 取值 |
 | `core/contract/sw_i_command_handler.gd` | 契约 | 处理器签名接口 |
 
 ## 3. 文件分布

@@ -2,6 +2,7 @@
 
 > 本文是重构后的全局视图。单个模块的细节见 [`docs/modules/`](../modules/)。
 > 改造过程与逐项状态见 [`refactor-plan.md`](refactor-plan.md)。
+> 回归怎么判定（含沙箱、差集口径、`.uid` 排查）见 [`regression-method.md`](regression-method.md)。
 
 ## 1. 设计目标
 
@@ -29,7 +30,7 @@
 ├──────────────────────────────────────────────────────────────┤
 │ 渲染层 render/         atlas / draw / texture                    │
 ├──────────────────────────────────────────────────────────────┤
-│ 内核层 core/           event / command / module / runtime /      │
+│ 内核层 core/           event_bus / command / lifecycle / runtime │
 │                        manager / system / registry / contract    │
 ├──────────────────────────────────────────────────────────────┤
 │ 数据层 data/           constants（SwDefine）/ save / session      │
@@ -168,9 +169,9 @@ flowchart LR
         PARTS_S["sw_scene_parts.gd"]
     end
     subgraph L1["core 基础"]
-        EV["core/event/*"]
+        EV["core/event_bus/*"]
         CMD["core/command/*"]
-        MOD["core/module/*"]
+        MOD["core/lifecycle/*"]
         REG["core/registry/*"]
         CT["core/contract/*"]
         SYS["core/system/*"]
@@ -228,7 +229,7 @@ flowchart LR
     style MGR fill:#ffd,stroke:#aa3
 ```
 
-**关键约束**：五个模块都只依赖 `core/module/sw_module.gd` 与 `core/event/*`、`core/command/*`；
+**关键约束**：五个模块都只依赖 `core/lifecycle/sw_module.gd` 与 `core/event_bus/*`、`core/command/*`；
 **没有任何一条箭头连接两个模块**。
 
 ## 5. 命令系统整体流程
@@ -334,7 +335,7 @@ flowchart LR
 ```
 无限地图/
 ├── core/                       内核（与业务无关，可整体复用）
-│   ├── event/                  事件总线 + 事件名 + 载荷助手 + 信号桥
+│   ├── event_bus/              事件总线 + 事件名 + 载荷助手 + 信号桥
 │   │   ├── sw_event_bus.gd            发布/订阅中枢
 │   │   ├── sw_event_names.gd           全部事件名常量（分组，含载荷注释）
 │   │   ├── sw_payload.gd               载荷取值助手（全 static）
@@ -348,7 +349,7 @@ flowchart LR
 │   │   ├── sw_command_base.gd          通用命令实现
 │   │   ├── sw_command_dispatcher.gd    分发器（路由/校验/执行/撤销/队列）
 │   │   └── sw_command_ids.gd           全部命令 ID（永不改名、永不复用）
-│   ├── module/                 模块生命周期
+│   ├── lifecycle/              模块生命周期
 │   │   ├── sw_module.gd                基类：状态机 + 启停 + 命令/订阅账本
 │   │   ├── sw_module_ids.gd            模块 ID
 │   │   └── sw_module_state.gd          状态枚举 + 中文标签 + 判定助手
@@ -403,23 +404,21 @@ flowchart LR
 │   └── sw_build_*.gd           各元件实现 + sw_build_manager.gd
 │
 ├── hold/                       手持层领域
-│   ├── modules/sw_hold_module.gd                     手持层模块（SWModule）
-│   └── （图层实现见 view/hold/）
+│   └── modules/sw_hold_module.gd                     手持层模块（SWModule）
+│                                      图层实现见 view/hold/
 │
 ├── hud/                        HUD 层领域
-│   ├── modules/sw_hud_module.gd                      HUD 层模块（SWModule）
-│   └── （图层实现见 view/hud/）
+│   └── modules/sw_hud_module.gd                      HUD 层模块（SWModule）
+│                                      图层实现见 view/hud/
 │
 ├── view/                       视图（画 + 收输入）
 │   ├── base/sw_layer.gd               图层基类（_enter_tree 置托管标记）
 │   ├── map/                           地图图层
 │   ├── hold/{sw_hold_layer.gd, sw_hold_layer_system.gd, sw_wire_drag_plan.gd}
-│   │   └── modules/sw_hold_module.gd
 │   ├── build/{sw_build_layer.gd, sw_build_layer_system.gd}
-│   │   └── modules/sw_build_module.gd
 │   ├── hud/{sw_hud_layer.gd, sw_hud_layer_system.gd, sw_robot_hud_layer.gd, sw_timing_scope.gd}
-│   │   └── modules/sw_hud_module.gd
 │   └── camera/sw_camera_2d.gd
+│   （四个图层各自把系统信号经 SWSignalBridge 翻译成事件；模块本体在各自领域目录的 modules/ 下）
 │
 ├── render/                     渲染
 │   ├── atlas/{sw_atlas.gd, sw_atlas_lod.gd}
@@ -502,9 +501,9 @@ var xxx_module: SWXxxModule = null
 
 ```gdscript
 # 3) 契约层三件套
-#    - core/event/sw_event_names.gd      加事件名（含载荷注释）
-#    - core/command/sw_command_ids.gd    加命令 ID（永不改名、永不复用）
-#    - core/event/sw_xxx_signal_forward.gd 加需转发的信号名清单
+#    - core/event_bus/sw_event_names.gd        加事件名（含载荷注释）
+#    - core/command/sw_command_ids.gd          加命令 ID（永不改名、永不复用）
+#    - core/event_bus/sw_xxx_signal_forward.gd 加需转发的信号名清单
 ```
 
 ```gdscript

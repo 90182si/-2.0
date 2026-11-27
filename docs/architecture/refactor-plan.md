@@ -2,7 +2,7 @@
 
 > 本文件是这次重构的**进度与契约中心**：谁改了什么、命令 ID 是谁的、事件载荷长什么样，
 > 全部以这里为准。代码里只认 `core/command/sw_command_ids.gd` 与
-> `core/event/sw_event_names.gd` 两个枚举，文档负责解释"为什么"。
+> `core/event_bus/sw_event_names.gd` 两个枚举，文档负责解释"为什么"。
 >
 > 更新规则：每完成一个模块，勾选本清单对应行并补链接到该模块文档。
 
@@ -103,6 +103,10 @@ autoload 生命周期与场景不一致；放场景里则"场景活多久内核�
 - [x] 一键对照脚本 → `tools/util/sw_regression_diff.ps1`
 - [x] 全量回归对比基线（同条件重跑：**NEW = 0**，见 §8）
 - [x] 修复迁移遗留的 57 处 `.uid` 引用失配（15 个脚本，真实故障，见 §8.1）
+- [x] 目录对齐到目标结构（`core/event_bus`、`core/lifecycle`、顶层 `entity/ circuit/ build/ hold/ hud/`）
+- [x] 搬迁脚本带 tar 备份 + 引用复核（`tools/util/sw_move_dir.ps1`、`sw_verify_refs.ps1`）
+- [x] 测试隔离：状态文件路径运行时解析、分屏壳释放顺序、样本缺失时 pending
+- [x] 全量回归复核（同条件、隔离存档）：**NEW = 0**，见 §8.2
 
 ## 7. 提交记录
 
@@ -115,7 +119,12 @@ autoload 生命周期与场景不一致；放场景里则"场景活多久内核�
 | `f4e06f7` | 建筑层模块化 + 手持/建筑层托管模式信号转发桥 |
 | `ed6e05c` | HUD 层模块化 + 统一信号桥（修 `bind` 参数错位与托管标记查错对象） |
 | `7681a49` | 实体层模块化 + 场景根改走事件总线 + 7 份模块文档 |
-| `(本提交)` | 整体架构文档 + 回归方法论 + 一键对照脚本 + 修复 57 处 `.uid` 引用失配 |
+| `854ea7c` | 整体架构文档 + 回归方法论 + 一键对照脚本 + 修复 57 处 `.uid` 引用失配 |
+| `b81e907` | 补齐编辑器回写写入的残留 `.uid` 引用（6 个场景） |
+| `a9ea9f7` | 目录对齐：`core/event → core/event_bus`、`core/module → core/lifecycle` |
+| `e831f32` | 状态文件路径改为运行时解析（修 `DSH_TEST_SAVE_DIR` 失效）+ 测试隔离修复 |
+| `2729dea` | 目录对齐：`domain/*` 归并为顶层 `build/ hold/ hud/ entity/ circuit/` |
+| `(本提交)` | 文档路径同步：overview / 模块文档 / 待办清单
 
 ## 8. 回归判据说明（**重要**）
 
@@ -152,3 +161,25 @@ GUT 把警告计入 "Unexpected Errors" 直接判失败）。根因在迁移提�
 已按侧车真实值全部回写，`invalid UID` 计数归零。
 
 `GONE = 10` 不算功劳（多为时序抖动）；通过数比基线多 14 条同样不计入判据。
+
+### 8.2 目录对齐后的复核（当前 HEAD）
+
+目录对齐（`a9ea9f7`、`2729dea`）与测试隔离修复（`e831f32`）之后，用同一套方法
+再对一次：
+
+| 日志 | 代码 | Passing | Failing | 唯一失败名 |
+| --- | --- | --- | --- | --- |
+| `.scratch/baseB.log` | `b81e907`（基线，同沙箱） | 530 | 105 | 104 |
+| `.scratch/nowJ.log` | 目录对齐后 | 577 | 61 | 61 |
+
+**差集：NEW = 0 / GONE = 43。**
+
+对齐过程中另修掉一个真实缺陷：`SWEntityLayerSystem.STATE_PATH` /
+`SWRobotScene.VIEW_STATE_PATH` 被当作默认参数在**编译期**固化成
+`user://saves/...`，导致 `DSH_TEST_SAVE_DIR` 对它们完全无效——测试会读走
+玩家真实存档里的 126 台实体。改为运行时解析（`state_path()` / `view_state_path()`）
+后，`test_robot_scene` 单文件从 49/21 变为 68/2（基线 53/17，NEW = 0）。
+
+已知仍会偶发的一条：`test_build_io_debug.test_tick_drives_input_and_lights_output`
+依赖场景首轮的区块烘焙完成后再看下一个 tick；基线实跑 6 次里红 4 次，
+属既有 flaky（测试已改为"等到电平真的翻转、最多 8 帧"，不再固定帧数）。

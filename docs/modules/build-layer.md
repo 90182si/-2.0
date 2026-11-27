@@ -15,10 +15,10 @@
 
 | 依赖 | 方向 | 说明 |
 | --- | --- | --- |
-| `core/module/sw_module.gd` | 继承 | `SWBuildModule extends SWModule` |
-| `core/event/sw_signal_bridge.gd` | 工具 | 信号转发 |
-| `core/event/sw_build_signal_forward.gd` | 契约 | `[edit_build_requested, source_state_changed]` |
-| `core/event/sw_event_names.gd` | 契约 | 订阅 `BUILD_PLACE` 等 7 条请求事件 |
+| `core/lifecycle/sw_module.gd` | 继承 | `SWBuildModule extends SWModule` |
+| `core/event_bus/sw_signal_bridge.gd` | 工具 | 信号转发 |
+| `core/event_bus/sw_build_signal_forward.gd` | 契约 | `[edit_build_requested, source_state_changed]` |
+| `core/event_bus/sw_event_names.gd` | 契约 | 订阅 `BUILD_PLACE` 等 7 条请求事件 |
 | `core/command/sw_command_ids.gd` | 契约 | 11 条 `BUILD_*` 命令 |
 | `build/sw_build_manager.gd` | 内部 | 建筑表（被本层层系统持有） |
 | `circuit/sw_circuit_control.gd` | 内部 | 电路求值控制 |
@@ -32,7 +32,7 @@
 | `build/modules/sw_build_module.gd` | 引擎模块（命令 + 信号→事件 + 7 条请求事件订阅） |
 | `view/build/sw_build_layer_system.gd` | 业务系统（1802 行） |
 | `view/build/sw_build_layer.gd` | 图层节点（托管转发钩子） |
-| `core/event/sw_build_signal_forward.gd` | 2 个信号名清单 |
+| `core/event_bus/sw_build_signal_forward.gd` | 2 个信号名清单 |
 | `build/sw_build_manager.gd` | 建筑表 |
 | `build/define/sw_build_tool_ids.gd` / `sw_build_tool_catalog.gd` | 工具 ID 契约与翻译 |
 
