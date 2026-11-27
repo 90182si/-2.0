@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://cheae2ttahaku"]
 
-[ext_resource type="Script" uid="uid://bgxq6fvfoosw7" path="res://ui/dialog/sw_load_dialog.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://cewdioeaevh2s" path="res://ui/dialog/sw_load_dialog.gd" id="1_script"]
 
 [node name="SWLoadDialog" type="Window" unique_id=1913368594]
 process_mode = 3

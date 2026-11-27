@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://ds5xu8gs4pgd2"]
 
-[ext_resource type="Script" uid="uid://bil1foiuqhrbd" path="res://render/draw/sw_draw_manager.gd" id="1_o40xw"]
+[ext_resource type="Script" uid="uid://b16khq7iqesp0" path="res://render/draw/sw_draw_manager.gd" id="1_o40xw"]
 [ext_resource type="Resource" uid="uid://csjirldjgwi6y" path="res://res/地图.tres" id="2_17dom"]
 
 [node name="SWDrawManager" type="Node" unique_id=805409719]

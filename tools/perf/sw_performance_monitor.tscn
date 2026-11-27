@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://d0rsseeae8ejg"]
 
-[ext_resource type="Script" uid="uid://ctvefsrpmujfu" path="res://tools/perf/sw_performance_monitor.gd" id="1_xmabp"]
+[ext_resource type="Script" uid="uid://ucueyfultyix" path="res://tools/perf/sw_performance_monitor.gd" id="1_xmabp"]
 [ext_resource type="PackedScene" uid="uid://bqx8crashlog" path="res://tools/crash/sw_crash_log_viewer.tscn" id="2_viewer"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tooltip"]
