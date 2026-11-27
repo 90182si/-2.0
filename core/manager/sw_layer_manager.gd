@@ -17,11 +17,15 @@ var layers:Array[SWLayer] = []
 var hudLayer:SWHudLayer = null
 var holdLayer:SWHoldLayer = null
 var buildLayer:SWBuildLayer = null
+#机器人场景的实体层（电路场景没有，为 null）。不标静态类型：见 _ready 里的说明
 
 #var mapSystem: SWMapLayerSystem = null
 var hudSystem: SWHudLayerSystem = null
 var holdSystem: SWHoldLayerSystem = null
 var buildSystem: SWBuildLayerSystem = null
+#机器人场景的实体层系统（电路场景没有这一层，为 null）
+var entitySystem = null
+var entityLayer = null
 
 var _systemManager: SWSystemManager = null
 
@@ -32,9 +36,11 @@ var _systemManager: SWSystemManager = null
 const HOLD_MODULE := preload("res://view/hold/modules/sw_hold_module.gd")
 const BUILD_MODULE := preload("res://view/build/modules/sw_build_module.gd")
 const HUD_MODULE := preload("res://view/hud/modules/sw_hud_module.gd")
+const ENTITY_MODULE := preload("res://domain/entity/modules/sw_entity_module.gd")
 var hold_module: SWHoldModule = null
 var build_module: SWBuildModule = null
 var hud_module: SWHudModule = null
+var entity_module: SWEntityModule = null
 ## 图层节点 -> 模块（按节点实例索引，重入树也稳定）
 var _modules_by_view: Dictionary = {}
 #endregion
@@ -63,6 +69,10 @@ func _ready() -> void:
 			holdLayer = view
 		elif view is SWBuildLayer:
 			buildLayer = view
+		elif view.get_script() != null and String(view.get_script().resource_path).ends_with("sw_entity_layer.gd"):
+			#实体层用 resource_path 判定而不是类型：domain/entity 不该被 core/manager 预先 import，
+			#否则装配层与实体层会互相依赖（实体层的系统脚本又要用 SWLayerSystem 基类）。
+			entityLayer = view
 
 		var system := view.create_layer_system()
 		if system == null:
@@ -77,6 +87,8 @@ func _ready() -> void:
 			holdSystem = system
 		elif system is SWBuildLayerSystem:
 			buildSystem = system
+		elif String(system.get_script().resource_path).ends_with("sw_entity_layer_system.gd"):
+			entitySystem = system
 	for render_node:SWRenderNode in SwCommon.GetNodesInGroupInScene(self, "SWRender"):
 		var render_system:SWRenderSystem = render_node.create_render_system()
 		if render_system == null:
@@ -108,6 +120,11 @@ func _build_modules() -> void:
 		hud_module.attach_system(hudSystem)
 		if hudLayer != null:
 			_modules_by_view[hudLayer] = hud_module
+	if entitySystem != null and entity_module == null:
+		entity_module = ENTITY_MODULE.new()
+		entity_module.attach_system(entitySystem)
+		if entityLayer != null:
+			_modules_by_view[entityLayer] = entity_module
 
 ## 取某个图层对应的引擎模块（供图层发总线事件用；没有则返回 null）。
 ## @param layer 图层节点（SWHoldLayer / SWBuildLayer……）
@@ -123,7 +140,7 @@ func register_modules_to(kernel: SWSceneKernel) -> int:
 	if kernel == null:
 		return 0
 	var n := 0
-	for module in [hold_module, build_module, hud_module]:
+	for module in [hold_module, build_module, hud_module, entity_module]:
 		if module != null and kernel.register_module(module):
 			n += 1
 	return n
@@ -144,6 +161,7 @@ func _exit_tree() -> void:
 	hold_module = null
 	build_module = null
 	hud_module = null
+	entity_module = null
 	_modules_by_view.clear()
 	systems_by_view.clear()
 

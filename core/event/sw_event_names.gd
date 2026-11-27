@@ -137,6 +137,22 @@ const ENTITY_BEAT_PHASE := &"entity.beat.phase"
 const ENTITY_TICK_STATE_CHANGED := &"entity.tick_state_changed"
 ## 实体列表变化（增删）。载荷：{count: int}
 const ENTITY_LIST_CHANGED := &"entity.list_changed"
+## 请求：把手持层的一批模板落成实体（机器人场景）。
+## 载荷：{builds: Array, positions: Array, replace: bool, source}
+##
+## 与 BUILD_PLACE 分开的原因同 ENTITY_PLACE 命令：**消费方不同**。电路场景的建筑层
+## 只订阅 BUILD_PLACE，机器人场景的实体层只订阅 ENTITY_PLACE，两边各自认领自己的
+## 语义，不需要在处理器里判断"我现在是哪个场景"——这是把场景差异挡在装配层的做法。
+const ENTITY_PLACE_REQUESTED := &"entity.place_requested"
+## 请求：擦除指定格子上的实体。载荷：{positions: Array, source}
+const ENTITY_REMOVE_REQUESTED := &"entity.remove_requested"
+## 请求：手持层被清空（拖拽结束/换工具）。载荷：{source}
+## 实体层据此丢掉"粘贴携带的绑定电路"残值。
+const ENTITY_HOLD_CLEARED := &"entity.hold_cleared"
+## 只读查询结果（ENTITY_GET_AT 命令用）。载荷：{grid_pos: Vector2i, entity}
+## 用事件而不是命令返回值回传，是因为命令的返回值只有成功/失败两态；
+## 查询结果属于"结果数据"，走事件既不改命令契约，也让订阅方各取所需。
+const ENTITY_QUERIED := &"entity.queried"
 # endregion
 
 # region 存档 / 场景

@@ -16,7 +16,10 @@ func _enter_tree() -> void:
 	# 并在 _build_modules() 里为它建出对应的引擎模块。图层靠 has_method 探测这个
 	# 标记来决定「内部信号要不要转成总线事件」——这样图层不必引用 core/manager，
 	# 依赖方向始终是 装配层 -> 图层，反过来没有。
-	if has_method("managed_by_layer_manager"):
+	# ⚠ GDScript 的 has_method 只认**方法**，属性（var）不算方法：ar x: bool 声明的属性
+	#   用 has_method(&"x") 探测恒为 false（早期就是这么写的，模板标记永远不置位、托管模式静默失效）。
+	#   属性探测要用 in 运算符。
+	if "managed_by_layer_manager" in self:
 		set("managed_by_layer_manager", true)
 	
 func _exit_tree() -> void:

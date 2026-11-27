@@ -16,6 +16,15 @@ const VISUAL := preload("res://domain/entity/sw_entity_visual.gd")
 
 @onready var sw_draw_manager: SWDrawManager = $SWDrawManager
 
+# 图层是否由装配层（SWLayerManager）托管：由 SWLayer._enter_tree 置位。
+#
+# 设计理由：本图层自己 _ready 就能跑（拖进场景直接能用），但**不能**自己去碰
+# 命令系统与事件总线——那是模块的事。只有装配层把它收进 SWLayerManager、
+# 建好对应的 SWEntityModule 之后，"选中变化"这类完成通知才应该转成总线事件。
+# 用 has_method 能探测的标记位而不是直接引用 SWLayerManager，
+# 是为了让 domain/entity 不依赖 core/manager（依赖方向始终是 装配层 -> 图层）。
+var managed_by_layer_manager: bool = false
+
 #动画层（无类型：新脚本的类名不在 headless 全局类缓存里，当静态类型标注用会解析失败）
 var _visual = null
 
@@ -28,6 +37,63 @@ func _ready() -> void:
 	sw_draw_manager.useName = "Entity"
 	_ensure_entity_manager()
 	_ensure_visual()
+	#⚠ 这里**不能**直接 _install_module_hooks()：
+	#  本图层是 SWLayerManager 的子节点，子节点 _ready 先于父节点跑，
+	#  此刻 layer_system 还是 null（父节点 _ready 里才 create_layer_system + attach_view）。
+	#  早装会静默不生效——表现为"托管了却收不到任何事件"，极难排查。
+	#  所以延后一帧，等装配层把系统接上再装（幂等，可重复调用）。
+	call_deferred("_install_module_hooks")
+
+
+# =========================================================
+# 托管模式：把本图层系统的完成信号转成总线事件
+# =========================================================
+# 与 SWHoldLayer / SWBuildLayer / SWHudLayer 同一套做法：装配层在本图层 _ready
+# **之后**才建模块，模块来不及连上一个还不存在的系统；由"拥有信号的一端"负责转发，
+# 时序天然成立。两边都转会导致一次选择发两次事件，所以用 _layer_bridges_module()
+# 二选一（判定规则写在模块里，图层只管"托管了才转"）。
+const ENTITY_SIGNAL_FORWARDS := preload("res://core/event/sw_entity_signal_forward.gd")
+const SIGNAL_BRIDGE := preload("res://core/event/sw_signal_bridge.gd")
+const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
+
+var _hooked_system: SWLayerSystem = null
+var _module_hooks: Array = []
+
+## 安装转发（幂等）。
+func _install_module_hooks() -> void:
+	if not managed_by_layer_manager:
+		return
+	if _hooked_system != null or layer_system == null:
+		return
+	_hooked_system = layer_system
+	for signal_name: StringName in ENTITY_SIGNAL_FORWARDS.LIST:
+		if not _hooked_system.has_signal(signal_name):
+			continue
+		var cb := SIGNAL_BRIDGE.make(_hooked_system, signal_name, Callable(self, "_forward_publish"))
+		if not cb.is_valid():
+			continue
+		_hooked_system.connect(signal_name, cb)
+		_module_hooks.append({ "signal": signal_name, "callable": cb })
+
+## 卸载转发（图层退出树时，此时系统对象仍有效）。
+func _remove_module_hooks() -> void:
+	if _hooked_system != null:
+		for row: Dictionary in _module_hooks:
+			var cb: Callable = row["callable"]
+			if _hooked_system.is_connected(row["signal"], cb):
+				_hooked_system.disconnect(row["signal"], cb)
+	_module_hooks.clear()
+	_hooked_system = null
+
+## 统一转发入口：翻译规则在实体层模块里（唯一实现）。
+func _forward_publish(key: StringName, a = null, b = null, c = null) -> void:
+	var module = LAYER_MANAGER.find_module_of(self)
+	if module != null and module.has_method("_publish_signal"):
+		module.call("_publish_signal", key, a, b, c)
+
+func _exit_tree() -> void:
+	_remove_module_hooks()
+	super._exit_tree()
 
 #由 SWEntityLayerSystem.attach_view 注入：渲染层要拿同一张分区块表查区块内容
 func attach_entity_manager(manager: SWBuildManager) -> void:

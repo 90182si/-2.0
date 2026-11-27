@@ -361,6 +361,7 @@ const _BRIDGE_SIGNALS: Array[StringName] = [
 	&"erase_drag_ended",
 	&"hover_build_changed",
 	&"hold_cleared",
+	&"hold_state_changed",
 ]
 
 
@@ -386,8 +387,21 @@ func _publish_signal(key: StringName, a = null, b = null, c = null) -> void:
 				ARG_POSITIONS: b,
 				ARG_REPLACE: c,
 			})
+			#同一笔落子，两个消费方各收到一条同名含义的请求：
+			#  电路场景 -> BUILD_PLACE（建筑层建元件）
+			#  机器人场景 -> ENTITY_PLACE_REQUESTED（实体层放机器人/箱子/MCU）
+			#为什么不是一条事件两个订阅者：两者"落的是什么"语义不同（建筑 vs 实体），
+			#事件名要能被订阅者独立解释；合在一起就得让建筑层认识实体层。
+			publish_event(SWEventNames.ENTITY_PLACE_REQUESTED, {
+				ARG_BUILDS: a,
+				ARG_POSITIONS: b,
+				ARG_REPLACE: c,
+			})
 		&"hold_remove_builds":
 			publish_event(SWEventNames.BUILD_REMOVE, {
+				ARG_POSITIONS: a,
+			})
+			publish_event(SWEventNames.ENTITY_REMOVE_REQUESTED, {
 				ARG_POSITIONS: a,
 			})
 		&"select_builds_by_rect":
@@ -406,6 +420,14 @@ func _publish_signal(key: StringName, a = null, b = null, c = null) -> void:
 			publish_event(SWEventNames.HOLD_HOVER_CHANGED, { ARG_BUILD: a })
 		&"hold_cleared":
 			publish_event(SWEventNames.HOLD_CLEARED, {})
+			#实体层靠这条清掉"手持里携带的绑定电路残值"
+			publish_event(SWEventNames.ENTITY_HOLD_CLEARED, {})
+		&"hold_state_changed":
+			#手持**内容**变了（含从空变非空）。用 HOLD_TOOL_CHANGED 承载：
+			#语义上是"当前手持的工具/内容变了，外部该重新读 is_hold_empty()"。
+			publish_event(SWEventNames.HOLD_TOOL_CHANGED, {
+				"empty": layer_system.call("is_hold_empty") if layer_system != null else true,
+			})
 		_:
 			# 未来的信号名写错时留一条可见线索，而不是静默吞掉
 			push_warning("[SWHoldModule] 未知的桥接键: %s" % String(key))

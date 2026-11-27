@@ -23,6 +23,11 @@ const SPLIT_SCENE_PATH: String = "res://scene/split/sw_split_scene.tscn"
 #机器人视野（缩放档+偏移）落盘处：切出/关游戏时写（_exit_tree），回来重载时恢复。
 #与实体摆位存档分开：视野是相机的事，实体系统不该知道相机
 const VIEW_STATE_PATH: String = "user://saves/_robot_view.json"
+#事件名枚举与载荷取值助手：场景根订阅实体层事件、下发命令时用
+const EV := preload("res://core/event/sw_event_names.gd")
+const SWPayload := preload("res://core/event/sw_payload.gd")
+const SWCommandIds := preload("res://core/command/sw_command_ids.gd")
+const SWCommandBase := preload("res://core/command/sw_command_base.gd")
 
 var system_manager: SWSystemManager = null
 var camera_system: SWCameraSystem = null
@@ -95,39 +100,132 @@ func _wire_entity_layer() -> void:
 		return
 	var hold_system: SWHoldLayerSystem = sw_layer_manager.holdSystem
 	if hold_system != null:
-		#手持层落到空地/连续拖刷 -> 实体系统；右键抹格 -> 删实体
-		hold_system.hold_idle_builds.connect(
-			Callable(entity_system, "on_hold_idle_builds"))
-		hold_system.hold_remove_builds.connect(
-			Callable(entity_system, "on_hold_remove_builds"))
 		#框选机器人交给实体层：手持层那套框选选的是建筑（本场景没有 build system）。
 		#不关的话 Ctrl+左键拖会同时出现两圈矩形，Ctrl+右键拖还会落到擦除分支去删机器人
 		hold_system.rect_select_enabled = false
-		#手上拿着机器人/箱子时那一笔是拿去放置的，不该变成框选
-		entity_system.set_box_select_gate(Callable(hold_system, "is_hold_empty"))
-		#复制/粘贴：还原出的模板装进手持预览；手持清空时丢掉携带的绑定电路残值
+		#复制/粘贴：还原出的模板要装进手持预览，所以实体系统还留着这个引用
+		#（单向：实体层 -> 手持层，反向没有）
 		entity_system.hold_system = hold_system
-		hold_system.hold_cleared.connect(Callable(entity_system, "_on_hold_cleared"))
+	#⚠ 这里**不再直连** hold_system 的信号：
+	#  hold_idle_builds / hold_remove_builds / hold_cleared 已经由 SWHoldModule 转成
+	#  ENTITY_PLACE_REQUESTED / ENTITY_REMOVE_REQUESTED / ENTITY_HOLD_CLEARED 上总线，
+	#  由 SWEntityModule 订阅执行。再直连一次就是**双重投递**（放一个机器人出来两个）。
+	#  "手持非空时不许框选"那个闸门也改成由命令 ENTITY_SET_BOX_SELECT_GATE 下发，
+	#  见下面 _sync_box_select_gate()。
 	if sw_robot_tick != null:
 		sw_robot_tick.call("bind_entity_system", entity_system)
 	_wire_bind_panel()
 	_wire_timing_panel()
+	_wire_box_select_gate()
+	_sync_box_select_gate()
+
+
+#手持非空 -> 禁止实体层框选。原来是直接塞 Callable(hold_system,"is_hold_empty")，
+#现在改成"监听手持工具变化事件 + 下发一条命令"，实体层不必认识手持层。
+#注意只在**状态翻转时**下发（比较 last），否则每次鼠标移动都会排一条命令进队列。
+var _last_gate_open: int = -1
+
+## 【为什么要带一个可选形参】本函数既是普通方法（_ready 里直调），
+## 又是 SWEventBus 的订阅回调。总线在 emit 时统一用 `callable.callv([payload])`
+## 投递，**总是带 1 个实参**；若这里声明成无参函数，事件路径会因"实参过多"失败，
+## 而且 GDScript 对 Callable 调用失败不会中断其他逻辑，症状就是"订阅挂了但没声音"。
+## 用 `_payload = null` 一个形参同时满足两种调用方式。
+func _sync_box_select_gate(_payload: Variant = null) -> void:
+	var kernel := engine_kernel
+	if kernel == null:
+		return
+	#⚠ 用 get_dispatcher()/get_event_bus() 而不是读字段：引导器把总线与分发器
+	#   藏在私有字段里，只对外给访问器。直接 .bootstrap.event_bus 会抛
+	#   "Invalid access to property or key 'event_bus'"——而且是在 _ready 里抛，
+	#   整条连线会中断，症状看起来像"模块没接上"，容易误判。
+	var disp: SWCommandDispatcher = kernel.get_dispatcher()
+	if disp == null:
+		return
+	var hold: SWHoldLayerSystem = sw_layer_manager.holdSystem
+	#没有手持层（理论上不会）时闸门恒开：能框选总比不能框选好。
+	var open := 1
+	if hold != null:
+		open = 1 if bool(hold.call("is_hold_empty")) else 0
+	if open == _last_gate_open:
+		return
+	_last_gate_open = open
+	#命令必须包成对象再下发：分发器签名是 dispatch(command: SWCommand, args)。
+	#SWCommandBase 正是为这种「转调既有方法」的入口准备的通用命令对象。
+	var cmd := SWCommandBase.new(SWCommandIds.ENTITY_SET_BOX_SELECT_GATE,
+			"设置实体层框选闸门", { "enabled": open == 1 })
+	disp.dispatch(cmd)
+
+
+## 订阅「手持层工具变化」类事件，一有变化就重算框选闸门。
+##
+## 【为什么必须订阅、不能只在 _ready 里算一次】
+##   老实现是把 `Callable(hold_system, "is_hold_empty")` 直接塞进实体层，实体层每次
+##   判定框选时**实时**回问手持层，所以永远是最新状态。改成命令式以后，闸门成了
+##   实体层里的一个布尔量，只在 `_sync_box_select_gate()` 被调用时更新——若没人
+##   再调它，玩家选完工具闸门仍停在"开"，Ctrl+左键照样起框选，与"手持工具时那一笔
+##   留给放置"的规则冲突。
+##   这里订阅 HOLD_TOOL_CHANGED / HOLD_CLEARED / ENTITY_HOLD_CLEARED（工具被选中、
+##   被 ESC 取消、落子后被清空），覆盖「手持从空变非空」「从非空变空」两个方向。
+##   仍是事件驱动：场景根不认识手持层内部，只读它公开的 is_hold_empty()。
+func _wire_box_select_gate() -> void:
+	var kernel := engine_kernel
+	if kernel == null:
+		return
+	var bus := kernel.get_event_bus()
+	if bus == null:
+		return
+	for topic: StringName in [EV.HOLD_TOOL_CHANGED,
+			EV.HOLD_CLEARED, EV.ENTITY_HOLD_CLEARED]:
+		_gate_handles.append(bus.on(topic, Callable(self, "_sync_box_select_gate")))
+
+
+#框选闸门的事件订阅句柄（_exit_tree 里统一退订）
+var _gate_handles: Array = []
+
 
 #单击机器人 -> HUD 电路绑定面板；面板选中文件 -> 回来绑到这台机器人。
 #Ctrl+框选 -> 同一个面板，但对着整批台：选一项就整批绑上。
-#HUD 不直接持有实体系统，两边靠信号对接（与 selTool/save_requested 同一套做法）
+#场景根**不再直连实体系统的选中信号**：实体层模块已经把
+#entity_selected/selection_cleared/selection_multi_changed 翻成
+#ENTITY_SELECTED / ENTITY_SELECTION_CLEARED / ENTITY_SELECTION_MULTI_CHANGED 上了总线，
+#这里改成订阅事件，于是机器人场景根不再 import 实体层的实现。
 func _wire_bind_panel() -> void:
 	var hud: SWLayer = sw_layer_manager.hudLayer
 	if hud == null or not hud.has_method("show_bind_panel"):
 		return
-	entity_system.entity_selected.connect(Callable(self, "_on_entity_selected").bind(hud))
-	entity_system.selection_cleared.connect(Callable(hud, "hide_bind_panel"))
-	entity_system.selection_multi_changed.connect(Callable(hud, "show_bind_panel_multi"))
+	if engine_kernel != null and engine_kernel.get_event_bus() != null:
+		var bus: SWEventBus = engine_kernel.get_event_bus()
+		_bind_handles.append(bus.on(EV.ENTITY_SELECTED,
+				Callable(self, "_on_entity_selected_event").bind(hud)))
+		_bind_handles.append(bus.on(EV.ENTITY_SELECTION_CLEARED,
+				Callable(self, "_on_selection_cleared_event").bind(hud)))
+		_bind_handles.append(bus.on(EV.ENTITY_SELECTION_MULTI_CHANGED,
+				Callable(self, "_on_selection_multi_event").bind(hud)))
 	#用字符串 connect：hud 的静态类型是 SWLayer，子类自定义信号在静态检查下看不到
 	hud.connect("circuit_bind_requested",
 			Callable(self, "_on_circuit_bind_requested").bind(entity_system))
 	hud.connect("circuit_bind_multi_requested",
 			Callable(self, "_on_circuit_bind_multi_requested").bind(entity_system))
+
+
+## 事件订阅句柄（_exit_tree 时统一退订，避免场景销毁后回调打到尸体上）。
+var _bind_handles: Array = []
+
+## ENTITY_SELECTED 的接收端：先弹绑定面板，分屏时再切右屏。
+func _on_entity_selected_event(payload: Dictionary, hud) -> void:
+	_on_entity_selected(SWPayload.get_object(payload, &"entity"), hud)
+
+
+## ENTITY_SELECTION_CLEARED 的接收端。
+func _on_selection_cleared_event(_payload: Dictionary, hud) -> void:
+	if hud != null and hud.has_method("hide_bind_panel"):
+		hud.call("hide_bind_panel")
+
+
+## ENTITY_SELECTION_MULTI_CHANGED 的接收端。
+func _on_selection_multi_event(payload: Dictionary, hud) -> void:
+	if hud != null and hud.has_method("show_bind_panel_multi"):
+		hud.call("show_bind_panel_multi", SWPayload.get_array(payload, &"entities"))
 
 func _on_circuit_bind_requested(entity, file_name: String, target_system) -> void:
 	if target_system == null:
@@ -335,5 +433,14 @@ func _exit_tree() -> void:
 	#引擎内核停模块（逆序）：各模块退订事件、注销命令，避免残留订阅打到本场景已释放的对象。
 	#放在存盘之后：存盘可能还要读实体系统的状态
 	if engine_kernel != null:
+		#本场景根自己的事件订阅也要一并退掉（持有的是句柄，不依赖总线是否还活着）
+		var bus: SWEventBus = engine_kernel.get_event_bus()
+		if bus != null:
+			for handle: int in _bind_handles:
+				bus.unsub(handle)
+			for handle: int in _gate_handles:
+				bus.unsub(handle)
+		_bind_handles.clear()
+		_gate_handles.clear()
 		engine_kernel.system_manager = null
 		engine_kernel.stop()

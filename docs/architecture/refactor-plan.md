@@ -21,10 +21,11 @@
 
 | # | 模块 | 旧形态 | 新形态 | 状态 |
 | --- | --- | --- | --- | --- |
-| 1 | 机器人节拍器 | `SWRobotTick extends Node`（415 行，逻辑全在 Node 里） | `SWRobotTick`（Node 外观，转发）+ `SWRobotTickModule extends SWModule`（纯逻辑核心） | ✅ 已完成 |
-| 2 | 手持层 | `SWHoldLayerSystem extends SWLayerSystem`（639 行，Godot signal 直连） | 同上 + `SWHoldModule` 包装（命令/事件） | ⏳ 进行中 |
-| 3 | 建筑层 | `SWBuildLayerSystem extends SWLayerSystem`（1802 行） | 同上 + `SWBuildModule` 包装 | ⏳ 待办 |
-| 4 | 实体层 | `SWEntityLayerSystem extends SWLayerSystem`（3531 行） | 同上 + `SWEntityModule` 包装 | ⏳ 待办 |
+| 1 | 机器人节拍器 | `SWRobotTick extends Node`（415 行，逻辑全在 Node 里） | `SWRobotTick`（Node 外观，转发）+ `SWRobotTickModule extends SWModule`（纯逻辑核心） | ✅ 已完成 [文档](modules/robot-tick.md) |
+| 2 | 手持层 | `SWHoldLayerSystem extends SWLayerSystem`（639 行，Godot signal 直连） | 同上 + `SWHoldModule` 包装（命令/事件） | ✅ 已完成 [文档](modules/hold-layer.md) |
+| 3 | 建筑层 | `SWBuildLayerSystem extends SWLayerSystem`（1802 行） | 同上 + `SWBuildModule` 包装 | ✅ 已完成 [文档](modules/build-layer.md) |
+| 4 | 实体层 | `SWEntityLayerSystem extends SWLayerSystem`（3531 行） | 同上 + `SWEntityModule` 包装 | ✅ 已完成 [文档](modules/entity-layer.md) |
+| 5 | HUD 层 | `SWHudLayerSystem extends SWLayerSystem` | 同上 + `SWHudModule` 包装 | ✅ 已完成 [文档](modules/hud-layer.md) |
 
 ## 2. 装配层（composition root）
 

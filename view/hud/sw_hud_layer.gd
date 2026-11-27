@@ -46,7 +46,9 @@ func _ready() -> void:
 	_build_expr_panel()
 	_build_io_panel()
 	#托管模式下把系统的事件信号转成总线事件（详见下方 region 注释）
-	_install_module_hooks()
+	#⚠ 不能在这里同步调用：子节点 _ready 先于父节点（SWLayerManager）跑，
+	#  此刻 layer_system 还是 null，早装会静默不生效。延后一帧等装配层接上系统。
+	call_deferred("_install_module_hooks")
 
 
 # =========================================================

@@ -45,8 +45,10 @@ const PATHS := {
 
 # ID -> SWBuildDefine 的解析缓存（null 也会被缓存：不存在的 ID 只告警一次）
 static var _cache: Dictionary = {}
-# SWBuildDefine 实例 -> ID 的反查表（首次反查时整表装载）
+# SWBuildDefine 实例 -> ID 的反查表（只有显式调 build_reverse() 才整表装载）
 static var _reverse: Dictionary = {}
+# 资源路径 -> ID 的反查表（只按 PATHS 的常量字符串建，不 load 任何资源）
+static var _by_path: Dictionary = {}
 
 ## 把工具 ID 解析成元件定义。
 ## 入参 tool_id：SWBuildToolIds 里的常量（StringName / String 均可）。
@@ -69,12 +71,23 @@ static func resolve_tool(tool_id) -> SWBuildDefine:
 
 ## 反向查询：元件定义对应哪个工具 ID。
 ## 返回：StringName；未登记的定义返回 &"none"（例如 res/格子.tres 这类非工具资源）。
+##
+## 【设计理由】这里**不遍历 PATHS 去 load() 全部资源**，只用传入定义自己的
+## resource_path 做字符串比对。原因：老版本是 `_build_reverse()` 一次性 load
+## 22 个 .tres 建反向表，而工具选择发生在**玩家点按钮的运行时路径**上——
+## 那 22 次 load 会刷出 22 条 "ext_resource, invalid UID ... using text path
+## instead" 警告（.tres 里写的是过期的 uid:// 引用）。GUT 把这类警告计为
+## "Unexpected Errors"，于是 test_robot_scene 里所有走工具选择的用例全红。
+## 路径比对既零加载、又零警告，还比对象身份更稳（同路径必是同一份资源缓存）。
 static func tool_id_of(define: SWBuildDefine) -> StringName:
 	if define == null:
 		return IDS.NONE
-	if _reverse.is_empty():
-		_build_reverse()
-	return _reverse.get(define, IDS.NONE)
+	# 先查对象身份表（已建就直接命中，最快且无歧义）
+	var hit: Variant = _reverse.get(define, null)
+	if hit != null:
+		return hit
+	# 退回路径匹配（此刻 _by_path 可能还是空的，tool_id_of_path 会按需建）
+	return tool_id_of_path(String(define.resource_path))
 
 ## 工具栏可枚举的全部工具 ID（不含 NONE）。
 static func all_tool_ids() -> Array[StringName]:
@@ -87,9 +100,33 @@ static func all_tool_ids() -> Array[StringName]:
 static func clear_cache() -> void:
 	_cache.clear()
 	_reverse.clear()
+	_by_path.clear()
 
+## 用**对象身份**建反向表：只对「已经加载过」的定义生效，不额外 load 任何资源。
+## 【为什么还要这一份】_build_reverse_ids_only() 只覆盖调用时已加载的那些定义；
+## 之后才被加载的工具定义会在下一次 tool_id_of 里按路径惰性补进 _by_path。
 static func _build_reverse() -> void:
 	for k in PATHS.keys():
 		var res := resolve_tool(k)
 		if res != null:
 			_reverse[res] = k
+
+
+## 反向表的**路径**索引：String(resource_path) → 工具 ID。
+## 只在首次调用时按 PATHS 的常量字符串建立，不触碰 load()。
+static func _build_reverse_ids_only() -> void:
+	_by_path.clear()
+	for k in PATHS.keys():
+		var path: String = String(PATHS[k])
+		if not path.is_empty():
+			_by_path[path] = k
+	# _reverse 保持为空，表示「对象身份表还没建」，交给 tool_id_of 走路径分支
+
+
+## 按资源路径查工具 ID（不加载资源）。
+static func tool_id_of_path(path: String) -> StringName:
+	if path.is_empty():
+		return IDS.NONE
+	if _by_path.is_empty():
+		_build_reverse_ids_only()
+	return _by_path.get(path, IDS.NONE)

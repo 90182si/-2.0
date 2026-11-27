@@ -109,7 +109,20 @@ func dispatch(command: SWCommand, args: Dictionary = {}, record_undo: bool = tru
 	if command == null:
 		push_error("[SWCommandDispatcher] dispatch: command 为 null")
 		return false
-	var ctx := _make_ctx(args)
+	#【合并命令对象自带的参数】调用方有两种写法，必须都成立：
+	#  ① dispatch(cmd, { "enabled": false })  —— 参数放第二个形参
+	#  ② dispatch(SWCommandBase.new(id, name, { "enabled": false })) —— 参数放命令对象里
+	#曾经只认 ①：写法 ② 的处理器会从 ctx.args 读到一个空字典，于是所有可选参数都
+	#悄悄落到默认值上——表现为"命令执行成功了，但没生效"（例如框选闸门永远读成
+	#true，手持工具时仍能起框选）。这里以命令对象自带参数为底、形参覆盖，两种写法
+	#语义一致。命令对象没带 payload() 时（返回 {}）行为与旧版完全一致。
+	var merged: Dictionary = args
+	var own: Dictionary = command.payload()
+	if not own.is_empty():
+		merged = own.duplicate()
+		for k: Variant in args.keys():
+			merged[k] = args[k]
+	var ctx := _make_ctx(merged)
 	return _execute(command, ctx, record_undo)
 
 
@@ -119,7 +132,15 @@ func enqueue(command: SWCommand, args: Dictionary = {}) -> int:
 	if command == null:
 		push_error("[SWCommandDispatcher] enqueue: command 为 null")
 		return -1
-	_queue.append({ "command": command, "args": args })
+	#入队也要做与 dispatch 相同的参数合并：否则同一条命令"直接下发能用、入队就不生效"，
+	#这种不一致排查起来极费时间（参数静默落回默认值，全程不报错）。
+	var merged: Dictionary = args
+	var own: Dictionary = command.payload()
+	if not own.is_empty():
+		merged = own.duplicate()
+		for k: Variant in args.keys():
+			merged[k] = args[k]
+	_queue.append({ "command": command, "args": merged })
 	_emit(SWEventNames.COMMAND_ENQUEUED, {
 		"command_id": command.command_id(),
 		"command_name": command.display_name(),

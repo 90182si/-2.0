@@ -116,6 +116,24 @@ const ENTITY_CUT_SELECTION := &"entity.cut_selection"
 const ENTITY_DELETE_SELECTION := &"entity.delete_selection"
 ## 粘贴剪贴板里的实体。
 const ENTITY_PASTE_CLIPBOARD := &"entity.paste_clipboard"
+## 手持落子：把一批模板落成实体。args: {builds: Array, positions: Array, replace: bool}
+##
+## 为什么和 BUILD_PLACE 分成两个 ID：两者载荷一模一样，但**执行者不同**——
+## 电路场景由建筑层执行，机器人场景由实体层执行。命令 ID 的分组按"谁负责执行"划，
+## 场景在装配时只注册自己那一侧的模块，于是同一个事件可以被正确地投递给不同的执行者。
+const ENTITY_PLACE := &"entity.place"
+## 擦除实体。args: {positions: Array}
+const ENTITY_REMOVE_AT := &"entity.remove_at"
+## 清空全部实体（危险操作，需显式下发）。
+const ENTITY_CLEAR_ALL := &"entity.clear_all"
+## 按网格坐标取实体（只读查询，便于脚本/测试断言）。args: {grid_pos: Vector2i}
+const ENTITY_GET_AT := &"entity.get_at"
+## 存档到默认路径。args: {path: String（可选）}
+const ENTITY_SAVE_STATE := &"entity.save_state"
+## 从默认路径读档。args: {path: String（可选）}
+const ENTITY_LOAD_STATE := &"entity.load_state"
+## 框选闸门开关（手持非空时不许框选）。args: {enabled: bool}
+const ENTITY_SET_BOX_SELECT_GATE := &"entity.set_box_select_gate"
 # endregion
 
 # region 机器人节拍器

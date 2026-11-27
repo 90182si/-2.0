@@ -32,4 +32,5 @@ const LIST: Array[StringName] = [
 	&"erase_drag_ended",
 	&"hover_build_changed",
 	&"hold_cleared",
+	&"hold_state_changed",
 ]

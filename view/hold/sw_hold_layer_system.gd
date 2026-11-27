@@ -14,6 +14,12 @@ signal hover_build_changed(build:SWBuildItemDefine)
 #手持被清空（换工具 / 右键清 / ESC / 准备阶段收旧手持）：
 #机器人场景拿它丢掉粘贴携带的绑定电路残值，避免换回普通工具后误绑
 signal hold_cleared()
+#手持**内容**变了（装上新的手持 / 手持被清空都会发）。语义是「你们自己去问
+#is_hold_empty()」，而不是「变空」或「变非空」。
+#为什么和 hold_cleared 分开：hold_cleared 在换工具时是**先**发的（那时手持还是空的），
+#真正装上工具之后没有任何通知；框选闸门这类「只看当前是否为空」的消费者需要一个
+#发生在装好之后的事件。
+signal hold_state_changed()
 #endregion
 
 #region 成员变量
@@ -645,6 +651,13 @@ func install_prepared_hold(draw_data:SWDrawData, shadow_data:SWDrawData, make_vi
 	v.install_hold_prepared(draw_data, shadow_data, make_visible)
 	v.refresh_hold_render([])
 	_hold_pos_inited = false
+	#手持从"空"变成"非空"的**唯一**汇聚点。
+	#为什么需要它：hold_cleared 表达的是"旧手持被清掉了"，它在 set_hold_tool 里
+	#是**先发**的（清旧内容时手持还是空的）；等到工具真正装进 _hold_builds 之后，
+	#原来没有任何信号通知外界。于是"手持非空 -> 禁止框选"的闸门会先被算成打开、
+	#之后再也没人重算。这里补一条状态变化事件，语义是"手持内容变了，你们自己去问
+	#is_hold_empty()"——外部只读公开接口，不需要知道是选中工具还是粘贴。
+	hold_state_changed.emit()
 # 准备阶段开始：旧手持立即清掉并隐藏，准备完成后才会重新出现
 func clear_hold_for_prepare() -> void:
 	_clear_hold()

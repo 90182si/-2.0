@@ -153,7 +153,9 @@ func _ready() -> void:
 	# 初始化优化定时器
 	_setup_select_optimization()
 	# 托管模式下把系统信号转成总线事件（详见 region 注释）
-	_install_module_hooks()
+	#⚠ 不能在这里同步调用：子节点 _ready 先于父节点（SWLayerManager）跑，
+	#  此刻 layer_system 还是 null，早装会静默不生效。延后一帧等装配层接上系统。
+	call_deferred("_install_module_hooks")
 
 
 # =========================================================
