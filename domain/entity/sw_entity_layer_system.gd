@@ -54,8 +54,16 @@ const DIR4_VECS: Array[Vector2i] = [
 ]
 
 #机器人场景状态（摆位/朝向/绑定电路）：去电路场景改完电路回来靠它恢复。
-#全局单份：不管有没有读过存档都能存一份，与存档名解耦
-const STATE_PATH: String = "user://saves/_robot_scene.json"
+#全局单份：不管有没有读过存档都能存一份，与存档名解耦。
+#
+#为什么名字不叫 STATE_PATH 而由 state_path() 动态算：
+#  历史上这里是 const STATE_PATH = "user://saves/_robot_scene.json"，而 save_state()
+#  把默认参数写成 STATE_PATH，于是**默认参数在编译期就被固化成玩家真实存档路径**，
+#  测试里设的 DSH_TEST_SAVE_DIR 对它完全无效（SWTestEnv 拼的是一份，系统默认读的是
+#  另一份）。后果是跑测试会读进玩家的 126 台实体、写回时又把玩家存档覆盖掉。
+#  现在统一走 state_file_name()/state_path()，保存根由 SWSaveManager 决定，
+#  测试与正式运行走同一套规则。
+const STATE_FILE_NAME: String = "_robot_scene.json"
 
 #某个机器人被单击选中（展示电路绑定面板）
 signal entity_selected(entity)
@@ -3777,27 +3785,38 @@ func _restore_live_state(e, d) -> void:
 	e.call("set_live_state_from_dict", d)
 	apply_entity_live_state(e)
 
-func save_state(path: String = STATE_PATH) -> bool:
-	_ensure_state_dir()
-	var f := FileAccess.open(path, FileAccess.WRITE)
+## 当前存档根下的场景状态文件全路径。
+##
+## 为什么在调用时才拼（而不是 const）：存档根依赖环境变量 DSH_TEST_SAVE_DIR，
+## 只有运行时才确定；见文件头 STATE_FILE_NAME 处的说明。
+static func state_path() -> String:
+	return SWSaveManager._get_save_dir().path_join(STATE_FILE_NAME)
+
+
+func save_state(path: String = "") -> bool:
+	var target: String = path if not path.is_empty() else state_path()
+	_ensure_state_dir(target)
+	var f := FileAccess.open(target, FileAccess.WRITE)
 	if f == null:
-		push_warning("[EntityLayer] 场景状态写不进去: " + path)
+		push_warning("[EntityLayer] 场景状态写不进去: " + target)
 		return false
 	f.store_string(JSON.stringify(to_dict(), "\t"))
 	f.close()
 	return true
 
 #取不到文件/格式不对都当「没有状态」，不能把现有实体清空以后再报错
-func load_state(path: String = STATE_PATH) -> int:
-	if not FileAccess.file_exists(path):
+func load_state(path: String = "") -> int:
+	var target: String = path if not path.is_empty() else state_path()
+	if not FileAccess.file_exists(target):
 		return 0
-	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var data = JSON.parse_string(FileAccess.get_file_as_string(target))
 	if typeof(data) != TYPE_DICTIONARY:
-		push_warning("[EntityLayer] 场景状态文件坏了，忽略: " + path)
+		push_warning("[EntityLayer] 场景状态文件坏了，忽略: " + target)
 		return 0
 	return load_from_dict(data)
 
-static func _ensure_state_dir() -> void:
-	if not DirAccess.dir_exists_absolute(STATE_PATH.get_base_dir()):
-		DirAccess.make_dir_recursive_absolute(STATE_PATH.get_base_dir())
+static func _ensure_state_dir(target: String) -> void:
+	var base: String = target.get_base_dir()
+	if not DirAccess.dir_exists_absolute(base):
+		DirAccess.make_dir_recursive_absolute(base)
 #endregion

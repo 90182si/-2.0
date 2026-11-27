@@ -16,6 +16,10 @@ const SESSION := preload("res://data/session/sw_session.gd")
 #切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.STATE_PATH 一致）
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
 
+#本用例起的场景壳（_boot 里登记）。after_each 要靠它先把场景拆出树，
+#否则场景 _exit_tree 会在删完状态文件之后又写回一份，污染后面的用例。
+var _shell: Node = null
+
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
 const WIRE_DEF: SWBuildDefine = preload("res://res/电线A.tres")
@@ -41,6 +45,12 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	#先拆场景树再删状态文件：场景 _exit_tree 里会把机器人摆位写回 STATE_PATH，
+	#顺序反了就会在"删完"之后又被写回一份，污染后续所有读状态文件的用例
+	if _shell != null and is_instance_valid(_shell):
+		_shell.queue_free()
+		await wait_frames(2)
+	_shell = null
 	_clear_state_file()
 	SESSION.reset()
 	CIR_MANAGER.delete_file(FILE_SPLIT)
@@ -164,6 +174,8 @@ func _boot() -> Node:
 		return null
 	var shell: Node = packed.instantiate()
 	add_child_autofree(shell)
+	#记下本用例起的壳，供 after_each 先拆树再删状态文件（理由见 after_each 注释）
+	_shell = shell
 	await wait_frames(3)
 	return shell
 

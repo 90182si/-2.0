@@ -16,8 +16,10 @@ const SESSION := preload("res://data/session/sw_session.gd")
 const ENTITY_SYSTEM := preload("res://domain/entity/sw_entity_layer_system.gd")
 #节拍器脚本：默认节拍改过几次，断言直接读它的常量，别再把 250ms 写死在用例里
 const ROBOT_TICK := preload("res://domain/entity/tick/sw_robot_tick.gd")
-#切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.STATE_PATH 一致）
+#切出机器人场景时落盘的状态文件（与 SWEntityLayerSystem.state_path() 同一份规则）
 var STATE_PATH: String = SWTestEnv.save_path("_robot_scene")
+#视野存档同样走存档根；场景根的默认值也是动态拼的，这里显式清掉避免上一个用例的视野串进来
+var VIEW_PATH: String = SWTestEnv.save_path("_robot_view")
 
 const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
 const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
@@ -93,6 +95,8 @@ func after_each() -> void:
 func _clear_state_file() -> void:
 	if FileAccess.file_exists(STATE_PATH):
 		DirAccess.remove_absolute(STATE_PATH)
+	if FileAccess.file_exists(VIEW_PATH):
+		DirAccess.remove_absolute(VIEW_PATH)
 
 
 # 造一条 .swcir：specs = [[格子, 定义, 可选 io_name], ...]；返回是否导出成功

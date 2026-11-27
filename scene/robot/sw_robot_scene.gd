@@ -21,8 +21,12 @@ const SESSION := preload("res://data/session/sw_session.gd")
 #分屏壳（HUD「修改电路」进）：正常路径是把**本实例**交给它，不重新加载
 const SPLIT_SCENE_PATH: String = "res://scene/split/sw_split_scene.tscn"
 #机器人视野（缩放档+偏移）落盘处：切出/关游戏时写（_exit_tree），回来重载时恢复。
-#与实体摆位存档分开：视野是相机的事，实体系统不该知道相机
-const VIEW_STATE_PATH: String = "user://saves/_robot_view.json"
+#与实体摆位存档分开：视野是相机的事，实体系统不该知道相机。
+#
+#为什么在调用时才拼路径：存档根依赖环境变量 DSH_TEST_SAVE_DIR（测试沙箱），
+#写成 const 会把玩家真实存档路径固化进默认值，测试里设沙箱对它无效。
+#实体摆位状态同理，见 SWEntityLayerSystem.STATE_FILE_NAME 处的说明。
+const VIEW_STATE_FILE: String = "_robot_view.json"
 #事件名枚举与载荷取值助手：场景根订阅实体层事件、下发命令时用
 const EV := preload("res://core/event_bus/sw_event_names.gd")
 const SWPayload := preload("res://core/event_bus/sw_payload.gd")
@@ -347,24 +351,32 @@ func _save_scene_state() -> void:
 func _save_camera_view() -> void:
 	if sw_camera_2d == null:
 		return
+	var target: String = view_state_path()
 	var d: Dictionary = {
 		"version": 1,
 		"level": sw_camera_2d.view_scale_level,
 		"zoom": [sw_camera_2d.zoom.x, sw_camera_2d.zoom.y],
 		"pos": [sw_camera_2d._logic_pos.x, sw_camera_2d._logic_pos.y],
 	}
-	var f: FileAccess = FileAccess.open(VIEW_STATE_PATH, FileAccess.WRITE)
+	var f: FileAccess = FileAccess.open(target, FileAccess.WRITE)
 	if f == null:
-		push_warning("[RobotScene] 视野存档写不了: " + VIEW_STATE_PATH)
+		push_warning("[RobotScene] 视野存档写不了: " + target)
 		return
 	f.store_string(JSON.stringify(d))
 	f.close()
 
+
+## 视野存档的完整路径（按当前存档根动态拼，见 VIEW_STATE_FILE 处说明）。
+static func view_state_path() -> String:
+	return SWSaveManager._get_save_dir().path_join(VIEW_STATE_FILE)
+
+
 #读回视野：格式不对/文件不在就返回 false，走默认开局视野
 func _restore_camera_view() -> bool:
-	if sw_camera_2d == null or not FileAccess.file_exists(VIEW_STATE_PATH):
+	var target: String = view_state_path()
+	if sw_camera_2d == null or not FileAccess.file_exists(target):
 		return false
-	var f: FileAccess = FileAccess.open(VIEW_STATE_PATH, FileAccess.READ)
+	var f: FileAccess = FileAccess.open(target, FileAccess.READ)
 	if f == null:
 		return false
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
