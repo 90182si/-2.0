@@ -55,7 +55,11 @@ public:
 	//   lvl_all = false：只有 lvl_mask[台号] != 0 的台才产出电平项 —— 主线程随后
 	//   不再逐台维护 _lvl，读取方用 get_ent_lvl 单台回灌兜底。sent 镜像两种模式
 	//   都全量推进，切换掩码不会把积压的历史变化补出来。
-	Array poll(const PackedByteArray &p_lvl_mask = PackedByteArray(), bool p_lvl_all = true);
+	//   mask 全 0 时走快速路径：lv_e/lv_l/dirty 三段全量扫描直接跳过（必为空）。
+	// need_col：颜色基准。false = 调用方颜色走 GPU 纹理、不读 col 差分 ——
+	//   跳过 col 差分构造（sent_col 照旧全量推进，切回 true 不会补发历史色差）。
+	Array poll(const PackedByteArray &p_lvl_mask = PackedByteArray(), bool p_lvl_all = true,
+			bool p_need_col = true);
 
 	// 最新发布槽里某台的 6 口电平镜像（[clk, data_out, led_out_0..2, led_in]，255 = 未写）。
 	// 观测者模式下 _lvl 不逐台回灌，读取方（HUD/面板/时序）用它做单台兜底。

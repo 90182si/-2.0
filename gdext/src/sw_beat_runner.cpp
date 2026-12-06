@@ -32,8 +32,8 @@ void SWBeatRunner::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("start", "half_us"), &SWBeatRunner::start);
 	ClassDB::bind_method(D_METHOD("stop"), &SWBeatRunner::stop);
 	ClassDB::bind_method(D_METHOD("is_running"), &SWBeatRunner::is_running);
-	ClassDB::bind_method(D_METHOD("poll", "lvl_mask", "lvl_all"), &SWBeatRunner::poll,
-			DEFVAL(PackedByteArray()), DEFVAL(true));
+	ClassDB::bind_method(D_METHOD("poll", "lvl_mask", "lvl_all", "need_col"), &SWBeatRunner::poll,
+			DEFVAL(PackedByteArray()), DEFVAL(true), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("get_ent_lvl", "ent_idx"), &SWBeatRunner::get_ent_lvl);
 	ClassDB::bind_method(D_METHOD("step_sync", "beats"), &SWBeatRunner::step_sync);
 	ClassDB::bind_method(D_METHOD("set_half_us", "us"), &SWBeatRunner::set_half_us);
@@ -301,7 +301,7 @@ void SWBeatRunner::_worker() {
 	running_.store(false, std::memory_order_release);
 }
 
-Array SWBeatRunner::poll(const PackedByteArray &p_lvl_mask, bool p_lvl_all) {
+Array SWBeatRunner::poll(const PackedByteArray &p_lvl_mask, bool p_lvl_all, bool p_need_col) {
 	Array out;
 	if (!ready_) {
 		return out;
@@ -319,11 +319,24 @@ Array SWBeatRunner::poll(const PackedByteArray &p_lvl_mask, bool p_lvl_all) {
 	read_slot_.store(slot, std::memory_order_release);
 	snap_beat_ = s.beat;
 	out.resize(8);
+	// 观测掩码全 0：没人看电平 → lv_e/lv_l/dirty 必为空，跳过三段全量扫描
+	// （台数×6 口 ×2 遍是全链路最贵的扫描）。sent_* 仍全量推进（见下）。
+	bool any_watch = p_lvl_all;
+	if (!p_lvl_all) {
+		const int64_t mask_n = p_lvl_mask.size();
+		for (int64_t mi = 0; mi < mask_n; ++mi) {
+			if (p_lvl_mask[mi] != 0) {
+				any_watch = true;
+				break;
+			}
+		}
+	}
 	// 颜色 / data_out 差分：当前全量镜像 vs 上次**已送达**（读者私有基准，跨多拍不丢）。
 	// 差分在 C++ 里算（O(台数) 整数比较，~µs），主线程只拿到变化清单。
+	// need_col=false（颜色走 GPU 纹理）时 col 差分没人读，整段跳过构造。
 	PackedInt32Array col_idx;
 	PackedInt32Array col_val;
-	{
+	if (p_need_col) {
 		const std::vector<int32_t> &cf = s.col_full;
 		int32_t cnt = 0;
 		for (size_t i = 0; i < cf.size(); ++i) {
@@ -372,7 +385,7 @@ Array SWBeatRunner::poll(const PackedByteArray &p_lvl_mask, bool p_lvl_all) {
 		}
 	}
 	PackedInt32Array dirty;
-	{
+	if (any_watch) {
 		// 观测者过滤（与 lvl 同掩码）：dirty 只用于主线程补时序样本，非观测台
 		// 拉过去也会被 trace_active 判掉，不如在 C++ 里直接滤掉（省逐项跨语言搬运）。
 		const int64_t mask_n = p_lvl_mask.size();
@@ -403,7 +416,7 @@ Array SWBeatRunner::poll(const PackedByteArray &p_lvl_mask, bool p_lvl_all) {
 	const std::vector<uint8_t> &el = s.ent_lvl;
 	const std::vector<uint8_t> &dl = s.dlvl;
 	PackedInt32Array lv_e;
-	{
+	if (any_watch) {
 		// 观测者过滤：lvl_all = false 时只产出掩码台的项（主线程只维护 trace 台的 _lvl）。
 		// sent 镜像照旧全量推进：掩码变来变去不会把历史积压的变化补发一遍。
 		const int64_t mask_n = p_lvl_mask.size();
@@ -438,7 +451,7 @@ Array SWBeatRunner::poll(const PackedByteArray &p_lvl_mask, bool p_lvl_all) {
 		}
 	}
 	PackedInt32Array lv_l;
-	{
+	if (any_watch) {
 		// 观测者过滤（同 lv_e）：lv_l 写的是**接收方**的方向输入口 _lvl。runner live 时
 		// 全台都是批量台，方向口读取（read_input_level / _trace_level）全走组平面，
 		// 这段回灌主线程没有读者；不过滤等于每帧白写数千条 GDScript 字典。

@@ -3702,10 +3702,13 @@ func _io_runner_poll() -> void:
 	var t0: int = Time.get_ticks_usec()
 	# 电平观测者模式：线程跑动时只给 trace 台逐帧回灌 _lvl（读取方靠
 	# io_lvl_ensure_ent 单台兜底）；sync 模式（测试对拍）保持全量，口径不变。
+	# 颜色走 GPU 纹理时主线程不读 col 差分 → 让 C++ 连构造都不做（need_col=false）。
+	var gpu_col: bool = led_color_at_render_enabled and SWLedColorTexture.instance != null \
+			and _io_led_slots_ensure()
 	var lvl_all: bool = _io_runner_sync_mode
 	if not lvl_all:
 		_io_lvl_mask_ensure()
-	var snap: Array = _io_runner.poll(_io_lvl_mask, lvl_all)
+	var snap: Array = _io_runner.poll(_io_lvl_mask, lvl_all, not gpu_col)
 	perf_io_runner_poll_us += Time.get_ticks_usec() - t0
 	if snap.size() >= 8:
 		# 差分快照（阶段B）：颜色/data_out 都只带「自上次 poll 以来变了的台」。
@@ -3752,8 +3755,7 @@ func _io_runner_poll() -> void:
 		# 面板/存档走 io_state_of 的懒计算。
 		t_seg = Time.get_ticks_usec()
 		var k: int = 0
-		if led_color_at_render_enabled and SWLedColorTexture.instance != null \
-				and _io_led_slots_ensure():
+		if gpu_col:
 			_io_led_upload_colors()
 		else:
 			while k < col_idx.size() and k < col_val.size():
