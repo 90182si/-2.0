@@ -106,5 +106,7 @@ func test_deferred_dirty_flush_when_view_arrives() -> void:
 	#视口通知再来一次（平移/缩放回该区域）：烘焙层矩形没变不会重烘，
 	#推迟的脏区块必须靠这次通知补刷，不能等下一次实体活动
 	layer.on_view_rect_changed(far, Vector2.ZERO)
-	await wait_frames(1)
+	#加载任务由 SWDrawManager._process 消化：headless 下 wait_frames 按物理帧驱动，
+	#与渲染帧的相位没有保证，等 3 帧再断言（单帧断言在同进程跑多个用例时会偶发失败）
+	await wait_frames(3)
 	assert_gt(_drawn(scene), 0, "视口进视野后推迟的脏区块没补刷（要缩放才出来的根因）")

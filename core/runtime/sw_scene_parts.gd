@@ -37,9 +37,12 @@ static func ensure_singletons(refresh_callback: Callable) -> void:
 		SWStyleTexture.instance = SWStyleTexture.new()
 		SWSignalTexture.instance = SWSignalTexture.create_backend()
 		SWSignalTexture.instance.init()
+	if SWLedColorTexture.instance == null:
+		SWLedColorTexture.instance = SWLedColorTexture.new()
 	if refresh_callback.is_valid():
 		SWStyleTexture._refresh_cb = refresh_callback
 		SWSignalTexture._palette_refresh_cb = refresh_callback
+		SWLedColorTexture._refresh_cb = refresh_callback
 	# 幂等：已预热就直接返回
 	SWObjectPool.InitSWChunkDataObject()
 	_singletons_ready = true

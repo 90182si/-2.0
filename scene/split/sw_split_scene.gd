@@ -98,11 +98,14 @@ func _init() -> void:
 		SWStyleTexture.instance = SWStyleTexture.new()
 		SWSignalTexture.instance = SWSignalTexture.create_backend()
 		SWSignalTexture.instance.init()
+	if SWLedColorTexture.instance == null:
+		SWLedColorTexture.instance = SWLedColorTexture.new()
 	#回调挂在自己身上而不是子场景：分屏期间由壳活着，它一退就是整个分屏结束。
 	#（回调本身只做「遍历 MESH_GROUP 重设 uniform」，挂谁都一样，关键是别指向已释放的节点）
 	var refresh_cb := _refresh_texture_uniforms
 	SWStyleTexture._refresh_cb = refresh_cb
 	SWSignalTexture._palette_refresh_cb = refresh_cb
+	SWLedColorTexture._refresh_cb = refresh_cb
 	#幂等：已预热就直接返回
 	SWObjectPool.InitSWChunkDataObject()
 

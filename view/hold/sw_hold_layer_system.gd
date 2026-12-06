@@ -277,11 +277,24 @@ func _probe_cell(cell:Vector2i) -> int:
 		#桥梁横竖是两根独立 net，本来就允许我们的线穿过去：这一格什么都不用放
 		return WIRE_DRAG_PLAN.CellState.SAME | WIRE_DRAG_PLAN.CELL_WIRE_HORZ | WIRE_DRAG_PLAN.CELL_WIRE_VERT
 	var raw:int = WIRE_DRAG_PLAN.CellState.BLOCKED
-	if _hold_builds.size() == 1 and build.buildDefine == _hold_builds[0].buildDefine:
+	if _hold_builds.size() == 1 and _is_same_wire(build, _hold_builds[0]):
 		#已经是同一种电线：电线组本身就连着（见 SWBuildWire.getDirBuild），不用放也不会断
 		raw = WIRE_DRAG_PLAN.CellState.SAME
 	#另一种电线（电线A 遇电线B）在电路里根本不相连，跟建筑物一样算阻挡
 	return raw | _wire_axis(build, cell)
+
+#「同一种电线」按定义名比，不比资源引用：存档 / 运行时重建出来的元件定义可能是
+#另一个 SWBuildDefine 实例，引用比较会把自家电线误判成挡路的另一种线
+#（起点被规划成桥 → 拆线重铺、整条电路重建）。连通判定本身就是按名字比的
+#（见 SWBuildWire.getDirBuild），两处口径必须一致
+func _is_same_wire(build:SWBuildItemDefine, tmpl:SWBuildItemDefine) -> bool:
+	if not SWCommon.IsWireBuild(build) or not SWCommon.IsWireBuild(tmpl):
+		return false
+	var a:SWBuildDefine = build.buildDefine
+	var b:SWBuildDefine = tmpl.buildDefine
+	if a == null or b == null:
+		return false
+	return a.buildName == b.buildName
 
 #这一格的电线在哪些轴上与自己那一头连着别的电线（非电线建筑返 0）
 func _wire_axis(build:SWBuildItemDefine, cell:Vector2i) -> int:

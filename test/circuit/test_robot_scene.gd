@@ -1144,6 +1144,12 @@ func _toggle_signal(menu: MenuButton, name: String) -> void:
 	fail_test("勾选菜单里没有信号：" + name)
 
 
+# 颜色纹理是 RGBA8：写入的 float 色会被量化（如 0.18→0.1765），比较时留 1/255 级容差
+func _color_close(a: Color, b: Color, eps: float = 0.01) -> bool:
+	return absf(a.r - b.r) <= eps and absf(a.g - b.g) <= eps \
+			and absf(a.b - b.b) <= eps and absf(a.a - b.a) <= eps
+
+
 # 勾选菜单要列出所有输入/输出接口名；固定轨（clk）恒勾选且置灰
 func test_timing_panel_has_signal_picker() -> void:
 	var hud = lm.hudLayer
@@ -1681,11 +1687,11 @@ func test_return_without_edit_keeps_tick_state() -> void:
 	tick.call("resume")
 
 
-# ===== 数据链物品（LED / 主控）：工具栏 -> 手持落子 -> 渲染 tint =====
+# ===== 数据链物品（LED / 主控）：工具栏 -> 手持落子 -> 渲染（颜色纹理） =====
 const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 
 
-func test_led_tool_places_led_and_tint_bakes() -> void:
+func test_led_tool_places_led_and_color_texture() -> void:
 	var btn: TextureButton = lm.hudLayer.call("get_led_tool_button")
 	assert_not_null(btn, "HUD 没有 LED 工具按钮")
 	btn.pressed.emit()
@@ -1701,20 +1707,42 @@ func test_led_tool_places_led_and_tint_bakes() -> void:
 	assert_false(bool(e.is_box), "LED 不该被当成箱子")
 	assert_true(bool(e.is_io), "LED 必须进数据链物品那一类")
 	assert_eq(int(e.led_color), 0, "没绑电路时应当是「灭」")
-	#刚放下时 tint 就是灭色（渲染链真正的取法：实例块的第 8..10 个 float）
+	#阶段C：颜色走 SWLedColorTexture（flags bit1 + palette 位存槽号），
+	#tint 只承载选中/环路底色（白），实例缓冲不再因变色重建
+	var ltex := SWLedColorTexture.instance
+	assert_not_null(ltex, "场景里 LED 颜色纹理单例应已建")
 	var renderable: SWBuildComponentRenderable = e.draw_item.getRenderableCompoent()
 	var block: PackedFloat32Array = renderable.getInstanceBlock(
 			float(e.draw_item.buildAxisPos.x), float(e.draw_item.buildAxisPos.y),
 			float(GRID.x), float(GRID.y), Color(1, 1, 1, 1), true, 0)
 	assert_gt(block.size(), 0, "LED 烧出来的实例块是空的")
-	assert_almost_eq(block[8], ACTIONS.led_color(0).r, 0.02, "灭色的 R 不对")
-	#换色：颜色是代码控制的（同一张图集帧 × tint），改完必须真的烘进实例块
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
+	renderable.getRenderPartCount() # 先触发部件构建，_atlasPartIndex 此时才有效
+	var atlas_idx: int = int(renderable._atlasPartIndex)
+	assert_true(atlas_idx >= 0, "LED 没有主体部件")
+	var base_i: int = atlas_idx * stride
+	assert_almost_eq(block[base_i + 8], 1.0, 0.02, "LED 色不该再烘进 tint（应由颜色纹理驱动）")
+	#机器人场景灯珠走 buildName="LED"（SWBuildNone，图集帧恒 off）：只有颜色纹理位（bit1）
+	assert_almost_eq(block[base_i + 15], 2.0, 0.01, "主体 flags 应为颜色纹理（bit1）")
+	var slot: int = int(block[base_i + 14])
+	assert_true(slot >= 0, "主体应带颜色纹理槽号")
+	if ltex != null and slot >= 0:
+		assert_true(_color_close(ltex.get_color(slot), ACTIONS.led_color(0)),
+				"新槽里应是灭色（RGBA8 量化容差内），实际 %s" % str(ltex.get_color(slot)))
+	#换色：只写纹理 texel，实例缓冲与区块都不动
+	sys._dirty_chunks.clear()
 	sys._apply_led_color(e, 1) # 1 = 红
+	if ltex != null and slot >= 0:
+		assert_true(_color_close(ltex.get_color(slot), ACTIONS.led_color(1)),
+				"换红之后槽里应是红色（RGBA8 量化容差内），实际 %s" % str(ltex.get_color(slot)))
+	assert_false(sys._dirty_chunks.has(SWCommon.GetChunkPos(e.grid_pos)),
+			"走颜色纹理时换色不该重建区块")
 	var block2: PackedFloat32Array = renderable.getInstanceBlock(
 			float(e.draw_item.buildAxisPos.x), float(e.draw_item.buildAxisPos.y),
 			float(GRID.x), float(GRID.y), Color(1, 1, 1, 1), true, 0)
-	assert_almost_eq(block2[8], ACTIONS.led_color(1).r, 0.02, "换红之后 tint 的 R 没跟着变")
-	assert_almost_eq(block2[11], 1.0, 0.02, "tint 的 alpha 不该被改掉")
+	assert_almost_eq(block2[base_i + 8], 1.0, 0.02, "换色不改实例 tint")
+	assert_almost_eq(block2[base_i + 15], 2.0, 0.01, "换色不改 flags")
+	assert_eq(int(block2[base_i + 14]), slot, "换色不改颜色槽号")
 
 
 func test_mcu_tool_places_mcu() -> void:
@@ -1949,11 +1977,13 @@ func test_dir_signal_reaches_east_neighbor() -> void:
 	var tick: Node = scene.get_node_or_null("SWRobotTick")
 	assert_not_null(tick, "场景里没有节拍器")
 	tick.call("pause")
-	for i in 6:
-		tick.call("tick_once")
-
+	# 一拍含高/低两相位，低相位 clk=0 会把 0 再推给邻格（见 step_beat_low 的注释：
+	# 「低相位也要把方向信号推一遍」）。所以「收到 1」只能在**高相位**上验，
+	# 用 tick_once 走完整拍再读，读到的是低相位的 0 —— 与设计语义不符。
+	tick.call("tick_high")
 	assert_eq(int(led.bundle.input_level("input_west_0")), 1,
 			"东邻没收到 output_east_0 的信号（电平进没进电路由 test_dir_input_drives_led 保证）")
+	tick.call("tick_low")
 
 
 # 同一件事在**负坐标**上再验一遍：用户现场就是 (-64,72) / (-63,72)。
@@ -1983,11 +2013,11 @@ func test_dir_signal_works_on_negative_coords() -> void:
 	var tick: Node = scene.get_node_or_null("SWRobotTick")
 	assert_not_null(tick, "场景里没有节拍器")
 	tick.call("pause")
-	for i in 6:
-		tick.call("tick_once")
-
+	# 与上一条同口径：只在高相位验「收到 1」（低相位推 0 是设计语义）
+	tick.call("tick_high")
 	assert_eq(int(led.bundle.input_level("input_west_0")), 1,
 			"负坐标上的东邻没收到 output_east_0 的信号")
+	tick.call("tick_low")
 
 
 # ===== 用户现场复刻：寄存器分频 -> 方向口 -> 邻格 LED 的灯泡 =====

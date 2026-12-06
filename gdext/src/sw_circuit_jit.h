@@ -67,17 +67,34 @@ public:
 	int32_t run_phases(int32_t p_phases, const PackedByteArray &p_inputs = PackedByteArray());
 
 	PackedByteArray get_state() const;
+	// 状态区字节数（get_state/set_state/freeze_state 的口径），未编译时为 0
+	int32_t get_state_size() const { return ready ? _state_size() : 0; }
 	// 只取 OUT 端口区（每个输出元件 1 字节，顺序同 out_slots），供主线程每帧刷新 LED。
 	// 不碰 slot 表，开销 = 输出个数。
 	PackedByteArray get_outputs() const;
 	int32_t get_output_count() const { return (int32_t)out_slots.size(); }
 	int32_t get_input_count() const { return (int32_t)in_slots.size(); }
+	// 状态区布局（子线程快照切分用）：
+	//   [0]=final_slot_count（slot 区长度，含临时槽）
+	//   [1]=slot_count（生产 net/comp 槽数，回填只认这一段）
+	//   [2]=out_ofs（GET_OUTPUTS 区起点）
+	//   [3]=lclk_ofs（每寄存器 last_clk 区起点，长度 = reg_count）
+	//   [4]=reg_count
+	PackedInt32Array get_state_layout() const;
+	// 每寄存器 [q_slot, clk_slot] 交错。Q 值从 slot 区取（槽位就是 reg_q），
+	// last_clk 从 lclk 区取——生产回填需要 (q, lc) 这一对，不能用相位末 clk 近似。
+	PackedInt32Array get_reg_slots() const;
 	void set_state(const PackedByteArray &p_state);
 	void reset_state();
 	bool copy_state_from(const Ref<SWCircuitJit> &p_other);
 
 	// 机器码 hex 转储
 	PackedByteArray dump_code_bytes() const;
+	// 汇编清单（代码显示面板的「汇编」页用）。
+	// ⚠ set_asm_enabled(true) 必须在 compile() **之前**调：清单是发射指令时现场记的，
+	//   编译完再要就补不出来了（fixups 已被 resolve 消费）。生产路径不开，零开销。
+	void set_asm_enabled(bool p_enable) { want_asm = p_enable; }
+	String get_asm_listing() const { return asm_listing; }
 	Array self_test();
 	String describe_layout() const;
 	// 调试：读 JIT 镜像里 inp / param 区（只读，给无头探针用）
@@ -155,6 +172,9 @@ private:
 		int32_t kind = 0;
 		int32_t ex_op = 0;
 		int32_t st = -1;
+		// 剪枝条件：非 0 时发射器在门块前插 `test [param+20], cond; jz skip`。
+		// cond = 门传递依赖的寄存器 Q 集合（qmask）；0 = 每相位无条件执行（依赖输入/常量）。
+		uint32_t cond = 0;
 		std::vector<int32_t> slots;
 	};
 
@@ -162,9 +182,14 @@ private:
 
 	Error _normalize(const Array &t);
 	Error _build_prims();
+	// 按「传递依赖的寄存器 Q 集合」给每个门算出剪枝条件 Prim::cond（见 cpp 里的说明）。
+	// 结构不合适（寄存器太多/有计数器/内部时钟）时只填 0，发射器走原来的全量路径。
+	Error _build_cones();
 	Error _emit_program();
 	void _fail(const String &m);
 	void _flush_errors();
+	// 置 param[18]=1：下一次 f 跑一次全量门（状态刚被整体改写，锥的「上次看到的 Q」不可信）
+	void _mark_need_full();
 	void _reset_native();
 	int32_t _state_size() const;
 	int32_t st_out_ofs() const;
@@ -188,11 +213,39 @@ private:
 	int32_t cntr_count = 0;
 	int32_t state_count = 0;
 	int32_t state_words = 0;
+	// Q 槽的双缓冲副本（2 * reg_count 字节）放状态区尾部。
+	// CPU 引擎的 slot 表是 cur/prev 交替的：寄存器锁存只写「当前」那块，
+	// 于是下一次轮到这块缓冲时，门读到的 Q 实际是「两拍前」的值。JIT 只有一块 slot 区，
+	// 必须显式维护这两份历史，否则 Q 翻转后的下一拍下游电平会与生产差一拍。
+	int32_t qhist_bytes = 0;
+	// 锥剪枝：每个寄存器 1 字节「门上次看到的 Q」，脏判据拿 qhist 与它比（不能拿缓冲现值：
+	// 锁存会无条件改写缓冲里的 Q 槽，但门只有在重算趟才看得到新值）。排在 qhist 之后。
+	int32_t seen_bytes = 0;
+	// 每个寄存器一个字节的 last_clk（对应 CPU 的 reg_state[i*2+1]）。
+	// ⚠ 不能用「相位末快照的 prev[c]」代替：本拍若 q_changed 触发了组合重算，
+	//   clk 网会被重算改写，而 CPU 记的 last_clk 是**锁存那一刻**（重算之前）的值。
+	//   用相位末值会让下一个相位的沿判据多出/少掉一个上升沿（mcu 的 slot0 就是这种反馈时钟）。
+	int32_t lclk_bytes = 0;
 	bool has_clock = false;
 	// 有寄存器/计数器/显式 CLOCK 才需要 prev 快照与两相位；纯组合只要一个相位
 	bool need_state = false;
 	// prev 只需要这几个槽：寄存器/计数器的 clk 与 D。快照量从 slot_count 降到寄存器数。
 	std::vector<int32_t> prev_slots;
+
+	// ---- 变化锥剪枝（线性版：每个门只发射一次，运行时按脏掩码跳过） ----
+	// 判据：门 g 的 qmask = 传递依赖的寄存器 Q 集合，depin = 传递依赖任一输入槽。
+	//   cond = 0（依赖输入/常量） → 每相位都跑（输入每相位都可能变）
+	//   cond = qmask（只依赖 Q） → 只在 mask & qmask != 0 时跑
+	// 为什么 sound：skip 的门只靠寄存器 Q，Q 没变它的输出就不变；依赖输入的门的输出
+	// 每相位重算，覆盖输入变化。mask 的两个来源：qhist 灌回造成的槽变化（比 seen）、
+	// 锁存时 state 区真 Q 变了。
+	bool cone_ok = false;
+	// 剪枝的 chunk 大小：连续可剪枝门打包成一组，组头一条 test+jz，整组同生同死。
+	// 逐门一条 test+jz 实测净亏（门体只有 ~1.9 周期/门，前端解码受限），所以要摊薄。
+	// 1 = 退回逐门判断（对照用），>1 = 成组（默认 8）。
+	int32_t cone_chunk = 8;
+	// run_phases() 的半拍游标：跨调用保留，保证 run_phases(1)+run_phases(1) == run_phases(2)
+	int32_t phase_cursor_ = 0;
 
 	// 代码与数据
 	std::vector<uint8_t> code;
@@ -219,6 +272,9 @@ private:
 	bool ready = false;
 	std::vector<std::string> errors;
 	String current_errors;
+	// 汇编清单：只有 set_asm_enabled(true) 后的 compile() 才会填（未编译/未开启时为空串）。
+	String asm_listing;
+	bool want_asm = false;
 };
 
 } // namespace godot

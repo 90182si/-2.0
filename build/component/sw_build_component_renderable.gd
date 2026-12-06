@@ -58,6 +58,15 @@ var _atlasPartIndex: int = -1
 var _frameSlot: int = -1
 var _frameHigh: bool = false
 
+# ========== LED 颜色纹理（8 色显示） ==========
+# 色值不再烘进 tint：每台 LED 分配一个颜色槽，shader 从 SWLedColorTexture 采样。
+# 实例编码：flags bit1 置位 + palette 位存槽号（LED 主体部件）。
+# 槽号与帧槽同模式：懒分配 + slot_gen 版本校验（全量清除/加载后重分配）。
+var _led_color_slot: int = -1
+var _led_slot_gen: int = -1
+# 本次烘焙是否走 LED 颜色纹理：走纹理时 tint 不再乘元件自带色（颜色由 shader 采样）
+var _led_tex_active: bool = false
+
 func _is_frame_build() -> bool:
 	return buildRef != null and (buildRef is SWBuildLed or buildRef is SWBuildRegister1Bit \
 			or buildRef is SWBuildNot or buildRef is SWBuildButton)
@@ -114,6 +123,39 @@ func markRenderPartsDirty() -> void:
 func markColorDirty() -> void:
 	_colorDirty = true
 	pass
+
+func _is_led_build() -> bool:
+	if buildRef == null:
+		return false
+	if buildRef is SWBuildLed:
+		return true
+	# 机器人场景的灯珠用 res/led.tres（buildName="LED"）经 SWBuildCreator 兜底成 SWBuildNone：
+	# 它不是帧建筑（图集帧恒 off），但 8 色同样交给颜色纹理
+	return buildRef.buildDefine != null and buildRef.buildDefine.buildName == "LED"
+
+# LED 颜色槽（懒分配）。返回 -1 = 非 LED / 渲染单例未建 / 槽耗尽（调用方退回 tint 烘焙）。
+# slot_gen 失配说明槽表被全量重置过（清场/读档），旧槽号作废，重新分配。
+func getLedColorSlot() -> int:
+	if not _is_led_build():
+		return -1
+	var tex := SWLedColorTexture.instance
+	if tex == null:
+		return -1
+	if _led_color_slot >= 0 and _led_slot_gen == tex.slot_gen:
+		return _led_color_slot
+	_led_color_slot = tex.alloc_slot()
+	_led_slot_gen = tex.slot_gen
+	if _led_color_slot >= 0:
+		# 新槽先灌当前色：静态 LED 不会再变色，首帧不该黑一下（tint_color 是灭色/上次色）
+		tex.set_color(_led_color_slot, buildRef.tint_color)
+	return _led_color_slot
+
+# 这台 LED 是否走颜色纹理。预览克隆不进 ByContent 图层（手持层不挂电路、颜色本就不刷），
+# 不分配槽，照旧走 tint 白图集，避免每次手持都泄漏一个槽。
+func isLedTextureActive() -> bool:
+	if not _is_led_build() or buildRef.is_preview:
+		return false
+	return getLedColorSlot() >= 0
 
 func markAtlasRectDirty() -> void:
 	# 图集帧已由 styleTex 索引静态决定：换帧需要改 drawRect 并整块重建（markRenderPartsDirty）。
@@ -210,8 +252,11 @@ func _bakeSimplified(_lod: int) -> void:
 func _applyColors(maskColor: Color) -> void:
 	var inLoop: bool = buildRef.in_loop
 	var loopColor: Color = SWCommon.GetLoopColor() if inLoop else Color()
-	# 元件自带的颜色（LED 的 8 色就走这里）。默认白 = 不影响任何现有元件
+	# 元件自带的颜色（LED 的 8 色走这里）。默认白 = 不影响任何现有元件。
+	# LED 走颜色纹理时归白：颜色由 shader 从 SWLedColorTexture 采样，tint 只留选中/环路底色。
 	var own: Color = buildRef.tint_color
+	if _led_tex_active:
+		own = Color(1.0, 1.0, 1.0, 1.0)
 	var hasOwn: bool = own != Color(1.0, 1.0, 1.0, 1.0)
 	var i: int = 8
 	var n: int = _partCount()
@@ -230,6 +275,7 @@ func _applyColors(maskColor: Color) -> void:
 # 将部件列表烘培成可被 MultiMesh buffer 直接追加的扁平数组
 func _bakeGeometry(baseX: float, baseY: float, gridX: float, gridY: float) -> void:
 	_ensureParts()
+	_led_tex_active = isLedTextureActive()
 	var count: int = _partCount()
 	if _instanceBlock.size() != count * INSTANCE_STRIDE:
 		_instanceBlock.resize(count * INSTANCE_STRIDE)
@@ -273,6 +319,11 @@ func _bakeGeometry(baseX: float, baseY: float, gridX: float, gridY: float) -> vo
 			if _frameSlot >= 0:
 				netId = float(_frameSlot)
 			flags = 1.0
+			# LED：8 色不走 tint，改走颜色纹理（flags bit1 + palette 位存槽号），
+			# 由 shader 帧分支 texelFetch 采样；选中/环路底色仍由实例 tint 乘上去。
+			if _led_tex_active:
+				palId = float(_led_color_slot)
+				flags = 3.0
 		else:
 			var rect: Rect2
 			if partIdx == _atlasPartIndex:
@@ -282,12 +333,18 @@ func _bakeGeometry(baseX: float, baseY: float, gridX: float, gridY: float) -> vo
 						_partRect[partIdx*4+2], _partRect[partIdx*4+3])
 			# style_id 惰性登记（未登记 rect 自动扩容纹理，绝不出品红哨兵）
 			styleId = styleTex.register_rect(rect)
-			var net: SWNet = _partNet[partIdx]
-			if net != null:
-				# 环路警示部件不采样信号：net_id=-1 使 shader 跳过调色板，纯 tint 显示
-				if not (inLoopNow and _partLoopTint[partIdx] != 0):
-					netId = float(net.netId)
-					palId = float(net.paletteId)
+			if partIdx == _atlasPartIndex and _led_tex_active:
+				# 非帧 LED（机器人场景灯珠）：8 色只走颜色纹理（flags bit1），palette 位存颜色槽号。
+				# 图集帧恒 off，没有帧槽可写。
+				palId = float(_led_color_slot)
+				flags = 2.0
+			else:
+				var net: SWNet = _partNet[partIdx]
+				if net != null:
+					# 环路警示部件不采样信号：net_id=-1 使 shader 跳过调色板，纯 tint 显示
+					if not (inLoopNow and _partLoopTint[partIdx] != 0):
+						netId = float(net.netId)
+						palId = float(net.paletteId)
 		_instanceBlock[i + 12] = float(styleId)
 		_instanceBlock[i + 13] = netId
 		_instanceBlock[i + 14] = palId
@@ -354,6 +411,10 @@ func writeInstances(target: PackedFloat32Array, startInstance: int, baseX: float
 			if _frameSlot >= 0:
 				netId = float(_frameSlot)
 			flags = 1.0
+			# LED 颜色纹理（与 _bakeGeometry 一致；预览不分配槽，走 tint）
+			if isLedTextureActive():
+				palId = float(_led_color_slot)
+				flags = 3.0
 		else:
 			var rect: Rect2
 			if j == _atlasPartIndex:
@@ -362,11 +423,16 @@ func writeInstances(target: PackedFloat32Array, startInstance: int, baseX: float
 				rect = Rect2(_partRect[j*4], _partRect[j*4+1],
 						_partRect[j*4+2], _partRect[j*4+3])
 			styleId = styleTex.register_rect(rect)
-			var net: SWNet = _partNet[j]
-			if net != null:
-				if not (inLoop and _partLoopTint[j] != 0):
-					netId = float(net.netId)
-					palId = float(net.paletteId)
+			if j == _atlasPartIndex and isLedTextureActive():
+				# 非帧 LED（机器人场景灯珠）：与 _bakeGeometry 一致
+				palId = float(_led_color_slot)
+				flags = 2.0
+			else:
+				var net: SWNet = _partNet[j]
+				if net != null:
+					if not (inLoop and _partLoopTint[j] != 0):
+						netId = float(net.netId)
+						palId = float(net.paletteId)
 		target[idx + 12] = float(styleId)
 		target[idx + 13] = netId
 		target[idx + 14] = palId

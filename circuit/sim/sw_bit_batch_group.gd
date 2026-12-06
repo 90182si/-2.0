@@ -46,6 +46,10 @@ var clk_flat := PackedInt32Array()
 # _flush_tgt 按口序：[bb 引用, slot 基偏移] 交替；_clk_tgt 同布局
 var _flush_tgt: Array = []
 var _clk_tgt: Array = []
+# clk 口的 slot 版目标（[bb 引用, slot 号] 交替，每条子电路一个）：
+# 兜底路径整拍打包用 —— tick_beat 要的是 slot 号，不是 _clk_tgt 里的字基偏移。
+# 没 clk 口的子电路不在表里（它 clk 不翻，照旧跑两遍 tick）。
+var _clk_slot_tgt: Array = []
 # 转置快路径的三对 [bb 引用, slot 基偏移]（动作/方向各一份）
 var _act_tgt: Array = []
 var _dir_tgt: Array = []
@@ -191,8 +195,23 @@ func _attach_glue() -> void:
 func _rebuild_targets() -> void:
 	_flush_tgt = _pairs_to_targets(res_flat, res_offs)
 	_clk_tgt = _pairs_to_targets(clk_flat, null)
+	_rebuild_clk_slot_targets()
 	_act_tgt = _transpose_targets(act_flat, act_offs)
 	_dir_tgt = _transpose_targets(dir_flat, dir_offs)
+
+
+# clk 口按子电路去重：同一个 bb 只留第一个 slot（一个输入口只对应一个源槽）
+func _rebuild_clk_slot_targets() -> void:
+	_clk_slot_tgt = []
+	var seen: Dictionary = {}
+	var k: int = 0
+	while k < clk_flat.size():
+		var bi: int = clk_flat[k]
+		if not seen.has(bi):
+			seen[bi] = true
+			_clk_slot_tgt.append(batches[bi])
+			_clk_slot_tgt.append(clk_flat[k + 1])
+		k += 2
 
 
 func _pairs_to_targets(flat: PackedInt32Array, offs) -> Array:
@@ -229,9 +248,12 @@ func _transpose_targets(flat: PackedInt32Array, offs: PackedInt32Array) -> Array
 
 # 给一台机器人分配槽位（位置用完不回收：回收要搬动上万台的状态，空洞只剩一个 bit）
 func alloc_bit() -> int:
+	# 容量不够才扩，且一次扩到 2 倍：逐台绑定时每 64 台一次扩容要逐槽拷贝平面，
+	# 翻倍后只扩 log2(台数) 次
+	if next_bit >= capacity:
+		ensure_capacity(maxi(next_bit + 1, capacity * 2))
 	var b: int = next_bit
 	next_bit += 1
-	ensure_capacity(next_bit)
 	if b >= _codes.size():
 		_codes.resize(next_bit)
 	_seed_bit(b)
@@ -349,10 +371,28 @@ func step_high(bit_base: int) -> void:
 			glue_hits += 1
 			return
 	flush_res_codes(bit_base)
-	fill_flat(clk_flat, 0)
-	tick()
-	fill_flat(clk_flat, 1)
-	tick()
+	# 整拍打包：每条子电路自己的 clk 低/高两相位一次跨语言往返（tick_beat）。
+	# 子电路之间没有共享连线，所以「每条低+高」与原来的「所有低 → 所有高」等价；
+	# 省的是每拍 2×N 次 Array 往返与九张平面的二次 detach。
+	# 没 clk 口的子电路 clk 不翻，照旧跑两遍 tick（与 fill_flat 的不写行为同口径）。
+	if _clk_slot_tgt.is_empty():
+		fill_flat(clk_flat, 0)
+		tick()
+		fill_flat(clk_flat, 1)
+		tick()
+	else:
+		var clk_of_bb: Dictionary = {}
+		var t: int = 0
+		while t < _clk_slot_tgt.size():
+			clk_of_bb[_clk_slot_tgt[t]] = int(_clk_slot_tgt[t + 1])
+			t += 2
+		for i in batches.size():
+			var bb = batches[i]
+			if clk_of_bb.has(bb):
+				bb.tick_beat(int(clk_of_bb[bb]))
+			else:
+				bb.tick()
+				bb.tick()
 	refresh_action_masks()
 
 

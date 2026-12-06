@@ -8,11 +8,16 @@
 #include "sw_beat_detect.h"
 #include "sw_bit_batch_eval.h"
 #include "sw_bit_batch_glue.h"
+#include "sw_beat_glue.h"
+#include "sw_beat_runner.h"
 #include "sw_dir_link_glue.h"
 #include "sw_io_batch_glue.h"
 #include "sw_expr_eval.h"
 #include "sw_gate_eval.h"
 #include "sw_robot_beat.h"
+#include "sw_circuit_jit.h"
+#include "sw_circuit_runner.h"
+#include "sw_verilator_sim.h"
 
 using namespace godot;
 
@@ -33,12 +38,20 @@ void initialize_sw_expr_eval_module(ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(SWIoBatchGlue);
 	//方向链 SoA 原生扫描：读发送方输出位 + sent 比对 + 收集变更收进 C++ 持久 SoA
 	GDREGISTER_CLASS(SWDirLinkGlue);
+	//整拍 + 实体镜像：一相位的 clk/求值/方向链/p3/脏组回算收成一次调用
+	GDREGISTER_CLASS(SWBeatGlue);
+	//数据链后台 runner：整拍搬到子线程一直跑，主线程帧刷新只 poll 快照
+	GDREGISTER_CLASS(SWBeatRunner);
 	//低相位动作执行整批下沉：掩码解码 / 占格搬移 / 推箱一次跑完
 	GDREGISTER_CLASS(SWBeatAct);
 	//逐台检测码批量化：占格表查询 / 方位换算 / 码组装一次跑完
 	GDREGISTER_CLASS(SWBeatDetect);
 	//整拍下沉：高 clk 下逐台单拍 33us 的「字符串查表 + 跨语言」胶水全收进 C++
 	GDREGISTER_CLASS(SWRobotBeat);
+	//子线程 JIT 电路仿真（S0）：x64 机器码编译布尔网表
+	GDREGISTER_CLASS(SWCircuitJit);
+	GDREGISTER_CLASS(SWCircuitRunner);
+	GDREGISTER_CLASS(SWVerilatorSim);
 }
 
 void uninitialize_sw_expr_eval_module(ModuleInitializationLevel p_level) {

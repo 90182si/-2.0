@@ -47,6 +47,20 @@ var native_tick_enabled: bool = false
 var _glue = null
 var _glue_gen: int = -1
 
+# ===== P5 原生整拍记账（tick_beat，默认关）=====
+# 把「clk 驱动 + 组求值 + 读 data_out/led_out×3」收进一次 C++ 调用：
+# 对应 _step_io_ents 的 p1 写字 + g.tick() + p2 读值，以及 _step_io_low 的 clk=0 + tick。
+# ⚠ 推 led_in（p3）仍留在实体层：它要跨组读左邻本拍 data_out，
+#   必须等**所有组**都求值完才能推（否则跨组会读到旧值）。
+# 语义与逐台路径逐位一致（test_io_beat_native 对拍把关）。
+var beat_native_enabled: bool = false
+var _beat_offs := PackedInt32Array()
+var _beat_pairs := PackedInt32Array()
+var _beat_gen: int = -1
+
+# 名字段序（与 C++ tick_beat 的 name_offs/name_pairs 约定一致，不得改序）
+const BEAT_NAMES: Array = ["clk", "data_out", "led_out_0", "led_out_1", "led_out_2", "led_in"]
+
 
 func setup(tpl) -> void:
 	subs = []
@@ -61,6 +75,14 @@ func setup(tpl) -> void:
 	_seeds = []
 	_in_pairs = {}
 	_out_slots = {}
+	# 平坦下标缓存（_in_flat/_out_flat/_beat_*）都绑在 batches 上，重建模板必须全作废：
+	# 早先漏了这里，同组重新 setup 后会拿旧槽位下标去写新平面（错位但不崩溃，极难查）。
+	gen += 1
+	_in_flat = {}
+	_out_flat = {}
+	_beat_gen = -1
+	_beat_offs = PackedInt32Array()
+	_beat_pairs = PackedInt32Array()
 	supported = true
 	for sb in subs:
 		var ex = null
@@ -108,8 +130,12 @@ func union_names(want_out: bool) -> Array:
 
 
 func alloc_bit() -> int:
+	# 容量不够才扩，且一次扩到 2 倍：每扩一个 64 位字都要逐槽拷贝整张平面
+	# （slot_count × words），逐台绑定 + 每 64 台扩一次是 64 次无谓拷贝；
+	# 翻倍后只扩 log2(台数) 次（1 万台读档实测 160ms → 几 ms）
+	if next_bit >= capacity:
+		ensure_capacity(maxi(next_bit + 1, capacity * 2))
 	next_bit += 1
-	ensure_capacity(next_bit)
 	_seed_bit(next_bit - 1)
 	return next_bit - 1
 
@@ -369,8 +395,9 @@ func read_levels(names: Array, bit: int) -> int:
 
 # ===== 一拍求值（含级联 / 环路收敛）=====
 # 懒建原生胶水：所有子电路都挂了原生求值器且寄存器表就绪才建；扩容（gen 变）重建。
-func _ensure_glue():
-	if not native_tick_enabled:
+# force = 不看 native_tick_enabled（tick_beat 有自己独立的灰度开关）。
+func _ensure_glue(force: bool = false):
+	if not force and not native_tick_enabled:
 		return null
 	if batches.is_empty():
 		return null
@@ -399,33 +426,19 @@ func tick() -> void:
 	# P4 原生快路径：整组多子电路整拍 + 收敛一次 C++ 调用（默认关）。
 	var glue = _ensure_glue()
 	if glue != null:
+		var n_b: int = batches.size()
 		var planes: Array = []
+		planes.resize(n_b * 9)
 		var steadies := PackedByteArray()
-		for bb in batches:
-			planes.append(bb.buf)
-			planes.append(bb.d_snap)
-			planes.append(bb.reg_q)
-			planes.append(bb.reg_clk)
-			planes.append(bb.reg_valid)
-			planes.append(bb._wsnap)
-			planes.append(bb._wact)
-			planes.append(bb._wdirty)
-			planes.append(bb._wchg)
-			steadies.append(1 if bb.steady_skip else 0)
+		steadies.resize(n_b)
+		for i in n_b:
+			var bb: SWBitBatch = batches[i]
+			bb.append_planes(planes, steadies, i)
 		var out: Array = glue.tick_group(planes, steadies)
 		if out.size() > 0 and bool(out[0]):
-			for i in batches.size():
-				var bb = batches[i]
-				var base: int = 1 + i * 9
-				bb.buf = out[base + 0]
-				bb.d_snap = out[base + 1]
-				bb.reg_q = out[base + 2]
-				bb.reg_clk = out[base + 3]
-				bb.reg_valid = out[base + 4]
-				bb._wsnap = out[base + 5]
-				bb._wact = out[base + 6]
-				bb._wdirty = out[base + 7]
-				bb._wchg = out[base + 8]
+			for i in n_b:
+				var bb: SWBitBatch = batches[i]
+				bb.take_planes(out, 1 + i * 9)
 			return
 		# ok=false：尺寸/就绪校验没过，落回 GDScript 兜底（绝不静默算错）
 	for i in batches.size():
@@ -447,6 +460,60 @@ func tick() -> void:
 				if bb.buf == prev:
 					break
 				li += 1
+
+
+# 名字 → 平面基底表（一次，gen 变才重建）。clk/led_in 走输入平面，其余走输出平面。
+# 返回 false = 没挂原生求值器（调用方走逐台兜底）。
+func _ensure_beat_names() -> bool:
+	if _beat_gen == gen and _beat_offs.size() == 8:
+		return _beat_pairs.size() > 0
+	_beat_offs = PackedInt32Array()
+	_beat_pairs = PackedInt32Array()
+	for i in BEAT_NAMES.size():
+		_beat_offs.append(_beat_pairs.size())
+		var nm: String = BEAT_NAMES[i]
+		if nm == "clk" or nm == "led_in":
+			_beat_pairs.append_array(_in_flat_of(nm))
+		else:
+			_beat_pairs.append_array(_out_flat_of(nm))
+	# 5..7 两段保留为空：offs[7] 是哨兵（= pairs 总长）
+	_beat_offs.append(_beat_pairs.size())
+	_beat_offs.append(_beat_pairs.size())
+	_beat_gen = gen
+	return _beat_pairs.size() > 0
+
+
+# 能否走 tick_beat：原生胶水已建 + 名字平面表非空。
+# 调用方（实体层）按占格代次缓存这个结果，不要每拍调。
+func beat_ready() -> bool:
+	return _ensure_glue(true) != null and _ensure_beat_names()
+
+
+# 一相位的「clk 驱动 + 组求值（含级联/环收敛）+ 读输出」一次 C++ 调用。
+# bits/leds 逐台对齐（leds 填 0 则不算颜色，低相位用）；clk = 0/1。
+# 返回 PackedInt32Array 长 2n：[color, data_out] × n；
+#   color = -1 表示该台不算色（调用方保留原值），
+# 空数组 = 原生路径不可用（尺寸/就绪没过），调用方必须走逐台兜底。
+func tick_beat(bits: PackedInt32Array, leds: PackedByteArray, clk: int) -> PackedInt32Array:
+	var glue = _ensure_glue(true)
+	if glue == null or not _ensure_beat_names():
+		return PackedInt32Array()
+	var n_b: int = batches.size()
+	var planes: Array = []
+	planes.resize(n_b * 9)
+	var steadies := PackedByteArray()
+	steadies.resize(n_b)
+	for i in n_b:
+		var bb: SWBitBatch = batches[i]
+		bb.append_planes(planes, steadies, i)
+	var args: Array = [planes, steadies, _beat_offs, _beat_pairs, bits, leds, clk]
+	var out: Array = glue.tick_beat(args)
+	if out.size() < 2 or not bool(out[0]):
+		return PackedInt32Array()
+	for i in n_b:
+		var bb: SWBitBatch = batches[i]
+		bb.take_planes(out, 2 + i * 9)
+	return out[1]
 
 
 # ===== 寄存器状态（分屏接管 / 存档边界用）=====

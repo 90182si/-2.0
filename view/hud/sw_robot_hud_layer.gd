@@ -983,13 +983,26 @@ func toggle_timing_panel() -> bool:
 
 #开始/结束采样某个实体的时序样本。默认只有前几十台会采样（见实体系统的
 #TRACE_FULL_LIMIT）：上千台机器人时每台每半拍算一份位图，帧预算直接吃光
+#状态真变才通知：refresh_timing 每帧都会调 _start_trace，重复通知会让掩码每帧重建
 func _start_trace(e) -> void:
-	if e != null:
-		e.trace_active = true
+	if e == null or e.trace_active:
+		return
+	e.trace_active = true
+	_notify_lvl_watch_changed()
 
 func _stop_trace(e) -> void:
-	if e != null:
-		e.trace_active = false
+	if e == null or not e.trace_active:
+		return
+	e.trace_active = false
+	_notify_lvl_watch_changed()
+
+#观测集合变了：让实体系统下一帧重建电平观测者掩码。
+#P7 runner 跑动时 _lvl 只对观测台逐帧回灌（万台场景逐口回灌是 poll 最大项），
+#不通知就会把新观测台的左侧面板读到加入前的旧值
+func _notify_lvl_watch_changed() -> void:
+	var sys = _find_entity_system()
+	if sys != null and sys.has_method("io_lvl_watch_changed"):
+		sys.call("io_lvl_watch_changed")
 
 func is_timing_panel_visible() -> bool:
 	return _timing_panel != null and _timing_panel.visible

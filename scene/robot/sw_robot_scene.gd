@@ -102,6 +102,21 @@ func _wire_entity_layer() -> void:
 	if entity_system == null:
 		push_warning("[RobotScene] 没找到实体层系统：机器人放置与节拍不可用")
 		return
+	# 数据链物品（LED/MCU）整拍走 C++（SWBeatGlue）：一个相位只跨一次语言，
+	# 写 clk / 组求值 / 读输出 / 推 led_in / 方向链 / 脏台补算全在原生侧完成。
+	# 不打开的话每相位要对每台逐次走 GDScript（写 clk、读 data_out、比 led_in），
+	# 几十台 MCU+上百颗 LED 时这份记账就是掉帧的主因。
+	# 前提（全部是批量 IO 台 + 方向链收发双方都是批量台）不满足时 _io_beat_full
+	# 会整相位回退逐台路径，绝不混跑；语义由 test_beat_full 逐拍对拍把关
+	# （小链 / 88 台多字 / 双组 / 半途回退 / 增删实体）。
+	entity_system.io_beat_full_enabled = true
+	# P7：数据链整条链交给后台 runner（SWBeatRunner）**一直跑**：
+	# 子线程自己发 clk、求值、推方向链 / p3 推格，主线程每帧只读一次快照
+	# （颜色 / data_out / _lvl 差额）。P6 整拍保留作回退（非批量台 / 建表失败）。
+	# headless（GUT / 探针）不开：那里没有帧循环，测试又需要「step 一次就推一拍」
+	# 的确定性；runner 自身由 test_beat_runner 用 step_sync 逐拍对拍。
+	if DisplayServer.get_name() != "headless":
+		entity_system.io_beat_runner_enabled = true
 	var hold_system: SWHoldLayerSystem = sw_layer_manager.holdSystem
 	if hold_system != null:
 		#框选机器人交给实体层：手持层那套框选选的是建筑（本场景没有 build system）。

@@ -25,6 +25,58 @@ var _zoom_t: float = 1.0
 var _zoom_pivot: Vector2 = Vector2.ZERO
 
 var _layerObjList = []
+
+# ===== 窗口尺寸变化 =====
+# 拖拽窗口边框不会移动相机，所以 _view_pending 永远是 false、_view_dirty 也起不来，
+# flush_view_update() 就不会调 view_rect_changed()，各图层的区块表会停在上一次的视口
+# 尺寸上（画面不跟着放大/缩小，边缘出现空白或裁切）。
+# get_visible_rect() 本身每帧实时读 get_viewport_rect().size，问题只是"没人去问它"，
+# 因此这里补一个尺寸变化监听，变化时强制通知一次。
+# 记录上一次已知的视口尺寸，用来判断"真的变了"（size_changed 在某些平台会重复发）。
+var _last_viewport_size: Vector2i = Vector2i.ZERO
+# 已连接的视口尺寸变化回调是否仍然有效（视口在场景树挂载变化时可能要重连）
+var _viewport_resize_connected: bool = false
+
+
+func _ready() -> void:
+	_connect_viewport_resize()
+
+# 连接视口尺寸变化。用 call_deferred 是因为 _ready 阶段 get_viewport() 可能还是
+# 场景树根视口，等一帧后拿到的才是父级 SubViewport（分屏时左右各一个）真正的那个。
+func _connect_viewport_resize() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	_last_viewport_size = Vector2i(vp.get_visible_rect().size)
+	if not vp.size_changed.is_connected(_on_viewport_size_changed):
+		vp.size_changed.connect(_on_viewport_size_changed)
+	_viewport_resize_connected = true
+
+func _exit_tree() -> void:
+	# 断开信号，避免视口销毁后残留连接（分屏切换时相机节点会被搬来搬去）
+	var vp := get_viewport()
+	if vp != null and vp.size_changed.is_connected(_on_viewport_size_changed):
+		vp.size_changed.disconnect(_on_viewport_size_changed)
+	_viewport_resize_connected = false
+
+# 视口尺寸变化回调：尺寸真的变了才通知，避免同尺寸重复广播时白刷一遍区块表。
+func _on_viewport_size_changed() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var now_size := Vector2i(vp.get_visible_rect().size)
+	if now_size == _last_viewport_size:
+		return
+	_last_viewport_size = now_size
+	# 缩放过渡中不通知：过渡结束时 _finish_zoom() 会统一通知一次（同样是为了
+	# 避免动画期间每帧重建区块表）。这里只把 _view_dirty 打上，让补发逻辑兜底。
+	if is_zoom_animating():
+		_view_dirty = true
+		return
+	# 直接把当前视角推给所有图层。speedVec 传零：这是尺寸变化不是移动，
+	# 下游的移动态动画/预加载方向判断都不该被触发。
+	view_rect_changed(Vector2.ZERO)
+
 func addLayerNotify(swLayer:SWLayer) -> void:
 	_layerObjList.append(swLayer)
 func delLayerNotify(swLayer:SWLayer) -> void:

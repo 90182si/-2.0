@@ -8,9 +8,14 @@
 #include <godot_cpp/variant/packed_int64_array.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 using namespace godot;
+
+// 位切片机器码编译器（定义在 .cpp：头文件不暴露 x64 编码细节）。
+// 把本类的段表编译成**一相位一条直线函数**，全字模式下一次调用跑完所有字。
+class SWBitSliceJit;
 
 // 位平面批量求值器：同一份表达式段表上同时跑 N 个实例（每 64 位字的第 b 位 = 第 b 台）。
 //
@@ -67,8 +72,10 @@ protected:
 	static void _bind_methods();
 
 public:
-	SWBitBatchEval() {}
-	~SWBitBatchEval() {}
+	// unique_ptr<SWBitSliceJit> 需要在 .cpp 里看到完整类型（MSVC 对 inline 构造/析构
+	// 也会生成删除路径，前向声明不够）——构造与析构都放 .cpp。
+	SWBitBatchEval();
+	~SWBitBatchEval();
 
 	// 灌入执行表（编译期一次）。tables 布局与 SWExprEval::upload 完全一致：
 	//   [0..12] = seg_kind, seg_start, seg_count, seg_dst, seg_src0, seg_src1,
@@ -90,12 +97,24 @@ public:
 	//   [5] _wsnap   [6] _wact   [7] _wdirty  [8] _wchg
 	// p_words/p_slot_count：平面尺寸；p_steady：字级稳态跳过开关。
 	// 平面所有权仍归 GDScript（write_slot_bit/clear_bit/flush 直写等入口不变）。
+	// ⚠ p_steady=false 时 _wsnap 平面不参与求值，内部也不会对它 ptrw()：
+	//   调用方传原数组即可，不会白白 detach 一份 buf 大小的拷贝。
 	Array tick_planes(Array p_planes, int32_t p_words, int32_t p_slot_count, bool p_steady);
+
+	// 整拍打包：clk 整字写 0 → 走一遍整拍 → clk 整字写 1 → 再走一遍。
+	// 一次跨语言调用跑完两个相位，语义与「clk=0 tick_planes(); clk=1 tick_planes()」
+	// 逐位一致（test_bit_batch_multi 对拍把关）。省的是每拍第二次 Array 往返与
+	// 九张平面的二次 detach —— 上千台时这一份搬运能占到每拍成本的一半。
+	// p_clk_slot 必须是真正的时钟源 slot（写 clk 不记脏，与组层 fill_flat 同口径）。
+	Array tick_beat(Array p_planes, int32_t p_words, int32_t p_slot_count, bool p_steady,
+			int32_t p_clk_slot);
 
 	// 裸指针版整拍：给组级胶水（SWBitBatchGlue）在**同一次跨语言调用**里
 	// 连跑多条子电路用，避免 C++ 内部再走一次 Array 打包 + COW detach。
 	// 参数与 tick_planes 的九张平面一一对应，调用方保证尺寸足够。
-	void tick_raw(int64_t *buf, int64_t *dsnap, int64_t *rq, int64_t *rclk,
+	// 返回 true = 本拍锁存翻了 Q（级联胶水用它决定要不要跑确认轮：
+	// Q 未变时重复求值必然得到同一结果，确认轮可省）。
+	bool tick_raw(int64_t *buf, int64_t *dsnap, int64_t *rq, int64_t *rclk,
 			int64_t *rvalid, int64_t *wsnap, uint8_t *wact, uint8_t *wdirty,
 			uint8_t *wchg, int32_t p_words, int32_t p_slot_count, bool p_steady);
 
@@ -111,10 +130,28 @@ public:
 	int32_t get_expr_count() const { return expr_count; }
 	int32_t get_reg_count() const { return reg_count; }
 
+	// 位切片 JIT 开关（默认开）。关闭后全走解释器 eval_pass，
+	// 供测试做「机器码 vs 解释器」逐位对拍，不改变产品路径。
+	void set_jit_enabled(bool p_on) { jit_off = !p_on; }
+	bool is_jit_enabled() const { return !jit_off; }
+	// 已编译机器码字节数（0 = 本对象还没编译）。诊断/面板用。
+	int32_t get_jit_code_bytes() const;
+
 private:
+	friend class SWBitSliceJit;
 	// 一遍组合求值（裸指针版，eval 与 tick_planes 共用）：
 	// wx/wn = 本遍要算的字列表；slot_cap = buf 容量（slot 数）
 	void eval_pass(int64_t *buf, int32_t w, int32_t slot_cap, const int32_t *wx, int32_t wn);
+
+	// 全字模式的机器码就绪判定（懒编译：(w, sc) 变了才重编）。
+	// 返回 false → 本遍走解释器（partial 活跃字 / 编译失败 / 显式关闭）。
+	bool _jit_ready(int32_t w, int32_t sc);
+
+	std::unique_ptr<SWBitSliceJit> jit_;
+	int32_t jit_w = 0;
+	int32_t jit_sc = 0;
+	bool jit_dead = false; // 编译失败（内存不足/代码过大）后永久回退解释器
+	bool jit_off = false;  // set_jit_enabled(false)：对拍/诊断用
 };
 
 #endif // SW_BIT_BATCH_EVAL_H

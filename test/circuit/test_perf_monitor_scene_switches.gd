@@ -114,6 +114,10 @@ func test_logic_scene_declares_circuit_kind() -> void:
 	var follow := perf.get("_follow_check") as Control
 	assert_not_null(follow, "跟随电平开关应存在")
 	assert_true(follow.is_visible_in_tree(), "电路场景单独显示时要能看到跟随电平开关")
+	# 实际刷新率：电路场景也要看得到（建筑层自己统计），不再只属于机器人场景
+	var hz := perf.get("_actual_hz_label") as Control
+	assert_not_null(hz, "应有实际刷新率行")
+	assert_true(hz.is_visible_in_tree(), "单独打开的电路界面应显示实际刷新率")
 	var vsync = perf.get("vsync_check") as Control
 	assert_not_null(vsync, "垂直同步开关应存在")
 	assert_false(vsync.is_visible_in_tree(), "电路场景不该显示垂直同步")

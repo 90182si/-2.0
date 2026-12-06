@@ -125,6 +125,18 @@ func _physics_process(delta: float) -> void:
 	_core.advance(delta)
 
 
+# 渲染帧：主线程空闲模式（IO 链在子线程 runner 上跑、没有机器人组要主线程推）时，
+# 主线程只做「取数据 + 刷新物品」：poll 一次快照落地 + 提交一次视觉。
+# 有机器人组时走旧路径（step_beat_low 里按拍提交），这里直接跳过不重复提交。
+func _process(_delta: float) -> void:
+	var sys = _core.entity_system
+	if sys == null:
+		return
+	if sys.has_method("main_beat_idle") and bool(sys.main_beat_idle()) \
+			and sys.has_method("render_frame_poll"):
+		sys.render_frame_poll()
+
+
 ## 测试替身，**仅供既有测试直接调用**（`test/circuit/test_robot_runtime.gd` 有 15 处
 ## `tick._physics_process(x)` 用来精确喂 delta）。
 ##
@@ -205,6 +217,11 @@ func get_real_hz() -> float:
 
 func get_slow_scale() -> float:
 	return _core.get_slow_scale()
+
+## 数据链实际拍率（Hz）：P7 之后 LED/MCU 由后台 runner 自己跑，
+## 它不是节拍器的调度拍率。0 = runner 未接管（面板回退节拍器口径）。
+func get_data_link_hz() -> float:
+	return _core.get_data_link_hz()
 
 ## 临时改节拍（测试加速用）。
 func set_period(sec: float) -> void:

@@ -121,6 +121,14 @@ func _resetShaderUniforms() -> void:
 		ptex = SWSignalTexture.palette_texture
 	if mat.get_shader_parameter("paletteTex") != ptex:
 		mat.set_shader_parameter("paletteTex", ptex)
+	# LED 颜色纹理（8 色）：与信号/调色板纹理同一套惰性创建 + 扩容回调刷新
+	var lctex: Texture2D = _get_fallback_tex()
+	if SWLedColorTexture.instance != null and SWLedColorTexture.instance.texture != null:
+		lctex = SWLedColorTexture.instance.texture
+	if mat.get_shader_parameter("ledColorTex") != lctex:
+		mat.set_shader_parameter("ledColorTex", lctex)
+	if mat.get_shader_parameter("ledCols") != SWLedColorTexture.COLS:
+		mat.set_shader_parameter("ledCols", SWLedColorTexture.COLS)
 	if mat.get_shader_parameter("signalCols") != SWSignalTexture.TEX_COLS:
 		mat.set_shader_parameter("signalCols", SWSignalTexture.TEX_COLS)
 	# LOD 冻结：连线统一 HIGH 色（等价旧 LOD 冻结语义，由 shader 采样侧处理）；按本侧视口档位

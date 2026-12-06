@@ -84,10 +84,19 @@ func test_dispatch_rule_above_30hz() -> void:
 	sys.set_clock_hz(60.0)
 	assert_eq(int(sys.get_cycles_per_step()), 2, "60Hz 应当是每次 2 拍")
 
-	# 上限 100kHz：100000/30 = 3333 拍/次（面板滑动条拉到顶就是它）
-	sys.set_clock_hz(100000.0)
-	assert_almost_eq(sys.get_clock_hz(), 100000.0, 0.5, "上限应当是 100kHz")
-	assert_eq(int(sys.get_cycles_per_step()), 3333, "100kHz 应当是每次 3333 拍")
+	# 上限 100MHz：100000000/30 = 3333333 拍/次（面板滑动条拉到顶就是它）
+	sys.set_clock_hz(100000000.0)
+	assert_almost_eq(sys.get_clock_hz(), 100000000.0, 0.5, "上限应当是 100MHz")
+	assert_eq(int(sys.get_cycles_per_step()), 3333333, "100MHz 应当是每次 3333333 拍")
+	# 333 万拍一次跑完会把整帧（甚至几秒）吃完：必须被单帧预算钳住，
+	# 实际跑多少由「实际刷新率」读数如实显示
+	var clamped: int = int(sys.call("_clamp_cycles", 3333333))
+	assert_gt(clamped, 0, "预算钳制不该把拍数压到 0")
+	assert_lt(clamped, 3333333, "100MHz 的批量拍数必须被单帧预算钳住（否则界面会冻住）")
+	# 还没测过单拍成本时用 256 封顶（之前 4096：大电路 86µs/拍 → 首拍直接卡 350ms）
+	assert_eq(clamped, 256, "首拍（未测得单拍成本）应当封顶 256 拍")
+	# 预算只钳批量拍：≤30Hz 的单拍路径不能被它改（低频档语义零变化）
+	assert_eq(int(sys.call("_clamp_cycles", 1)), 1, "单拍路径不该被预算钳制改动")
 
 	# 非整除的频率不能永远少算：45Hz 摊平后连续 90 次推进的总拍数 ≈ 135
 	sys.set_clock_hz(45.0)
@@ -95,6 +104,62 @@ func test_dispatch_rule_above_30hz() -> void:
 	for i in 90:
 		total += int(sys.call("_take_cycles"))
 	assert_almost_eq(float(total), 135.0, 1.5, "45Hz 摊平后的总拍数不对（零头被丢了）")
+
+func test_actual_hz_window_settles() -> void:
+	var sys = await _boot_logic_system()
+	assert_not_null(sys, "场景里取不到建筑层系统")
+	assert_true(sys.has_method("get_actual_hz"), "建筑层系统没有 get_actual_hz（面板读不到实际刷新率）")
+	# 窗口结算直接用假时间戳验：300 个相位（=150 个完整 clk 周期）在 0.5s 内跑完 → 300Hz。
+	# 不靠真实挂钟，避免 headless 抖动让读数不稳定
+	sys.set("_hz_ticks", 300)
+	sys.set("_hz_win_usec", 0)
+	sys.set("_actual_hz", 0.0)
+	sys.call("_settle_actual_hz", 1000)
+	assert_almost_eq(float(sys.get("_actual_hz")), 0.0, 0.001, "首帧只是起窗口，不该出读数")
+	sys.call("_settle_actual_hz", 1000 + 500000)
+	assert_almost_eq(float(sys.get_actual_hz()), 300.0, 0.5,
+			"150 个周期 / 0.5s = 300Hz，窗口结算算错了")
+	assert_eq(int(sys.get("_hz_ticks")), 0, "结算后窗口计数要清零，不能累到下个窗口")
+
+func test_clock_hz_label_wide_enough_for_100mhz() -> void:
+	# 用户反馈：clk 读数显示不全、像被滑动条盖住。根因是标签宽度写死 92px，
+	# 装不下「clk 100.00 MHz」（clip_text=true 直接把尾巴裁掉）。
+	# 这里用真实布局验收：最长读数所需的像素宽必须 ≤ 标签实际宽度。
+	var s: Node = (load(ROBOT_SCENE) as PackedScene).instantiate()
+	add_child_autofree(s)
+	await wait_process_frames(3)
+	var mon: Node = s.get_node_or_null("SWPerformanceMonitor")
+	assert_not_null(mon, "场景里没有 SWPerformanceMonitor")
+	mon.call("expandMonitor", true)
+	await wait_process_frames(2)
+	var row: Node = mon.get_node_or_null("StatsContainer/StatsDisplay/ClockHzRow")
+	assert_not_null(row, "面板里没有 ClockHzRow")
+	if row == null:
+		return
+	var lbl: Label = null
+	var slider: HSlider = null
+	for c in row.get_children():
+		if c is Label:
+			lbl = c
+		elif c is HSlider:
+			slider = c
+	assert_not_null(lbl, "ClockHzRow 里没有读数标签")
+	assert_not_null(slider, "ClockHzRow 里没有 HSlider")
+	if lbl == null or slider == null:
+		return
+	# 拉到顶：这就是最长的读数（clk 100.00 MHz）
+	slider.value = slider.max_value
+	await wait_process_frames(2)
+	assert_true(lbl.text.ends_with("MHz"), "100MHz 的读数应当显示 MHz 单位（实际 %s）" % lbl.text)
+	var f: Font = lbl.get_theme_font("font")
+	if f == null:
+		pass_test("headless 取不到主题字体，跳过宽度验收")
+		return
+	var fs: int = lbl.get_theme_font_size("font_size")
+	var need: float = f.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	assert_true(need > 0.0, "量不出读数宽度（字体没加载？）")
+	assert_true(float(lbl.size.x) >= need - 1.0,
+			"读数「%s」需要 %dpx，标签只有 %dpx —— 会被裁掉" % [lbl.text, need, lbl.size.x])
 
 func test_high_hz_batches_circuit_advance() -> void:
 	var harness = HARNESS_SCRIPT.new()
@@ -162,6 +227,10 @@ func test_high_hz_batches_circuit_advance() -> void:
 	ctrl.dbg_advance_cycles = 0
 	ctrl.buildSignalsChanged(seeds, false, false, 100)
 	assert_true(ctrl.dbg_advance_cycles >= 100, "批量入口没把 100 拍传下去（退回逐拍会只记电路数）")
+	# 实测刷新率记账：只算「被时钟驱动」的电路推进的相位数。
+	# 这条存档有 clk_slot=-1 的电路（探针实测 [604,-1]），它会把 dbg_batch_applied 覆盖成
+	# false——旧实现照那个标志记账，100MHz 只剩下 15Hz，比真实值低两个量级。
+	assert_eq(int(ctrl.dbg_clk_phases), 200, "批量 100 周期应当记 200 个相位（面板靠它算实际刷新率）")
 
 func test_tc_kernel_check_in_performance_panel() -> void:
 	# TC 内核开关要能在性能面板找到（clk 滑条正下方），与时序面板共用同一全局旗标、

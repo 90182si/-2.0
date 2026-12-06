@@ -26,6 +26,9 @@ class_name SWSceneKernel extends Node
 ## 场景内核的固定节点名（便于 get_node 调试与日志定位）。
 const NODE_NAME: StringName = &"SWSceneKernel"
 
+## 会话状态表（只用于区分"场景树内部搬迁"与"真正退出"，见 _exit_tree）。
+const SW_SESSION := preload("res://data/session/sw_session.gd")
+
 ## 引擎引导器（事件总线 / 命令分发器 / 模块注册表三件套）。
 var bootstrap: SWEngineBootstrap = null
 ## 既有帧驱动系统管理器（未改造的旧 SWSystem 仍挂在这里跑）。
@@ -118,6 +121,18 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	# 场景树内部搬迁（机器人场景进/出分屏壳）不是真退出：节点只是换了父节点，
+	# 系统管理器和已启动的模块都要原地留着继续跑。
+	#
+	# 为什么必须在这里也判一次：SWRobotScene._exit_tree() 虽然已经靠
+	# SESSION.relocating_scene 拦住了自己的清理，但**子节点的 _exit_tree 不受父节点影响**，
+	# 内核作为场景的子节点照样会收到。若这里无条件 stop()，搬迁那一刻
+	# system_manager.clear() 会把 _running 置 false 并清空全部系统，
+	# 相机系统的 frame() 从此不再被调用 → flush_view_update() 永不执行 →
+	# 中键拖动只累加 _view_pending 却推不动画面（表现为"要缩放一下才更新"）。
+	# （内核对 SESSION 的依赖只用于这个判断，不引入反向依赖：SESSION 是纯数据表）
+	if SW_SESSION.relocating_scene:
+		return
 	stop()
 
 

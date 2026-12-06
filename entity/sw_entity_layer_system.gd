@@ -275,6 +275,9 @@ var perf_h_grp_us: int = 0
 var perf_h_tail_us: int = 0
 var perf_l_act_us: int = 0
 var perf_l_n_act: int = 0
+# TEMP low 相位分段：io=_step_io_low；vis=帧末视觉提交（含 runner poll / 刷色 / flush_visual）
+var perf_l_io_us: int = 0
+var perf_l_vis_us: int = 0
 # 这几帧里累计提交了多少个脏区块。高 clk 下这个数一大（每帧上百）
 # 就说明动作没被动画层接管、每拍都在重建烘焙区块——那就是几十毫秒级的开销
 var perf_dirty_chunks: int = 0
@@ -283,9 +286,17 @@ var perf_beats: int = 0
 #endregion
 
 var _entities: Array = []
+# 实体 -> _entities 下标：删除时 O(1) 定位。早先 remove_entity 用 find + remove_at，
+# 批量剪切上万台是 O(N²)（每次删都要扫全表 + 搬后半段）
+var _ent_idx: Dictionary = {}
 # 只含「绑了电路」的实体：高相位热循环遍历它，不再每拍扫全部实体
 # （场景里上千台箱子 / 建筑不跑节拍，逐台读 e.bundle 实测占高相位一大半）
 var _beat_ents: Array = []
+# 与 _beat_ents / _io_ents / _dir_ents 同步的集合镜像：O(1) 查重。
+# 早先绑电路用 Array.has 查重，上万台读档/粘贴时是 O(N²)（实测占 22% 的粘贴时间）
+var _beat_set: Dictionary = {}
+var _io_set: Dictionary = {}
+var _dir_set: Dictionary = {}
 # 有方向接口（output_<dir>_<n> / input_<dir>_<n>）的实体：每拍要把它们的输出写给邻格。
 # 单独一张表：绝大多数机器人只有 move/detect_* 这些系统口，不该每拍都过一遍方向判断
 var _dir_ents: Array = []
@@ -310,18 +321,134 @@ var perf_io_refresh_skipped: int = 0
 # 级联/环收敛收进一次跨语言调用（九张平面只 detach 一次，收敛 memcmp 裸指针）。
 # 默认关（灰度），与 GDScript 逐子电路 tick 逐位等价（见 test_io_native_glue）。
 var io_native_glue_enabled: bool = false
+# P5：原生整拍记账（SWIoBatchGlue.tick_beat，C++）。把 _step_io_ents 的 p1「逐台写 clk:
+# 组求值」+ p2「读 data_out / led_out×3」以及 _step_io_low 的「clk=0 + 求值」收成
+#「每组一次跨语言调用」：126 台从 252 次 set_input + 126 次字典查退成 2 次调用。
+# 默认关（灰度），与逐台路径逐位等价（见 test_io_beat_native）。
+# 前提：全部 io 台都是批量台（任一不是就整拍回退逐台，绝不混跑）；p3 推 led_in
+# 仍留 GDScript（要跨组读左邻本拍 data_out、且必须等所有组算完才能推）。
+var io_beat_native_enabled: bool = false
+var _io_beat_gen: int = -1         # 建台→组表时的占格代次（_dir_gen 变 → 重建）
+var _io_beat_groups: Array = []    # [{g, ents, bits, leds, leds_zero}]，每批量组一项
+var _io_beat_all_batch: bool = true
+var perf_io_beat_native: int = 0   # 诊断：本窗口走原生整拍的组次
+# P6：整拍 + 实体镜像（SWBeatGlue，C++）。把一相位的六件事收成**一次**跨语言调用：
+# 写 clk → 逐组求值 → 读输出 → 方向链推送 → p3 推格 → 脏组回算。
+# P5 为止每相位仍是 3~4 次调用 + 3 次平面搬运，且方向链写回 / p3 / 脏台补算都要回到
+# GDScript 摸实体字段；本开关把「台→组/位号、名字→平面段、左邻、方向链收发段、
+# _lvl 语义镜像、sent」全搬进 C++，GDScript 只按返回值做字段回写 + 刷色 + 样本。
+# 默认关（灰度）。前提与 P5 相同：全部 io 台 + 全部方向 link 收发方都是批量台，
+# 且方向 link 不写 led_in（否则求值次数会与逐台路径不同）。见 test_beat_full。
+var io_beat_full_enabled: bool = false
+var _io_full = null              # SWBeatGlue 实例
+# 两段式建表：静态半（组/子电路/台→位号/名字→平面段/_lvl 初值）只在「实体集合代次」变时
+# 搬一次；动态半（方向链收发段 + p3 左邻）随 _dir_gen 重算。
+# 为什么必须拆：整表实建 1586 µs（126 台），而 _dir_gen 在移动/推箱时也递增 —— 不拆的话
+# 机器人每走一格就重建一次整表（每拍白烧 1.6 ms），省下的记账成本全还回去。
+var _io_full_ent_gen: int = 0      # 实体集合代次：换绑电路 / 增删实体 +1（移动不 +1）
+var _io_full_static_gen: int = -1  # 搬静态半时的实体集合代次（失败结论也按这个缓存）
+var _io_full_static_ok: bool = false
+var _io_full_static: Array = []    # setup 前 8 项 [glues,gsub,subw,ent_group,ent_bit,ent_led,noff,npair]
+var _io_full_ent_index: Dictionary = {}          # 实体 instance_id → 台号（动态半解析 link 用）
+var _io_full_ent_group: PackedInt32Array = PackedInt32Array()  # 台 → 组（动态半算子电路基底）
+var _io_full_gsub: PackedInt32Array = PackedInt32Array()       # 每组子电路起点（同上）
+var _io_full_dir_gen: int = -1     # 建动态半时的 _dir_gen（方向链/左邻变了才重算）
+var _io_full_gens: PackedInt32Array = PackedInt32Array()  # 每组 gen（组扩容也要重建静态半）
+var _io_full_ok: bool = false    # 本 (静态代次, _dir_gen) 是否成功建表（失败结论也缓存）
+var _io_full_links: Array = []   # 动态半缓存（后台生成路径用，独立于 P6 的 _io_full_ok）
+var _io_full_tables_gen: int = -1  # 算动态半缓存时的 _dir_gen
+var _io_full_tables_ok: bool = false
+var _io_full_ents: Array = []    # 台号 → 实体（与 C++ 表同序）
+var _io_full_groups: Array = []  # 组（与 C++ 表同序），取其 batches 搬平面
+var _io_full_words: PackedInt32Array = PackedInt32Array()  # 每子电路字数（校验/缓冲用）
+var _io_full_phase_done: bool = false  # 本相位已由整拍做完（dir/flush 不再补）
+var _io_full_was_on: bool = false      # 上一相位走的整拍（切回逐台时要回灌 _lvl）
+# P7：后台 runner（SWBeatRunner，C++）。数据链整条链搬进子线程**一直跑**，主线程每帧只
+# poll 一次快照（颜色 / data_out / _lvl 差额 / 脏台），不再逐台写 clk、读输出、推格。
+# 与 P6 的关系：P6 是「主线程每相位一次跨语言调用」，P7 把这份调用整体挪到子线程，
+# 主线程连每相位一次都不用出了；P6/P5/逐台路径全部保留作回退。
+# 时钟语义：runner 自己发 clk（半拍 = io_runner_half_us），不再跟着机器人节拍 ——
+# 这正是「电路在子线程一直跑」的含义；机器人动作电路仍走主线程节拍，两条链互不等待。
+var io_beat_runner_enabled: bool = false
+var io_runner_half_us: int = 20000   # 半拍时长（微秒），节拍器每帧按设定拍长同步
+var _io_runner = null                # SWBeatRunner 实例
+var _io_runner_on: bool = false      # runner 已接管（平面所有权在它手上）
+var _io_runner_sync_mode: bool = false  # 只建表不启线程（测试用 step_sync 逐拍推）
+var _io_runner_beat: int = 0         # 上次 poll 应用到的拍号（算 beat_ticks 差额）
+# runner 实测拍率（Hz，0.25s 窗口）：面板「实际刷新率」读它。
+# 为什么要它：P7 之后数据链不跟主线程节拍跑了，节拍器统计的是「调度拍率」——
+# 滑条拉到 100MHz 它也报 100MHz，但 runner 的实际拍速受求值成本/等待粒度限制。
+# 面板必须显示 runner 真跑掉的拍数，否则就是骗人。0 = runner 未接管（面板回退节拍器口径）。
+var io_runner_actual_hz: float = 0.0
+# 平面新鲜度（按需交还）：runner 每前进一拍置 true，下次有人真读平面时先 ensure 交还。
+# 为什么不再每帧 dump：dump 是 32×9 张平面拷贝（poll 里最贵的一步），而且每帧都要
+# 与 runner 的相位锁同步一次。平面只有面板/分屏/时序补样本/存档才读，平时不需要最新。
+var _io_planes_stale: bool = false
+var _io_runner_hz_beats: int = 0     # 当前窗口内 runner 推进的拍数
+var _io_runner_hz_t0: int = 0        # 窗口起点（µs，0 = 未开窗）
+var _io_runner_ent_gen: int = -1     # 建表时的实体集合代次（变了要停表重建）
+var _io_runner_fail_gen: int = -1    # 建表失败的实体集合代次（同代次不重试，防每帧空转）
+var perf_io_runner_us: int = 0       # 诊断：帧末快照应用耗时
+# 诊断：poll 内部四段（µs）—— _lvl 差分回灌 / 颜色（native 填充或逐台）/
+# data_out 差分 / poll 本体（C++ 差分 + 数组构建 + 跨语言编组）。
+# 用来定位 runner_ms 里还剩多少固定记账开销。
+var perf_io_runner_lvl_us: int = 0
+var perf_io_runner_col_us: int = 0
+var perf_io_runner_dout_us: int = 0
+var perf_io_runner_poll_us: int = 0
+# P7 后台生成（放置后先停跑，子线程建 glue/runner，生成完再统一起步）：
+#   放置 → 帧末把「建表结果 + 平面」交给生成线程 → 下一帧轮询，生成完才 start。
+#   生成期间又放置：代次 +1 作废旧任务（旧结果到达后按代次丢弃），主线程从不等线程。
+#   生成期间 IO 台整体暂停（既不跑旧表、也不触发 P6 同步重建），这正是
+#   「生成完毕以后再开始运行」；取消只是逻辑作废，旧任务最多白做一次（µs~ms 级）。
+var _io_runner_compiling: bool = false  # 后台生成中（IO 台暂停，等生成完再跑）
+var _io_build_thread: Thread = null     # 生成线程（懒建，常驻复用）
+var _io_build_mutex: Mutex = null
+var _io_build_sem: Semaphore = null
+var _io_build_quit: bool = false
+var _io_build_gen: int = 0              # 任务代次：提交/取消都 +1，旧代次结果作废
+var _io_build_job: Array = []           # 待做 [gen, glue, runner, tables, planes, steadies]
+var _io_build_done: Array = []          # 完成 [gen, ok, glue, runner]
+# 名字段 6 条的固定序（与 SWBeatGlue 的 noff/k 编号、SWIoBatch.BEAT_NAMES 同源）：
+# 0=clk(输入) 1=data_out(输出) 2..4=led_out_0..2(输出) 5=led_in(输入)
+var _io_full_names: Array = ["clk", ACTIONS.DATA_OUT_NAME, ACTIONS.LED_OUT_NAMES[0],
+		ACTIONS.LED_OUT_NAMES[1], ACTIONS.LED_OUT_NAMES[2], ACTIONS.LED_IN_NAME]
+var perf_io_full_us: int = 0     # 诊断：整拍调用（含平面进出）耗时
+# P7 颜色上 GPU：台号 → LED 颜色纹理槽（-1 = 非 LED / 无槽）+ 调色板字节。
+# 帧末 poll 只调一次 C++（dump_led_rgba）全量填 RGBA 缓冲，主线程零逐台
+# getLedColorSlot/set_pixel（旧路径每帧逐台查组件 + 写 texel，是 poll 第二大项）。
+# 槽号由组件懒分配：建表时主动触发 alloc（组件自己按 slot_gen 缓存）。
+var _io_led_slots: PackedInt32Array = PackedInt32Array()
+var _io_led_slots_ok: bool = false    # 本 (runner 实体代次, slot_gen) 下映射可用（失败也缓存，防空转）
+var _io_led_slots_ent_gen: int = -1   # 建表时的 _io_runner_ent_gen（runner 表序的代次）
+var _io_led_slots_gen: int = -1       # 建表时的 SWLedColorTexture.slot_gen（清场/读档重置会变）
+var _io_led_palette: PackedByteArray = PackedByteArray()  # 颜色下标 → RGBA 字节（8 色 × 4）
+# 电平观测者掩码（runner 线程模式）：只有 trace_active 台每帧回灌 _lvl，其余台
+# 读取时用 io_lvl_ensure_ent 从最新快照单台兜底 —— 万台场景逐个回灌是 poll 最大项
+# （每拍 clk 翻转 × 台数 × 6 口字典写）。掩码在观测集合变化的下一帧 poll 前重建。
+var _io_lvl_mask: PackedByteArray = PackedByteArray()
+var _io_lvl_mask_dirty: bool = true
+# 拍数基线：runner live 期间 beat_ticks 不再每帧逐台 += delta（万台场景 ~5ms/帧），
+# 读点走 io_beat_of = base[idx] + _io_runner_beat 懒算；停表时一次性写回字段。
+var _io_runner_beat_base: PackedInt64Array = PackedInt64Array()
 # 方向链 SoA 原生化（SWDirLinkGlue，C++）：把 _step_dir_links 的「读发送方输出位 +
 # 与上次推送值比对 + 收集变更」收进 C++ 持久 SoA（每 link 存 sender 字下标/位号/接收方 id
 # + sent 缓存）。每相位只传一小撮发送方输出整字（#组×#名×字数），内循环纯整数抽位比对，
 # 变更才回 GDScript 写回（io_slot.set_input + 标脏）。默认关（灰度），与逐 link GDScript
 # 路径逐位等价（见 test_dir_native_glue）。仅批量 IO 收发双方都满足时启用，否则整段回退。
 var dir_native_enabled: bool = false
+var _dir_native_was_on: bool = false  # 上一相位是否走的原生路径（切回时清 sent 镜像）
 var _dir_glue = null            # SWDirLinkGlue 实例（懒建）
 var _dir_glue_gen: int = -1     # 建表时的占格代次（_dir_gen 变 → 重建）
 var _dir_glue_ok: bool = false  # 本代次是否成功建表（含非批量 link → false 回退）
-var _dir_link_meta: Array = []  # 每 link [receiver, in_name, sent_arr, idx]（写回用）
-var _dir_sender_keys: Array = []  # 每发送方键 [io_batch, out_name, base_word_idx]
+var _dir_link_meta: Array = []  # 每 link [receiver, in_name, sent_arr, idx, sender, io_slot]
+var _dir_sender_keys: Array = []  # 每发送方键 [io_batch, out_name, base_word_idx, word_count]
+var _dir_words: PackedInt64Array = PackedInt64Array()  # 发送方整字收集缓冲（复用，免每相位分配）
 var perf_dir_native_changes: int = 0  # 诊断：原生扫描本窗口收集的变更 link 数
+# 诊断：原生方向链三段耗时（µs，仅 io_perf_split 开时计）
+var perf_dir_collect_us: int = 0
+var perf_dir_scan_us: int = 0
+var perf_dir_write_us: int = 0
 # 共享 int 连线轮询（GDScript，灰度）：放置期把每条链的 N 个口解析成一组并打包进一个 int，
 # 每相位用 cur/last 两个 int 轮询——整链未变（cur==last 且邻居未换）就一次比对跳过全部 N 口，
 # 变了才按 cur^last 的变更位写接收方。与逐 link 路径逐位等价（见 test_dir_wire）。默认关。
@@ -386,6 +513,13 @@ var perf_chunks_culled: int = 0
 # 为什么不并进 _beat_ents：那条路径的每一步都是机器人口径（检测码、动作位图、位平面批量），
 # 对 LED/MCU 全是无意义的开销；分开一个列表，机器人热循环里连一次 kind 判断都不用加
 var _io_ents: Array = []
+# 数据链台数按电路文件的增量计数（判 BATCH_MIN_IO 用）。
+# _io_total 原来每台 bind 都全表扫 _io_ents（18432 台读档时是 O(N²)，
+# 实测占 74% 的粘贴/读档时间），这里改 O(1) 记账。
+# _io_counted_file 是「这台记在哪个文件上」的台账：set_bundle 先改 circuit_file
+# 再回调 bundle_changed，回调里拿不到旧文件名，只能自己存。
+var _io_file_counts: Dictionary = {}
+var _io_counted_file: Dictionary = {}
 # 本拍落了上升沿样本、等着在下降沿补低相位样本的 IO 物品。
 # 只收 trace_active 的台：时序图一次只看一台，没被观测的台不采样
 var _io_trace: Array = []
@@ -473,6 +607,11 @@ func frame(delta: float) -> void:
 	#以前用 has_method + call 逐帧反射，虽然一帧一次，但它把分支形状教给了编译器
 	if view != null:
 		view.advance_visual(delta)
+
+#系统被注销（场景切换 / 管理器释放）：生成线程还在跑就 join。
+#不用 NOTIFICATION_PREDELETE：析构期 self 的方法调用会拿到 null 实例（GDScript 限制）。
+func _on_unregister(_manager) -> void:
+	_io_build_stop()
 
 func attach_view(v: SWLayer) -> void:
 	super.attach_view(v)
@@ -671,22 +810,44 @@ func on_hold_remove_builds(positions: Array) -> void:
 func _on_bundle_changed(e, had: bool, has: bool) -> void:
 	if has and not had:
 		if e.is_io:
-			if not _io_ents.has(e):
+			if not _io_set.has(e):
 				_io_ents.append(e)
-		elif not _beat_ents.has(e):
+				_io_set[e] = true
+		elif not _beat_set.has(e):
 			_beat_ents.append(e)
+			_beat_set[e] = true
 	elif had and not has:
 		_io_ents.erase(e)
+		_io_set.erase(e)
 		_beat_ents.erase(e)
+		_beat_set.erase(e)
+	# 数据链台数台账：先摘旧账（绑过才记），再按新状态记账
+	var old_f: String = str(_io_counted_file.get(e, ""))
+	if old_f != "":
+		_io_counted_file.erase(e)
+		var left: int = int(_io_file_counts.get(old_f, 0)) - 1
+		if left <= 0:
+			_io_file_counts.erase(old_f)
+		else:
+			_io_file_counts[old_f] = left
+	if has and e.is_io:
+		var new_f: String = str(e.circuit_file)
+		if new_f != "":
+			_io_counted_file[e] = new_f
+			_io_file_counts[new_f] = int(_io_file_counts.get(new_f, 0)) + 1
 	# 方向口表在 set_bundle 里刚重建过，这里只维护「谁需要参与每拍的方向连接」
 	if has and e.has_dir_io:
-		if not _dir_ents.has(e):
+		if not _dir_set.has(e):
 			_dir_ents.append(e)
+			_dir_set[e] = true
 	else:
 		_dir_ents.erase(e)
+		_dir_set.erase(e)
 	# 换绑电路 → 方向口名字/对位变了：占格代次 +1，强制重建方向链缓存，
 	# 同时作废 P3 的整组输出签名缓存（签名按代次校验）
 	_dir_gen += 1
+	# 实体集合变了（换绑/增删）：整拍静态半（台→组/位号、名字→平面段）要重搬
+	_io_full_ent_gen += 1
 
 
 # 全表校验（每 128 拍一次）：万一有路径绕过 set_bundle 也不会长期走偏
@@ -694,15 +855,27 @@ func _rebuild_beat_ents() -> void:
 	_beat_ents.clear()
 	_io_ents.clear()
 	_dir_ents.clear()
+	_beat_set.clear()
+	_io_set.clear()
+	_dir_set.clear()
+	_io_file_counts.clear()
+	_io_counted_file.clear()
 	for e in _entities:
 		if e == null or e.bundle == null:
 			continue
 		if e.is_io:
 			_io_ents.append(e)
+			_io_set[e] = true
+			var f: String = str(e.circuit_file)
+			if f != "":
+				_io_counted_file[e] = f
+				_io_file_counts[f] = int(_io_file_counts.get(f, 0)) + 1
 		else:
 			_beat_ents.append(e)
+			_beat_set[e] = true
 		if e.has_dir_io:
 			_dir_ents.append(e)
+			_dir_set[e] = true
 
 
 func spawn_robot(world_pos: Vector2i, dir: int = 0):
@@ -726,6 +899,9 @@ func _spawn_entity(world_pos: Vector2i, build_def: SWBuildDefine, dir: int, kind
 	var cell: Vector2i = SWCommon.GetGridPos(Vector2i(world_pos))
 	if _occupied.has(cell):
 		return null
+	# 实体集合要变：先让后台 runner 停表。它手上的平面尺寸/台序还是旧的，
+	# 而位平面/求值表已经在扩容 —— 不暂停就会让子线程拿旧尺寸去写新表。
+	_io_runner_pause()
 	var e = ROBOT_ENTITY.new(cell, dir)
 	e.bundle_changed = Callable(self, "_on_bundle_changed")
 	e.kind = kind
@@ -739,19 +915,21 @@ func _spawn_entity(world_pos: Vector2i, build_def: SWBuildDefine, dir: int, kind
 	#机器人与箱子都不进任何电路控制列表，所以「非 preview」也不会参与求值/连网。
 	var item: SWBuildItemDefine = SWDefine.SWBuildCreator(cell, build_def, int(e.dir), false)
 	e.draw_item = item
-	#LED 没绑电路时显示「灭」色：图集帧本身是中性白，tint 决定颜色
+	#LED 没绑电路时显示「灭」色：图集帧本身是中性白，颜色由颜色纹理（或兜底 tint）给
 	if e.is_led:
-		item.tint_color = ACTIONS.led_color(0)
+		_apply_led_color(e, 0)
 	if not entity_manager.addBuild(item):
 		return null
 	# 稳定 uid：C++ 占格镜像靠它在跨语言调用之间认人（推箱结果要反查箱子）
 	e.uid = _next_uid
 	_next_uid += 1
 	_uid_map[e.uid] = e
+	_ent_idx[e] = _entities.size()
 	_entities.append(e)
 	_occupied[cell] = e
 	# 占格变了：方向链的「邻居」缓存整体作废（每台按代次自己重建）
 	_dir_gen += 1
+	_io_full_ent_gen += 1  # 整拍静态半的台序/位号也变了
 	_occ_mark(cell, e)
 	_dirty_chunks[SWCommon.GetChunkPos(cell)] = true
 	entities_changed.emit()
@@ -767,13 +945,33 @@ func remove_robot_at(world_pos: Vector2i) -> bool:
 func remove_entity(e) -> bool:
 	if e == null:
 		return false
-	var idx: int = _entities.find(e)
-	if idx < 0:
+	var idx: int = int(_ent_idx.get(e, -1))
+	# 校验下标确实指向本台：swap-remove 后映射由下面统一维护，正常不会失配
+	if idx < 0 or idx >= _entities.size() or _entities[idx] != e:
 		return false
-	_entities.remove_at(idx)
+	# 实体集合要变：先让后台 runner 停表（同 _spawn_entity，防子线程拿旧表写新平面）
+	_io_runner_pause()
+	# swap-remove：把末位搬过来补洞，O(1)。顺序无业务含义（寻址全靠 _occupied/_uid_map）
+	var tail = _entities[_entities.size() - 1]
+	_entities[idx] = tail
+	_ent_idx[tail] = idx
+	_entities.pop_back()
+	_ent_idx.erase(e)
 	_beat_ents.erase(e)
+	_beat_set.erase(e)
 	_io_ents.erase(e)
+	_io_set.erase(e)
 	_dir_ents.erase(e)
+	_dir_set.erase(e)
+	# 数据链台数台账：删掉的台不再计入 BATCH_MIN_IO 的判定
+	var gone_f: String = str(_io_counted_file.get(e, ""))
+	if gone_f != "":
+		_io_counted_file.erase(e)
+		var left: int = int(_io_file_counts.get(gone_f, 0)) - 1
+		if left <= 0:
+			_io_file_counts.erase(gone_f)
+		else:
+			_io_file_counts[gone_f] = left
 	_pending_tint.erase(e)
 	#批量槽位清空：不回收位置（要搬动上万台的状态），只把那一个 bit 抹成 0
 	_release_batch(e)
@@ -784,6 +982,7 @@ func remove_entity(e) -> bool:
 		_occ_mark(e.grid_pos, null)
 		# 占格变了：方向链的邻居缓存整体作废
 		_dir_gen += 1
+		_io_full_ent_gen += 1  # 整拍静态半的台序也变了
 	if e.uid > 0:
 		_uid_map.erase(e.uid)
 	e.alive = false
@@ -819,6 +1018,11 @@ func remove_entity(e) -> bool:
 
 #清空所有实体（场景切换/重开）
 func clear_entities() -> void:
+	# 先停后台 runner：它手上还拿着旧场景的平面与胶水，不等它停表就清场会读到半截状态
+	if _io_runner_on:
+		_io_runner_shutdown()
+	# 清场 = 整个运行环境作废：生成线程也一并停掉（下次提交时重开）
+	_io_build_stop()
 	for chunk: Vector2i in entity_manager.chunkMap.keys():
 		_dirty_chunks[chunk] = true
 	#先停动画：清空后视觉层再去 attach 就是往已经倒掉的表里塞建筑
@@ -830,9 +1034,15 @@ func clear_entities() -> void:
 	_act_ents.clear()
 	_act_masks.clear()
 	_entities.clear()
+	_ent_idx.clear()
 	_beat_ents.clear()
+	_beat_set.clear()
 	_io_ents.clear()
+	_io_set.clear()
 	_dir_ents.clear()
+	_dir_set.clear()
+	_io_file_counts.clear()
+	_io_counted_file.clear()
 	_pending_tint.clear()
 	_uid_map.clear()
 	_next_uid = 1
@@ -1079,6 +1289,11 @@ func get_detached_count() -> int:
 
 #把视觉层攒下的登记（滑动批次 / 可见实例数）一次提交
 func _flush_visual() -> void:
+	# P7 后台 runner：帧末应用子线程快照（颜色 / data_out / _lvl / 拍数），
+	# 并在这里做启停与拓扑重建（每帧一次；节拍里一笔台账都不做）。
+	# 必须放在刷色与 _pending_tint 上传之前：快照刚变的色才能随本帧一次传完。
+	if io_beat_runner_enabled or _io_runner_on:
+		_io_runner_frame()
 	# 刷色移到渲染帧（灰度）：帧末视觉提交时从当前数据统一刷一次 LED 颜色。
 	# 放在 _pending_tint 上传之前：本帧刚变的色登记进 _pending_tint，随这一次一起上传。
 	if led_color_at_render_enabled:
@@ -1090,6 +1305,11 @@ func _flush_visual() -> void:
 		if is_instance_valid(lv) and lv.has_method("refresh_tints"):
 			lv.refresh_tints(_pending_tint)
 		_pending_tint.clear()
+	# LED 颜色纹理：本帧刷过的 texel 一次上行（没脏零上传）。
+	# 与上面 _pending_tint 分工：走纹理的台不进 _pending_tint，旧 tint 兜底路径的才进。
+	var lctex = SWLedColorTexture.instance
+	if lctex != null:
+		lctex.flush()
 	if view == null:
 		return
 	var vis = _visual
@@ -1098,6 +1318,17 @@ func _flush_visual() -> void:
 	_mv_rows.clear()
 	_mv_xy.clear()
 	view.flush_visual()
+
+
+# 渲染帧末（主线程空闲模式专用）：主线程只做「取数据 + 刷新物品」。
+# 与节拍解耦：不再由 step_beat_low 在每个半拍里调，而是每渲染帧最多一次 ——
+# runner 一帧跨多拍时快照差分已经在 C++ 里合并成最后一次，不必逐拍搬。
+func render_frame_poll() -> void:
+	# 有机器人组在跑时走旧路径（step_beat_low 里每拍提交视觉），这里不重复提交
+	if not main_beat_idle():
+		return
+	_flush_visual()
+	flush_render()
 
 #视觉层彻底不管这一台（删实体时用）：抹掉动画记录与光框，不碰烘焙层表
 func _stop_visual(e) -> void:
@@ -1509,6 +1740,8 @@ func _item_code_at(cell: Vector2i) -> int:
 func bind_circuit(e, file_name: String) -> bool:
 	if e == null:
 		return false
+	# 换绑要动位平面/台序：先让后台 runner 停表（帧末重建后自动再起）
+	_io_runner_pause()
 	#换绑/解绑前先把旧槽位清出来（不清的话那块 bit 会带着旧状态继续跑，
 	#虽然读不到它，但它会占着平面白烧位运算）
 	_release_batch(e)
@@ -1593,13 +1826,10 @@ func _release_io_batch(e) -> void:
 	e.io_batch = null
 
 
-# 某个电路文件上已绑的数据链台数（判 BATCH_MIN_IO 用）
+# 某个电路文件上已绑的数据链台数（判 BATCH_MIN_IO 用）。
+# 走增量计数（见 _io_file_counts），不要再全表扫：绑定是逐台发生的，O(N²) 会吃掉读档的大部分时间
 func _io_total(file_name: String) -> int:
-	var n: int = 0
-	for e in _io_ents:
-		if e != null and e.alive and str(e.circuit_file) == file_name:
-			n += 1
-	return n
+	return int(_io_file_counts.get(file_name, 0))
 
 
 # 取/建某个电路文件的数据链批量组：同一份网表只编译一次。
@@ -1669,7 +1899,7 @@ func _migrate_idle_to_batch() -> void:
 		total[e.circuit_file] = int(total.get(e.circuit_file, 0)) + 1
 	var moved: int = 0
 	for e: SWRobotEntity in _beat_ents:
-		if e.batch_grp != null or e.bundle == null or e.beat_ticks > 0:
+		if e.batch_grp != null or e.bundle == null or io_beat_of(e) > 0:
 			continue
 		if int(total.get(e.circuit_file, 0)) < BATCH_MIN:
 			continue
@@ -1757,6 +1987,8 @@ func collect_entity_live_state(e) -> Dictionary:
 func capture_entity_live_state(e) -> bool:
 	if e == null or not is_instance_valid(e):
 		return false
+	# 批量台的状态在组平面上 → 按需交还一次（进界面/存档读的必须是此刻真值）
+	_io_planes_ensure()
 	var st: Dictionary = collect_entity_live_state(e)
 	if st.is_empty():
 		return false
@@ -2074,11 +2306,10 @@ func _detect_batch_slow(ents: Array) -> void:
 func _refresh_led_color(e, b, masks: Dictionary = {}) -> void:
 	if e == null or b == null:
 		return
-	# 批量台优先走整字掩码（masks 已缓存组输出整字）；只有掩码不可用才逐口读。
-	# 早先无论是否批量都先 b.read_output_bits() 再被掩码覆盖 —— 批量台那 3 次逐口读纯浪费。
-	var bits: int = -1
-	if not masks.is_empty():
-		bits = _out_bits_masked(e, ACTIONS.LED_OUT_NAMES, masks)
+	# 批量台优先走整字掩码（masks 是本次遍历共用的缓存字典，_out_bits_masked 会自己填）。
+	# 不能先判 masks.is_empty()：级联路径 / 循环首台时 masks 还是空的，先前那样会直接
+	# 落到 bundle.read_output_bits —— 批量台的 bundle 是共享模板，读到恒 0，颜色永远灭。
+	var bits: int = _out_bits_masked(e, ACTIONS.LED_OUT_NAMES, masks)
 	if bits < 0:
 		bits = b.read_output_bits(ACTIONS.LED_OUT_NAMES)
 	var idx: int = ACTIONS.led_color_index(bits)
@@ -2092,6 +2323,10 @@ func _refresh_led_color(e, b, masks: Dictionary = {}) -> void:
 # 一帧多拍时只刷一次（省 p2 的逐台 3 名掩码读）；高 clk 下收益最大。
 func refresh_led_colors_at_render() -> void:
 	if _io_ents.is_empty():
+		return
+	# P7：颜色已由子线程算好随快照交上来（_io_runner_poll 里直接改 tint），
+	# 这里再逐台读平面是重复劳动。
+	if _io_runner_live():
 		return
 	var masks: Dictionary = {}
 	for e: SWRobotEntity in _io_ents:
@@ -2108,6 +2343,9 @@ func _led_color_index_now(e) -> int:
 		return 0
 	var bits: int = -1
 	if e.io_slot != null and e.bundle == e.io_slot and e.io_batch != null:
+		# 批量台的输出在组平面上，而 runner live 时平面是按需交还的：不先 ensure
+		# 就会读到上一次 dump 的旧值（面板/存档看到的色比 reality 滞后）。
+		_io_planes_ensure()
 		var masks: Dictionary = {}
 		bits = _out_bits_masked(e, ACTIONS.LED_OUT_NAMES, masks)
 	if bits < 0:
@@ -2270,6 +2508,45 @@ func _step_io_ents() -> void:
 		return
 	# 本拍要落低相位样本的台（上拍若因为改配置没走到下降沿，残留一次也在这里清掉）
 	_io_trace.clear()
+	_io_full_phase_done = false
+	# P7 后台整拍：IO 链已交给子线程一直跑，主线程这半拍不再写 clk / 求值 / 推方向链
+	# （那些都在子线程内部的扁平表里做完了）。
+	# **不要在这里应用快照**：快照搬运是 O(台数) 的 GDScript 记账（32 MCU + 256 LED
+	# 实测 ~0.6ms/次），按相位搬等于每拍搬两次；高 clk 下它会把物理帧预算吃穿，
+	# 触发节拍器自动降频 —— 表现就是「clk 调到 1kHz 以上，实际还是卡在一两百 Hz」。
+	# 帧末 _io_runner_frame 统一 poll 一次就够：中间拍的 _lvl 差额由 runner 累积，
+	# 颜色/data_out 只需要渲染帧的那一份。
+	if _io_runner_live():
+		_io_full_phase_done = true
+		return
+	# 后台生成中：数据链整体暂停（不跑旧表、也不触发 P6 同步重建），
+	# 等生成完的下一帧统一起步 —— 这就是「生成完毕以后再开始运行」。
+	if _io_runner_compiling:
+		_io_full_phase_done = true
+		return
+	# runner 停表（关开关 / 建表失败 / 子线程退出）：平面与 _lvl 交还 GDScript 路径
+	if _io_runner_on:
+		_io_runner_shutdown()
+	# 灰度切回：整拍期间 slot._lvl 没维护，先回灌再走逐台（已在 _io_beat_full 失败分支处理）
+	if _io_full_was_on and not io_beat_full_enabled:
+		_io_full_sync_back()
+	# P6 整拍 + 实体镜像（灰度）：一次调用跑完 写 clk → 逐组求值 → 读输出 →
+	# 方向链推送 → p3 推格 → 脏组回算。成功则本相位的 dir/flush 都不再跑。
+	if io_beat_full_enabled and _io_beat_full(true):
+		_io_full_phase_done = true
+		_io_full_was_on = true
+		return
+	if _io_full_was_on:
+		_io_full_sync_back()
+	# P5 原生整拍（灰度，默认关）：p1「逐台写 clk + 组求值」+ p2「读输出刷色/data_out」
+	# 合成每组一次 C++ 调用。前提不满足（有非批量台/原生没就绪）时返回 false，
+	# 整拍回退到下面的逐台路径 —— 绝不混跑（混跑会让环电路多求值一次）。
+	if io_beat_native_enabled and _io_beat_p1p2():
+		var t3: int = Time.get_ticks_usec() if io_perf_split else 0
+		_io_push_ledin()
+		if io_perf_split:
+			perf_io_p3_us += Time.get_ticks_usec() - t3
+		return
 	# 本相位要推进的批量组：同一个组只 tick 一次（整组一次位运算算完所有台）
 	var grps: Array = []
 	# 第一遍：每台写 clk。批量台只写自己那一位，求值留给组统一做
@@ -2338,11 +2615,20 @@ func _step_io_ents() -> void:
 			e.push_phase_high(0, 0)
 			_io_trace.append(e)
 	# 第三遍：本拍的 data_out 往右推一格（写右邻的 led_in）。
-	# 全部跑完再统一推，所以传播速度与实体数组顺序无关；
-	# 推的是第一遍的 data_out（不是补算之后的），级联才会「每拍往前一格」
 	if io_perf_split:
 		perf_io_p2_us += Time.get_ticks_usec() - _p_t
 		_p_t = Time.get_ticks_usec()
+	_io_push_ledin()
+	if io_perf_split:
+		perf_io_p3_us += Time.get_ticks_usec() - _p_t
+
+
+# p3：本拍的 data_out 往右推一格（写右邻的 led_in）。高相位专用，两条路径共用。
+# 全部跑完再统一推，所以传播速度与实体数组顺序无关；
+# 推的是 p2 刚落的 data_out（不是补算之后的），级联才会「每拍往前一格」。
+func _io_push_ledin() -> void:
+	if _io_ents.is_empty():
+		return
 	var left_off: Vector2i = Vector2i(-SWDefine.GRID_SIZE.x, 0)
 	for e: SWRobotEntity in _io_ents:
 		if not e.is_led or e.bundle == null:
@@ -2355,8 +2641,1166 @@ func _step_io_ents() -> void:
 		# 写完不立刻求值，只标脏：本相位末统一刷一次（见 _flush_io_dirty）。
 		# 早先每个真的翻了的接收方都补一次整表求值，一台一拍能补十几次
 		_mark_io_dirty(e)
+
+
+# ===== P5 原生整拍记账（io_beat_native_enabled，默认关）=====
+# 台→组拓扑表，按 _dir_gen 缓存：批量组 → 成员台、成员位号、是否 LED。
+# 这类拓扑只在加删/移动/换绑时变（与方向链同一批递增点），所以跟 _dir_glue 一样按代次缓存
+# —— 早先每拍现查 io_slot/io_batch + 数组 has() 去重，126 台就是 126 次字典 + 线性查找。
+func _io_beat_build() -> void:
+	_io_beat_gen = _dir_gen
+	_io_beat_groups = []
+	_io_beat_all_batch = true
+	var by_g: Dictionary = {}
+	for e: SWRobotEntity in _io_ents:
+		if e == null or not e.alive or e.bundle == null:
+			continue
+		if e.io_slot == null or e.bundle != e.io_slot or e.io_batch == null:
+			_io_beat_all_batch = false
+			continue
+		var g = e.io_batch
+		var rec = by_g.get(g, null)
+		if rec == null:
+			rec = {"g": g, "ents": [], "bits": PackedInt32Array(), "leds": PackedByteArray(), "leds_zero": PackedByteArray()}
+			by_g[g] = rec
+			_io_beat_groups.append(rec)
+		rec["ents"].append(e)
+		rec["bits"].append(int(e.io_slot.bit))
+		rec["leds"].append(1 if e.is_led else 0)
+	for rec in _io_beat_groups:
+		var z := PackedByteArray()
+		z.resize(rec["ents"].size())
+		rec["leds_zero"] = z
+		# 胶水/名字平面表提前建：建失败就把本代次整段标成不可用，不等到 p1p2 里半途失败
+		if not rec["g"].call("beat_ready"):
+			_io_beat_all_batch = false
+
+
+# 原生整拍 p1+p2：每批量组一次 tick_beat（写 clk + 求值 + 读输出），再逐台回写实体。
+# 返回 false = 本拍不能用原生（有非批量台 / 胶水没就绪），调用方整拍回退逐台。
+func _io_beat_p1p2() -> bool:
+	if _io_beat_gen != _dir_gen:
+		_io_beat_build()
+	if not _io_beat_all_batch or _io_beat_groups.is_empty():
+		return false
+	var t0: int = Time.get_ticks_usec() if io_perf_split else 0
+	# 阶段一：逐组写 clk + 求值 + 读输出。组间没有输出→输入连接（不同模板互不接线），
+	# 所以逐组「写 clk 再求值」安全；组内「先全部写位、再统一求值」由 tick_beat 内部保证。
+	var gl: Array = []
+	for rec in _io_beat_groups:
+		var g = rec["g"]
+		g.native_tick_enabled = io_native_glue_enabled
+		var ret: PackedInt32Array = g.tick_beat(rec["bits"], rec["leds"], 1)
+		if ret.size() != int(rec["ents"].size()) * 2:
+			# 预检已保证不会走到这儿（tick_beat 的校验全在写平面之前，失败时平面没被动过）
+			push_error("SWIoBatch.tick_beat 高相位失败：平面尺寸/就绪校验没过")
+			return false
+		gl.append(ret)
+		perf_io_beat_native += 1
 	if io_perf_split:
-		perf_io_p3_us += Time.get_ticks_usec() - _p_t
+		perf_io_p1_us += Time.get_ticks_usec() - t0
+		t0 = Time.get_ticks_usec()
+	# 阶段二：回写实体（data_out 全部台，颜色只真变了才落 tint）
+	for gi in _io_beat_groups.size():
+		var rec = _io_beat_groups[gi]
+		var ret: PackedInt32Array = gl[gi]
+		var ents: Array = rec["ents"]
+		for i in ents.size():
+			var e: SWRobotEntity = ents[i]
+			if e == null or not e.alive:
+				continue
+			var ci: int = int(ret[i * 2])
+			if ci >= 0 and not led_color_at_render_enabled and ci != e.led_color:
+				e.led_color = ci
+				_apply_led_color(e, ci)
+			e.data_out = int(ret[i * 2 + 1])
+			e.beat_ticks += 1
+			# 上升沿样本（与逐台路径同口径）
+			if e.trace_active:
+				e.push_phase_high(0, 0)
+				_io_trace.append(e)
+	if io_perf_split:
+		perf_io_p2_us += Time.get_ticks_usec() - t0
+	return true
+
+
+# 原生整拍低相位：clk=0 + 组求值（不读输出不刷色，leds 全 0），返回 false 回退逐台。
+func _io_beat_low() -> bool:
+	if _io_beat_gen != _dir_gen:
+		_io_beat_build()
+	if not _io_beat_all_batch or _io_beat_groups.is_empty():
+		return false
+	for rec in _io_beat_groups:
+		var g = rec["g"]
+		g.native_tick_enabled = io_native_glue_enabled
+		var ret: PackedInt32Array = g.tick_beat(rec["bits"], rec["leds_zero"], 0)
+		if ret.is_empty():
+			push_error("SWIoBatch.tick_beat 低相位失败：平面尺寸/就绪校验没过")
+			return false
+		perf_io_beat_native += 1
+	return true
+
+
+# ===== P6 整拍 + 实体镜像（io_beat_full_enabled，默认关）=====
+# 建表（两段式：静态半按实体集合代次 + 动态半按 _dir_gen 各自缓存）。
+# 返回 false = 本 (实体集合代次, _dir_gen) 不能用整拍，调用方走原路径。
+# 表的内容见 SWBeatGlue.setup 注释；这里只负责「从实体/批量组搬出扁平表」。
+# 只用每台自己的 io_slot.input_seg/output_seg（与 set_input/output_level 同一份缓存），
+# 所以「名字→平面段」的口径天然与逐台路径一致，不存在两套解析。
+func _io_full_prepare() -> bool:
+	# 静态半：实体集合代次 + 每组 gen 都没变 → 复用上次搬好的表（失败结论一并复用）
+	if _io_full_static_gen != _io_full_ent_gen or not _io_full_gens_valid():
+		_io_full_static_gen = _io_full_ent_gen
+		_io_full_static_ok = _io_full_prepare_static()
+		_io_full_dir_gen = -1  # 静态半换了 → 台号/组号含义都可能变，动态半必须重建
+		_io_full_tables_gen = -1  # 后台生成路径的动态半缓存一并作废（两边共用静态半）
+		_io_full_links = []
+	if not _io_full_static_ok:
+		_io_full_ok = false
+		return false
+	# 动态半：方向链 + 左邻只随占格变（移动/推箱/换绑/增删），几十条 link 的量级
+	if _io_full_dir_gen != _dir_gen:
+		_io_full_dir_gen = _dir_gen
+		_io_full_ok = _io_full_prepare_links()
+	return _io_full_ok
+
+
+# 静态半：组 / 子电路 / 台→组/位号 / 名字→平面段 / _lvl 初值。只在实体集合变了时搬一次。
+func _io_full_prepare_static() -> bool:
+	_io_full = null
+	_io_full_static = []
+	_io_full_ent_index = {}
+	_io_full_ent_group = PackedInt32Array()
+	_io_full_gsub = PackedInt32Array()
+	_io_full_ents = []
+	_io_full_groups = []
+	_io_full_gens = PackedInt32Array()
+	_io_full_words = PackedInt32Array()
+	if not ClassDB.class_exists("SWBeatGlue"):
+		return false
+	if _io_beat_gen != _dir_gen:
+		_io_beat_build()
+	if not _io_beat_all_batch or _io_beat_groups.is_empty():
+		return false
+	var glues: Array = []
+	var gsub := PackedInt32Array()
+	var subw := PackedInt32Array()
+	var ent_group := PackedInt32Array()
+	var ent_bit := PackedInt32Array()
+	var ent_led := PackedByteArray()
+	var noff := PackedInt32Array()
+	var npair := PackedInt32Array()
+	var ents: Array = []
+	var groups: Array = []
+	var ent_index: Dictionary = {}  # 实体 instance_id → 台号
+	gsub.append(0)
+	# ① 组 + 子电路字数 + 台
+	for gi in _io_beat_groups.size():
+		var rec = _io_beat_groups[gi]
+		var g = rec["g"]
+		if not g.call("beat_ready"):
+			return false
+		var glue = g.get("_glue")
+		if glue == null or not glue.is_ready():
+			return false
+		var n_sub: int = g.batches.size()
+		if n_sub <= 0:
+			return false
+		var w: int = int(g.batches[0].words)
+		if w <= 0:
+			return false
+		for bb in g.batches:
+			if int(bb.words) != w:
+				return false
+			subw.append(w)
+		gsub.append(gsub[gsub.size() - 1] + n_sub)
+		glues.append(glue)
+		groups.append(g)
+		var sbase: int = gsub[gi]
+		for e in rec["ents"]:
+			if e == null or not e.alive or e.io_slot == null:
+				return false
+			ent_index[e.get_instance_id()] = ents.size()
+			ents.append(e)
+			ent_group.append(gi)
+			ent_bit.append(int(e.io_slot.bit))
+			ent_led.append(1 if e.is_led else 0)
+			# 名字段 6 条：0=clk(输入) 1=data_out(输出) 2..4=led_out_0..2(输出) 5=led_in(输入)
+			for k in 6:
+				noff.append(npair.size())
+				var seg: PackedInt32Array
+				var nm: String
+				if k == 0:
+					nm = "clk"
+					seg = e.io_slot.input_seg(nm)
+				elif k == 1:
+					nm = ACTIONS.DATA_OUT_NAME
+					seg = e.io_slot.output_seg(nm)
+				elif k < 5:
+					nm = ACTIONS.LED_OUT_NAMES[k - 2]
+					seg = e.io_slot.output_seg(nm)
+				else:
+					nm = ACTIONS.LED_IN_NAME
+					seg = e.io_slot.input_seg(nm)
+				# _lvl 初值不在这里抬：换绑/增减后可能隔几个相位才真建 glue，届时再现场抬
+				# （_io_full_read_lvl0），否则静态半的初值会陈旧 → 把没变的口判成变。
+				var si: int = 0
+				while si + 1 < seg.size():
+					npair.append(sbase + int(seg[si]))
+					npair.append(int(seg[si + 1]))
+					si += 2
+	noff.append(npair.size())
+	_io_full_static = [glues, gsub, subw, ent_group, ent_bit, ent_led, noff, npair]
+	_io_full_ent_index = ent_index
+	_io_full_ent_group = ent_group
+	_io_full_gsub = gsub
+	_io_full_ents = ents
+	_io_full_groups = groups
+	_io_full_words = subw
+	var gens := PackedInt32Array()
+	for g in groups:
+		gens.append(int(g.gen))
+	_io_full_gens = gens
+	return true
+
+
+# 动态半：方向链收发段 + p3 左邻 + 每 link 的 _lvl 初值。只随 _dir_gen 重算（几十条 link）。
+# 首次（或静态半刚换）在 C++ 里 setup；之后只 update_links 换这一动半，台/组/名字段不重搬。
+func _io_full_prepare_links() -> bool:
+	if _io_full_static.size() < 8:
+		return false
+	var links: Array = _io_full_links_tables()
+	if links.is_empty():
+		return false
+	if _io_full != null:
+		return _io_full.update_links(links)
+	var glue2 = ClassDB.instantiate("SWBeatGlue")
+	if glue2 == null:
+		return false
+	# setup 布局：[0..7] 静态半、[8..17] 方向链/左邻/dlvl 初值、[18] lvl 初值（现场抬）
+	if not glue2.setup(_io_full_static + links + [_io_full_read_lvl0()]):
+		return false
+	_io_full = glue2
+	return true
+
+
+# 只算动态半（方向链收发段 + p3 左邻 + dlvl 初值），不碰 glue ——
+# 后台生成线程拿它和静态半拼成 setup 参数。返回空 = 本代次整拍不可用。
+func _io_full_links_tables() -> Array:
+	if _io_full_static.size() < 8:
+		return []
+	# 方向链：有方向口就必须能整段原生（任一非批量 → 整拍不可用）。
+	# 必须放在动态半（不能在静态半）：_ensure_dir_glue 重建的 _dir_link_meta 正是
+	# lvl_link 回灌用的序号表，两份表的枚举顺序要逐条对齐，而它跟着 _dir_gen 走。
+	if not _dir_ents.is_empty() and not _ensure_dir_glue():
+		return []
+	# ② 方向链（顺序与 _ensure_dir_glue / _step_dir_links 同源：遍历 _dir_ents 的 dir_links）
+	var dlvl0 := PackedByteArray()  # 每 link 接收口 的 _lvl 初值
+	var dsoff := PackedInt32Array()
+	var dspair := PackedInt32Array()
+	var dsbit := PackedInt32Array()
+	var droff := PackedInt32Array()
+	var drpair := PackedInt32Array()
+	var drbit := PackedInt32Array()
+	var drent := PackedInt32Array()
+	var drid := PackedInt64Array()
+	dsoff.append(0)
+	droff.append(0)
+	for e in _dir_ents:
+		if e == null or not e.alive or not e.has_dir_io:
+			continue
+		if e.io_slot == null or e.bundle != e.io_slot or e.io_batch == null:
+			return []
+		var sgi: int = int(_io_full_ent_index.get(e.get_instance_id(), -1))
+		if sgi < 0:
+			return []
+		var sbase2: int = int(_io_full_gsub[int(_io_full_ent_group[sgi])])
+		var sbit: int = int(e.io_slot.bit)
+		for ln in e.dir_links:
+			var other = ln[0]
+			if other == null or not other.alive:
+				continue
+			if other.io_slot == null or other.bundle != other.io_slot or other.io_batch == null:
+				return []
+			var in_name: String = str(ln[3])
+			# 语义前提：方向 link 不能写 led_in（那个口归 p3 推格，两套 _lvl 合并不了）
+			if in_name == ACTIONS.LED_IN_NAME:
+				return []
+			var rgi: int = int(_io_full_ent_index.get(other.get_instance_id(), -1))
+			if rgi < 0:
+				return []
+			var seg_s: PackedInt32Array = e.io_slot.output_seg(str(ln[2]))
+			var si2: int = 0
+			while si2 + 1 < seg_s.size():
+				dspair.append(sbase2 + int(seg_s[si2]))
+				dspair.append(int(seg_s[si2 + 1]))
+				si2 += 2
+			dsoff.append(dspair.size())
+			dsbit.append(sbit)
+			var rbase: int = int(_io_full_gsub[int(_io_full_ent_group[rgi])])
+			var seg_r: PackedInt32Array = other.io_slot.input_seg(in_name)
+			var ri: int = 0
+			while ri + 1 < seg_r.size():
+				drpair.append(rbase + int(seg_r[ri]))
+				drpair.append(int(seg_r[ri + 1]))
+				ri += 2
+			droff.append(drpair.size())
+			drbit.append(int(other.io_slot.bit))
+			drent.append(rgi)
+			drid.append(int(ln[1]))
+			dlvl0.append(int(other.io_slot._lvl.get(in_name, 255)))
+	# ③ p3 左邻：只对 LED 台建；左邻不在表里（机器人/箱子/空）→ -1，等价 data_out 恒 0
+	var left := PackedInt32Array()
+	var left_off: Vector2i = Vector2i(-SWDefine.GRID_SIZE.x, 0)
+	for e in _io_full_ents:
+		if not e.is_led:
+			left.append(-1)
+			continue
+		var src = _occupied.get(e.grid_pos + left_off, null)
+		if src == null:
+			left.append(-1)
+		else:
+			left.append(int(_io_full_ent_index.get(src.get_instance_id(), -1)))
+	return [dsoff, dspair, dsbit, droff, drpair, drbit, drent, drid, left, dlvl0]
+
+
+# 只建表（静态半 + 动态半 + lvl 初值），不创建/不更新 glue —— 供后台生成线程用。
+# 缓存口径与 _io_full_prepare 同源：静态半按实体集合代次、动态半按 _dir_gen；
+# 静态半重搬时两套 glue/缓存一起作废（台号/组号含义都可能变）。
+# 返回空 = 本代次整拍不可用（调用方记 _io_runner_fail_gen 回退 P6/逐台）。
+func _io_full_setup_tables() -> Array:
+	if _io_full_static_gen != _io_full_ent_gen or not _io_full_gens_valid():
+		_io_full_static_gen = _io_full_ent_gen
+		_io_full_static_ok = _io_full_prepare_static()
+		_io_full_dir_gen = -1
+		_io_full_tables_gen = -1
+		_io_full_links = []
+	if not _io_full_static_ok:
+		return []
+	if _io_full_tables_gen != _dir_gen:
+		_io_full_tables_gen = _dir_gen
+		_io_full_links = _io_full_links_tables()
+		_io_full_tables_ok = not _io_full_links.is_empty()
+	if not _io_full_tables_ok or _io_full_links.is_empty():
+		return []
+	return _io_full_static + _io_full_links + [_io_full_read_lvl0()]
+
+
+# 每台×6 个名字的 _lvl 现值（255 = 没写过），只在真建 glue 时抬一次。
+# 为什么不在静态半里提前抬：静态半可能先建成而 glue 因方向链不可用而没建，
+# 期间走的是逐台路径、_lvl 一直在变；等几个相位后真正 setup 时那份初值就陈旧了，
+# 会把「本来没变」的口判成变 → 多标脏 = 环电路多求值一次。
+func _io_full_read_lvl0() -> PackedByteArray:
+	var names: Array = _io_full_names
+	var lv := PackedByteArray()
+	lv.resize(_io_full_ents.size() * 6)
+	var i: int = 0
+	for e in _io_full_ents:
+		for k in 6:
+			lv[i] = int(e.io_slot._lvl.get(names[k], 255))
+			i += 1
+	return lv
+
+
+# 组扩容/重建（batch 数组变了）也要重建整拍表：gen 比一次就够
+func _io_full_gens_valid() -> bool:
+	if _io_full_gens.size() != _io_full_groups.size():
+		return false
+	for i in _io_full_groups.size():
+		if int(_io_full_groups[i].gen) != int(_io_full_gens[i]):
+			return false
+	return true
+
+
+# 灰度切回逐台路径：整拍期间 GDScript 的 slot._lvl 完全没维护，而逐台路径的早退
+# （input_level / push_input_raw）全看它。不回灌就会拿陈旧电平做判断：
+#   镜像说「已是一样」→ 漏推一拍；镜像说「不一样」→ 重复写 + 多标脏（环多求值一次）。
+# 回灌完把整拍表作废：下次再切回整拍时用回灌后的 _lvl 重建，镜像从真值起步。
+func _io_full_sync_back() -> void:
+	_io_full_was_on = false
+	if _io_full == null:
+		return
+	var st: Array = _io_full.dump_lvl()
+	_io_full = null
+	_io_full_ok = false
+	# 连静态半一起作废：下次切回整拍要重新抬 lvl0（回灌后的真值）与连表
+	_io_full_static = []
+	_io_full_static_ok = false
+	_io_full_static_gen = -1
+	_io_full_dir_gen = -1
+	_io_full_tables_gen = -1
+	_io_full_tables_ok = false
+	_io_full_links = []
+	_io_full_gens = PackedInt32Array()
+	if st.size() < 2:
+		return
+	var elv: PackedByteArray = st[0]
+	var dlv: PackedByteArray = st[1]
+	var names: Array = _io_full_names
+	var ne: int = _io_full_ents.size()
+	for i in ne:
+		var e = _io_full_ents[i]
+		if e == null or not e.alive or e.io_slot == null:
+			continue
+		for k in 6:
+			var idx: int = i * 6 + k
+			if idx >= elv.size():
+				break
+			var v: int = int(elv[idx])
+			if v != 255:
+				e.io_slot._lvl[names[k]] = v
+	var nl: int = mini(_dir_link_meta.size(), dlv.size())
+	for li in nl:
+		var v2: int = int(dlv[li])
+		if v2 == 255:
+			continue
+		var meta: Array = _dir_link_meta[li]
+		var o = meta[0]
+		if o != null and o.alive and o.io_slot != null:
+			o.io_slot._lvl[str(meta[1])] = v2
+
+
+# 一相位整拍：等价「_step_io_ents / _step_io_low + _step_dir_links + _flush_io_dirty」。
+# high = 高相位（算颜色全量 / 读 data_out / 涨拍数 / 推 led_in），低相位只补脏台颜色。
+# 返回 false = 不可用（建表失败/尺寸没对上），调用方整相位回退逐台，绝不混跑。
+func _io_beat_full(high: bool) -> bool:
+	if not _io_full_prepare():
+		return false
+	var t0: int = Time.get_ticks_usec() if io_perf_split else 0
+	var n_sub: int = _io_full_words.size()
+	var planes: Array = []
+	planes.resize(n_sub * 9)
+	var steadies := PackedByteArray()
+	steadies.resize(n_sub)
+	var si: int = 0
+	for g in _io_full_groups:
+		for bb in g.batches:
+			bb.append_planes(planes, steadies, si)
+			si += 1
+	if si != n_sub:
+		return false
+	var out: Array = _io_full.beat([planes, steadies, 1 if high else 0, 1 if high else 0])
+	if out.size() < 7 or not bool(out[0]):
+		return false
+	# 接回平面（引用交换，序同拼装）
+	si = 0
+	for g in _io_full_groups:
+		for bb in g.batches:
+			bb.take_planes(out[1], si * 9)
+			si += 1
+	var cols: PackedInt32Array = out[2]
+	var douts: PackedByteArray = out[3]
+	var dirty: PackedInt32Array = out[4]
+	# _lvl 镜像差额回灌：整拍期间 GDScript 的 slot._lvl 不维护，而 input_level()（面板/
+	# 时序图输入轨/存档）和早退判据都看它。只回灌「本相位真的变了的」口，不整份拷。
+	var lv_e: PackedInt32Array = out[5]
+	var lv_l: PackedInt32Array = out[6]
+	var j: int = 0
+	while j + 1 < lv_e.size():
+		var idx: int = int(lv_e[j])
+		var e0: SWRobotEntity = _io_full_ents[idx / 6]
+		if e0 != null and e0.alive and e0.io_slot != null:
+			e0.io_slot._lvl[_io_full_names[idx % 6]] = int(lv_e[j + 1])
+		j += 2
+	j = 0
+	while j + 1 < lv_l.size():
+		var li: int = int(lv_l[j])
+		if li >= 0 and li < _dir_link_meta.size():
+			var meta: Array = _dir_link_meta[li]
+			var o0 = meta[0]
+			if o0 != null and o0.alive and o0.io_slot != null:
+				o0.io_slot._lvl[str(meta[1])] = int(lv_l[j + 1])
+		j += 2
+	# 实体镜像回写：高相位是「颜色 + data_out + 拍数 + 上升沿样本」，低相位只颜色
+	var n: int = _io_full_ents.size()
+	var i: int = 0
+	while i < n:
+		var e: SWRobotEntity = _io_full_ents[i]
+		if e != null and e.alive:
+			var ci: int = int(cols[i])
+			if ci >= 0 and not led_color_at_render_enabled and ci != e.led_color:
+				e.led_color = ci
+				_apply_led_color(e, ci)
+			if high:
+				e.data_out = int(douts[i])
+				e.beat_ticks += 1
+				if e.trace_active:
+					e.push_phase_high(0, 0)
+					_io_trace.append(e)
+		i += 1
+	# 脏台补样本（与 _flush_io_dirty 后半段同口径；颜色已在 C++ 里按脏台重读过）
+	for di in dirty.size():
+		var e2: SWRobotEntity = _io_full_ents[int(dirty[di])]
+		if e2 != null and e2.alive:
+			_rewrite_io_sample(e2, high)
+	if io_perf_split:
+		perf_io_full_us += Time.get_ticks_usec() - t0
+	perf_io_beat_native += 1
+	return true
+
+
+# ===== P7 后台整拍 runner（io_beat_runner_enabled，默认关）=====
+# 与 P6 的分工：P6 是「主线程每相位一次跨语言调用」；P7 把整条数据链搬进子线程，
+# **按自己的时钟一直跑**，主线程每帧只 poll 一次快照（颜色 / data_out / _lvl 差额 /
+# 脏台样本），不再写 clk、不再逐台读输出、不再推格。
+#
+# 为什么能一直跑（不用每拍从主线程喂东西）：数据链（MCU/LED）的 clk 由 runner 自己发；
+# 接口传递（方向链 + p3 推格 + 组间转发）全在 SWBeatGlue 的扁平表里，组与组之间没有
+# 「外部输入」需要主线程每拍注入。所以主线程的机器人节拍再也不用替它们记账 ——
+# 32 台 MCU + 256 颗 LED 的每拍 clk/读值/推格，现在是子线程里的一次 C++ 调用。
+#
+# 边界：
+#   * 机器人动作电路不归它管（动作位图必须与主线程动作同步），仍走主线程节拍；
+#   * 只在「全部 IO 台 + 全部方向 link 收发方都是批量台」时接管，否则整段回退 P6/逐台；
+#   * 拓扑（增删/换绑 IO 台）变化时在帧边界停表 → 重建 glue → 平面/`_lvl` 交还再起步。
+#
+# 线程安全：子线程只碰 C++ 自己的表与平面缓冲；主线程 poll 拿的是 Packed 拷贝
+# （SWBeatRunner 内部互斥锁），平面交还用 dump_planes（相位锁，等这一拍跑完）。
+func _io_runner_live() -> bool:
+	if not io_beat_runner_enabled or _io_runner == null or not _io_runner_on:
+		return false
+	if _io_runner_sync_mode:
+		return true
+	return bool(_io_runner.is_running())
+
+
+# 主线程这一拍有没有「必须由主线程推进」的电路：
+#   * 机器人组/逐台机器人存在 → 有（动作位图要与主线程动作同拍，属于设计约束）；
+#   * IO 链全部批量且已交给 P7 runner（或正在后台生成）→ 没有，主线程不用跑 step_beat_*；
+#   * IO 链存在但 runner 不可用（非批量台/开关关）→ 有（回退主线程逐台）。
+# 空闲模式下主线程只负责「取数据 + 刷新物品」：渲染帧调一次 render_frame_poll()。
+func main_beat_idle() -> bool:
+	if not _beat_ents.is_empty():
+		return false
+	if not _io_ents.is_empty() and not (_io_runner_live() or _io_runner_compiling):
+		return false
+	return true
+
+
+# 实体集合/位平面要变时先停子线程（join，最多等一个相位）。
+# 只停不交还：平面还是 runner 的，帧末 _io_runner_frame 会 dump/sync_back 后重建再起。
+func _io_runner_pause() -> void:
+	if _io_runner_on and _io_runner != null and not _io_runner_sync_mode:
+		_io_runner.stop()
+
+
+# ===== 后台生成：放置后先停跑 → 子线程建 glue/runner → 生成完再起步 =====
+# 生成线程常驻复用；提交/取消只动代次，主线程从不等待线程 —— 连续放置时旧任务
+# 要么还没开跑就被跳过，要么跑完按代次丢弃，代价最多一次白做的 setup（µs~ms 级）。
+func _io_build_ensure() -> bool:
+	if _io_build_thread != null:
+		return true
+	_io_build_thread = Thread.new()
+	_io_build_mutex = Mutex.new()
+	_io_build_sem = Semaphore.new()
+	_io_build_quit = false
+	_io_build_gen = 0
+	_io_build_job = []
+	_io_build_done = []
+	if _io_build_thread.start(Callable(self, "_io_build_worker")) != OK:
+		_io_build_thread = null
+		_io_build_mutex = null
+		_io_build_sem = null
+		return false
+	return true
+
+
+# 生成线程主循环：等任务 → 过期跳过 → setup → 发布（只有仍是最新代次才发布）。
+# tables/planes 都是主线程一次构造、之后不再触碰的拷贝，子线程只读；发布经 mutex 同步。
+func _io_build_worker() -> void:
+	while true:
+		_io_build_sem.wait()
+		_io_build_mutex.lock()
+		if _io_build_quit:
+			_io_build_mutex.unlock()
+			return
+		var job: Array = _io_build_job
+		_io_build_job = []
+		var gen: int = int(job[0]) if not job.is_empty() else -1
+		var stale: bool = gen < 0 or gen != _io_build_gen
+		_io_build_mutex.unlock()
+		if stale:
+			continue
+		var glue = job[1]
+		var runner = job[2]
+		var ok: bool = bool(glue.setup(job[3]))
+		if ok:
+			ok = bool(runner.setup(glue, job[4], job[5]))
+		_io_build_mutex.lock()
+		if gen == _io_build_gen:
+			_io_build_done = [gen, ok, glue, runner]
+		_io_build_mutex.unlock()
+
+
+# 取消在做的生成（纯逻辑作废：代次 +1，旧结果到达后没人接）。
+func _io_build_cancel() -> void:
+	_io_runner_compiling = false
+	if _io_build_thread == null:
+		return
+	_io_build_mutex.lock()
+	_io_build_gen += 1
+	_io_build_job = []
+	_io_build_done = []
+	_io_build_mutex.unlock()
+
+
+# 停掉生成线程（清场 / 释放时用；正常重建只 cancel 不 join）。
+func _io_build_stop() -> void:
+	if _io_build_thread == null:
+		return
+	_io_build_cancel()
+	_io_build_mutex.lock()
+	_io_build_quit = true
+	_io_build_mutex.unlock()
+	_io_build_sem.post()
+	_io_build_thread.wait_to_finish()
+	_io_build_thread = null
+	_io_build_mutex = null
+	_io_build_sem = null
+	_io_build_job = []
+	_io_build_done = []
+
+
+# 提交一次后台生成：主线程只做「建表 + 拼平面」（唯一必须主线程的读实体部分），
+# glue/runner 的 setup 全在生成线程里跑。失败 → 记 fail_gen 回退 P6/逐台。
+func _io_runner_compile_submit() -> void:
+	_io_runner_compiling = false
+	var tables: Array = []
+	if ClassDB.class_exists("SWBeatRunner") and ClassDB.class_exists("SWBeatGlue"):
+		tables = _io_full_setup_tables()
+	if tables.is_empty():
+		_io_runner_fail_gen = _io_full_ent_gen
+		return
+	var planes: Array = []
+	var steadies := PackedByteArray()
+	planes.resize(_io_full_words.size() * 9)
+	steadies.resize(_io_full_words.size())
+	var si: int = 0
+	for g in _io_full_groups:
+		for bb in g.batches:
+			bb.append_planes(planes, steadies, si)
+			si += 1
+	if si != _io_full_words.size() or not _io_build_ensure():
+		_io_runner_fail_gen = _io_full_ent_gen
+		return
+	var glue = ClassDB.instantiate("SWBeatGlue")
+	var runner = ClassDB.instantiate("SWBeatRunner")
+	if glue == null or runner == null:
+		_io_runner_fail_gen = _io_full_ent_gen
+		return
+	_io_runner_ent_gen = _io_full_ent_gen
+	_io_runner_beat = 0
+	_io_runner_sync_mode = false
+	_io_runner_on = false
+	_io_dirty.clear()
+	_io_build_mutex.lock()
+	_io_build_gen += 1
+	_io_build_job = [_io_build_gen, glue, runner, tables, planes, steadies]
+	_io_build_mutex.unlock()
+	_io_build_sem.post()
+	_io_runner_compiling = true
+
+
+# 帧末推进后台生成：拓扑又变了就重新提交（旧任务作废），完成则安装并起步。
+func _io_runner_frame_compile() -> void:
+	if _io_runner_ent_gen != _io_full_ent_gen or not _io_full_gens_valid():
+		_io_runner_compile_submit()
+		return
+	var res: Array = []
+	_io_build_mutex.lock()
+	if not _io_build_done.is_empty() and int(_io_build_done[0]) == _io_build_gen:
+		res = _io_build_done
+		_io_build_done = []
+	_io_build_mutex.unlock()
+	if res.is_empty():
+		return
+	_io_runner_compiling = false
+	if not bool(res[1]):
+		_io_runner_fail_gen = _io_full_ent_gen
+		return
+	_io_full = res[2]
+	_io_runner = res[3]
+	_io_runner_on = true
+	_io_runner_beat = 0
+	_io_runner_snapshot_beats()
+	_io_lvl_mask_dirty = true   # 台号含义随新表变了，掩码必须重建
+	io_runner_actual_hz = 0.0
+	_io_runner_hz_beats = 0
+	_io_runner_hz_t0 = 0
+	_io_planes_stale = false
+	_io_dirty.clear()
+	if not _io_runner.start(maxi(1, io_runner_half_us)):
+		_io_runner_on = false
+		_io_runner = null
+		_io_full = null
+		_io_runner_beat_base = PackedInt64Array()
+		_io_runner_fail_gen = _io_full_ent_gen
+
+
+# 帧边界（_flush_visual）：快照应用 + 启停 + 拓扑重建 + 半拍同步。
+# 只在这里做拓扑校验（每帧一次），节拍里不再做任何台账 —— 这正是 P7 要的效果。
+# 重建不再同步做：先停表 → 提交后台生成 → 生成完的下一帧才起步（「生成完再运行」）。
+func _io_runner_frame() -> void:
+	_io_runner_poll()
+	_io_runner_hz_settle()
+	if not io_beat_runner_enabled:
+		if _io_runner_on:
+			_io_runner_shutdown()
+		if _io_runner_compiling:
+			_io_build_cancel()
+		_io_runner_fail_gen = -1
+		return
+	if _io_runner_compiling:
+		_io_runner_frame_compile()
+		return
+	if _io_runner_on:
+		if _io_runner_sync_mode or bool(_io_runner.is_running()):
+			# 拓扑校验：只有实体集合代次变了才重建。IO 台本身不会移动；机器人/箱子
+			# 移动会让 _dir_gen 递增，但左邻只有落在 IO 台上才进表、方向链只看
+			# 带 dir_io 的固定台，所以对 runner 的表内容没有影响，不必停表重连。
+			if _io_runner_ent_gen != _io_full_ent_gen or not _io_full_gens_valid():
+				if _io_runner_sync_mode:
+					_io_runner_restart()
+				else:
+					# 真线程：停表交还 → 后台重建（生成完再起步，放置后不卡主线程）
+					_io_runner_shutdown()
+					_io_runner_compile_submit()
+				return
+			elif not _io_runner_sync_mode:
+				var us: int = maxi(1, io_runner_half_us)
+				if int(_io_runner.get_half_us()) != us:
+					_io_runner.set_half_us(us)
+			return
+		# 子线程自己退了（建表/尺寸校验没过）：交还状态后回退主线程路径
+		_io_runner_shutdown()
+	if _io_runner_fail_gen == _io_full_ent_gen:
+		return
+	# 首次启用 / 失效后重建：同样走后台生成，生成完再起步
+	_io_runner_compile_submit()
+
+
+# 建表 + 交给 runner。run_thread=false 时只 setup 不启线程（测试用 step_sync 推）。
+# 返回 false = 本轮不可用（有非批量台 / 原生胶水没就绪），调用方走 P6/逐台。
+func _io_runner_start(run_thread: bool) -> bool:
+	if not ClassDB.class_exists("SWBeatRunner"):
+		return false
+	# 同步安装（测试/探针路径）：与后台生成互斥，先作废在做的任务
+	_io_build_cancel()
+	if not _io_full_prepare():
+		return false
+	var planes: Array = []
+	var steadies := PackedByteArray()
+	planes.resize(_io_full_words.size() * 9)
+	steadies.resize(_io_full_words.size())
+	var si: int = 0
+	for g in _io_full_groups:
+		for bb in g.batches:
+			bb.append_planes(planes, steadies, si)
+			si += 1
+	if si != _io_full_words.size():
+		return false
+	if _io_runner == null:
+		_io_runner = ClassDB.instantiate("SWBeatRunner")
+		if _io_runner == null:
+			return false
+	if not _io_runner.setup(_io_full, planes, steadies):
+		_io_runner = null
+		return false
+	_io_runner_ent_gen = _io_full_ent_gen
+	_io_runner_beat = 0
+	io_runner_actual_hz = 0.0
+	_io_runner_hz_beats = 0
+	_io_runner_hz_t0 = 0
+	_io_runner_sync_mode = not run_thread
+	_io_runner_on = true
+	_io_runner_snapshot_beats()
+	_io_lvl_mask_dirty = true   # 台号含义随新表变了，掩码必须重建
+	_io_planes_stale = false
+	_io_dirty.clear()
+	if run_thread and not _io_runner.start(maxi(1, io_runner_half_us)):
+		_io_runner_on = false
+		_io_runner_beat_base = PackedInt64Array()
+		return false
+	return true
+
+
+# 入表拍数基线：live 期间 beat_ticks 不逐台累加，读点按 base+拍号 懒算（io_beat_of）。
+# 只在起步时跑一次（O(台数)，低频）。
+func _io_runner_snapshot_beats() -> void:
+	var n: int = _io_full_ents.size()
+	var nb := PackedInt64Array()
+	nb.resize(n)
+	var i: int = 0
+	while i < n:
+		var e: SWRobotEntity = _io_full_ents[i]
+		if e != null and e.alive:
+			nb[i] = int(e.beat_ticks)
+		i += 1
+	_io_runner_beat_base = nb
+
+
+# live 期间 beat_ticks 停在入表基线，停表时把懒算值一次性写回字段
+# （面板/存档/逐台路径读的是字段）。
+func _io_runner_sync_beats() -> void:
+	if _io_runner_beat_base.is_empty():
+		return
+	var n: int = mini(_io_full_ents.size(), _io_runner_beat_base.size())
+	var i: int = 0
+	var b: int = _io_runner_beat
+	while i < n:
+		var e: SWRobotEntity = _io_full_ents[i]
+		if e != null and e.alive:
+			e.beat_ticks = int(_io_runner_beat_base[i]) + b
+		i += 1
+	_io_runner_beat_base = PackedInt64Array()
+
+
+# 拓扑变了（增删/换绑实体）：停表 → 重建 glue → 起步。
+# 平面与 _lvl 必须先交还 GDScript 路径：新表要按交还后的真值重建，否则镜像初值回退。
+func _io_runner_restart() -> void:
+	var run_thread: bool = not _io_runner_sync_mode
+	_io_runner_shutdown()
+	if not _io_runner_start(run_thread):
+		_io_runner_fail_gen = _io_full_ent_gen
+
+
+# 停表并交还状态：
+#   平面 → 各组 SWBitBatch（面板/存档/read_output_level/寄存器的读取口径不变）；
+#   _lvl → 各台 SWIoSlot（逐台路径的早退判据、面板镜像）；
+#   整拍表整体作废（_io_full_sync_back 内部作废静态半，下次按真值重建）。
+func _io_runner_shutdown() -> void:
+	# 正在后台生成的那一份一并作废：交还/回退后不能留着它在后台白跑
+	_io_build_cancel()
+	if _io_runner != null:
+		_io_runner.stop()
+		if _io_runner_on and bool(_io_runner.is_ready()):
+			_io_runner_take_planes(_io_runner.dump_planes())
+			_io_runner_sync_beats()
+			_io_full_sync_back()
+	_io_runner = null
+	_io_runner_on = false
+	_io_runner_sync_mode = false
+	_io_runner_beat = 0
+	_io_runner_ent_gen = -1
+	io_runner_actual_hz = 0.0
+	_io_runner_hz_beats = 0
+	_io_runner_hz_t0 = 0
+	_io_planes_stale = false
+	_io_dirty.clear()
+
+
+# 按需把 runner 的平面交还给 GDScript 侧（bb.buf / reg_q / _wact…），面板/存档读的
+# 就是这一份。只有真正要读平面的人调用（读电平、时序补样本、存档）；平时帧末不碰。
+# 注意：dump 要拿 C++ 侧相位锁，最多阻塞 runner 一个相位（~几十 µs），换低频可接受。
+func _io_planes_ensure() -> void:
+	if not _io_planes_stale:
+		return
+	_io_planes_stale = false
+	if _io_runner != null and _io_runner_on:
+		_io_runner_take_planes(_io_runner.dump_planes())
+
+
+# 平面交还（引用交换，序同建表）：runner 的共享内存 → 各组 SWBitBatch。
+# 尺寸对得上（绝大多数情况）就整张引用交换；对不上（停表期间批次扩容了）就逐元素
+# 把旧段拷回去 —— 绝不能把已扩容的平面换小，求值器的段表是按当前尺寸编的。
+func _io_runner_take_planes(planes: Array) -> void:
+	if planes.is_empty():
+		return
+	var si: int = 0
+	for g in _io_full_groups:
+		for bb in g.batches:
+			var base: int = si * 9
+			if int(planes[base].size()) == bb.buf.size() \
+					and int(planes[base + 6].size()) == bb._wact.size():
+				bb.take_planes(planes, base)
+			else:
+				bb.buf = _io_merge_i64(bb.buf, planes[base])
+				bb.d_snap = _io_merge_i64(bb.d_snap, planes[base + 1])
+				bb.reg_q = _io_merge_i64(bb.reg_q, planes[base + 2])
+				bb.reg_clk = _io_merge_i64(bb.reg_clk, planes[base + 3])
+				bb.reg_valid = _io_merge_i64(bb.reg_valid, planes[base + 4])
+				bb._wsnap = _io_merge_i64(bb._wsnap, planes[base + 5])
+				bb._wact = _io_merge_u8(bb._wact, planes[base + 6])
+				bb._wdirty = _io_merge_u8(bb._wdirty, planes[base + 7])
+				bb._wchg = _io_merge_u8(bb._wchg, planes[base + 8])
+			si += 1
+
+
+static func _io_merge_i64(dst: PackedInt64Array, src: PackedInt64Array) -> PackedInt64Array:
+	var n: int = mini(dst.size(), src.size())
+	for i in n:
+		dst[i] = src[i]
+	return dst
+
+
+static func _io_merge_u8(dst: PackedByteArray, src: PackedByteArray) -> PackedByteArray:
+	var n: int = mini(dst.size(), src.size())
+	for i in n:
+		dst[i] = src[i]
+	return dst
+
+
+# runner 实测拍率结算（0.25s 窗口，读数不抖）。
+# 只统计 runner 真推进的拍：主线程 poll 到的拍号差额已包含它自己跑过的全部拍，
+# 即使两帧之间跑了 1000 拍也不会漏。runner 未接管时读数归 0（面板回退节拍器口径）。
+func _io_runner_hz_settle() -> void:
+	if not _io_runner_live():
+		io_runner_actual_hz = 0.0
+		_io_runner_hz_beats = 0
+		_io_runner_hz_t0 = 0
+		return
+	var now: int = Time.get_ticks_usec()
+	if _io_runner_hz_t0 == 0:
+		_io_runner_hz_t0 = now
+		_io_runner_hz_beats = 0
+		return
+	var span: int = now - _io_runner_hz_t0
+	if span < 250000:
+		return
+	io_runner_actual_hz = float(_io_runner_hz_beats) * 1000000.0 / float(span)
+	_io_runner_hz_beats = 0
+	_io_runner_hz_t0 = now
+
+
+# 数据链实际拍率（Hz）：面板/排障读它。0 = 后台 runner 未接管。
+func io_runner_hz() -> float:
+	return io_runner_actual_hz
+
+
+# ===== P7 颜色上 GPU：台号 → 颜色槽映射 =====
+# 返回 false = 本帧退回逐台 _apply_led_color：
+#   * 渲染单例不在（headless 测试/探针）—— 颜色本就走 tint 兜底；
+#   * 有 is_led 台拿不到槽/组件（非 LED build、槽耗尽）—— 那台的兜底路径不能跳。
+# 映射随 runner 实体代次（表序变了）与 slot_gen（清场/读档重置）失效；失败结论也按代次缓存，
+# 防止某台永远拿不到槽时每帧重建映射空转。
+func _io_led_slots_ensure() -> bool:
+	var lctex = SWLedColorTexture.instance
+	if lctex == null:
+		return false
+	var n: int = _io_full_ents.size()
+	if _io_led_slots_ent_gen == _io_runner_ent_gen and _io_led_slots_gen == lctex.slot_gen \
+			and _io_led_slots.size() == n:
+		return _io_led_slots_ok
+	_io_led_palette_ensure()
+	var slots := PackedInt32Array()
+	slots.resize(n)
+	var ok: bool = true
+	var i: int = 0
+	while i < n:
+		var e = _io_full_ents[i]
+		var sl: int = -1
+		if e != null and e.alive and e.is_led:
+			var comp = e.draw_item.getRenderableCompoent() if e.draw_item != null else null
+			if comp == null:
+				ok = false
+				break
+			sl = int(comp.getLedColorSlot())
+			if sl < 0:
+				ok = false
+				break
+		slots[i] = sl
+		i += 1
+	_io_led_slots_ent_gen = _io_runner_ent_gen
+	_io_led_slots_gen = lctex.slot_gen
+	_io_led_slots_ok = ok
+	_io_led_slots = slots if ok else PackedInt32Array()
+	return ok
+
+
+# 调色板字节：颜色单一真源仍是 ACTIONS.LED_COLORS（这里只做一次 Color -> RGBA8）
+func _io_led_palette_ensure() -> void:
+	if not _io_led_palette.is_empty():
+		return
+	var cols: Array = ACTIONS.LED_COLORS
+	var b := PackedByteArray()
+	b.resize(cols.size() * 4)
+	for i in cols.size():
+		var c: Color = cols[i]
+		b[i * 4] = c.r8
+		b[i * 4 + 1] = c.g8
+		b[i * 4 + 2] = c.b8
+		b[i * 4 + 3] = c.a8
+	_io_led_palette = b
+
+
+# 快照颜色 → 纹理：C++ 按「台号 → 槽」全量填 RGBA（O(台数) 整数比较），
+# 主线程只做一次 set_data；没变（changed == 0）时 C++ 原样回传，连拷贝都不做。
+func _io_led_upload_colors() -> void:
+	var lctex = SWLedColorTexture.instance
+	if lctex == null:
+		return
+	var res: Array = _io_runner.dump_led_rgba(_io_led_slots, _io_led_palette, lctex.get_buffer())
+	if res.size() < 2 or int(res[1]) <= 0:
+		return
+	lctex.apply_buffer(res[0])
+
+
+# 帧末快照应用：有新拍才干（同一拍重复 poll 返回空）。
+# 把 runner 的共享内存（颜色 / data_out / _lvl 差额 / 脏台）一次性搬到实体镜像上。
+# 时序观测集合变化（HUD 开/关面板、换观测对象）：下一帧 poll 前重建电平掩码。
+func io_lvl_watch_changed() -> void:
+	_io_lvl_mask_dirty = true
+
+
+# 重建电平观测者掩码（台号 → 1 = trace_active）。只在观测集合变化后跑一次（O(台数)）；
+# 新加入观测的台先按最新快照全量灌一次 _lvl —— 它在不在掩码期间的口变化没有逐帧
+# 回灌，不灌就会拿加入前的旧值做早退/采样。
+func _io_lvl_mask_ensure() -> void:
+	if not _io_lvl_mask_dirty:
+		return
+	_io_lvl_mask_dirty = false
+	var n: int = _io_full_ents.size()
+	var mask := PackedByteArray()
+	mask.resize(n)
+	var i: int = 0
+	while i < n:
+		var e: SWRobotEntity = _io_full_ents[i]
+		if e != null and e.alive and e.trace_active:
+			mask[i] = 1
+		i += 1
+	_io_lvl_mask = mask
+	i = 0
+	while i < n:
+		if mask[i] != 0:
+			io_lvl_ensure_ent(_io_full_ents[i])
+		i += 1
+
+
+# 单台 _lvl 回灌（runner 线程跑动时 _lvl 只对观测台逐帧维护）。读点兜底：
+# HUD 面板/read_input_level/时序补样本。回退 false = 不需要或不可用（sync/停表/非表内台）。
+func io_lvl_ensure_ent(e) -> bool:
+	if e == null or not is_instance_valid(e) or e.io_slot == null:
+		return false
+	if _io_runner == null or not _io_runner_on or _io_runner_sync_mode:
+		return false
+	var idx: int = int(_io_full_ent_index.get(e.get_instance_id(), -1))
+	if idx < 0:
+		return false
+	var st: PackedByteArray = _io_runner.get_ent_lvl(idx)
+	if st.size() < 6:
+		return false
+	for k in 6:
+		e.io_slot._lvl[_io_full_names[k]] = int(st[k])
+	return true
+
+
+# 本台累计拍数：runner live 期间字段不逐台累加（万台×每帧 = 大头），
+# 按「入表基线 + 当前拍号」懒算；停表时 _io_runner_sync_beats 写回字段。
+func io_beat_of(e) -> int:
+	if e == null or not is_instance_valid(e):
+		return 0
+	if _io_runner != null and _io_runner_on:
+		var idx: int = int(_io_full_ent_index.get(e.get_instance_id(), -1))
+		if idx >= 0 and idx < _io_runner_beat_base.size():
+			return int(_io_runner_beat_base[idx]) + _io_runner_beat
+	return int(e.beat_ticks)
+
+
+func _io_runner_poll() -> void:
+	if _io_runner == null or not _io_runner_on:
+		return
+	var t0: int = Time.get_ticks_usec()
+	# 电平观测者模式：线程跑动时只给 trace 台逐帧回灌 _lvl（读取方靠
+	# io_lvl_ensure_ent 单台兜底）；sync 模式（测试对拍）保持全量，口径不变。
+	var lvl_all: bool = _io_runner_sync_mode
+	if not lvl_all:
+		_io_lvl_mask_ensure()
+	var snap: Array = _io_runner.poll(_io_lvl_mask, lvl_all)
+	perf_io_runner_poll_us += Time.get_ticks_usec() - t0
+	if snap.size() >= 8:
+		# 差分快照（阶段B）：颜色/data_out 都只带「自上次 poll 以来变了的台」。
+		# 主线程只处理变化项，不再逐台扫（288 台逐台扫是 poll 里最大的开销）。
+		var col_idx: PackedInt32Array = snap[0]
+		var col_val: PackedInt32Array = snap[1]
+		var dout_idx: PackedInt32Array = snap[2]
+		var dout_val: PackedByteArray = snap[3]
+		var dirty: PackedInt32Array = snap[4]
+		var lv_e: PackedInt32Array = snap[5]
+		var lv_l: PackedInt32Array = snap[6]
+		var beat: int = int(snap[7])
+		var delta: int = beat - _io_runner_beat
+		if delta < 0:
+			delta = 0
+		_io_runner_beat = beat
+		# 实测拍率记账：poll 拿到的拍号是「最新累计拍」，中间被跳过的拍也在差额里
+		_io_runner_hz_beats += delta
+		# 平面按需交还：这里只标记过期，不每帧 dump（32×9 张拷贝是 poll 里最贵的一步）。
+		# 真正要读平面的人（面板/分屏读电平、时序补样本、存档）走 _io_planes_ensure()。
+		_io_planes_stale = true
+		# _lvl 差额回灌（与 _io_beat_full 同口径：只写本拍真的变了的口）
+		var t_seg: int = Time.get_ticks_usec()
+		var j: int = 0
+		while j + 1 < lv_e.size():
+			var idx: int = int(lv_e[j])
+			var e0: SWRobotEntity = _io_full_ents[idx / 6]
+			if e0 != null and e0.alive and e0.io_slot != null:
+				e0.io_slot._lvl[_io_full_names[idx % 6]] = int(lv_e[j + 1])
+			j += 2
+		j = 0
+		while j + 1 < lv_l.size():
+			var li: int = int(lv_l[j])
+			if li >= 0 and li < _dir_link_meta.size():
+				var meta: Array = _dir_link_meta[li]
+				var o0 = meta[0]
+				if o0 != null and o0.alive and o0.io_slot != null:
+					o0.io_slot._lvl[str(meta[1])] = int(lv_l[j + 1])
+			j += 2
+		perf_io_runner_lvl_us += Time.get_ticks_usec() - t_seg
+		# 颜色：P7 + 颜色纹理就绪 → C++ 全量填 RGBA（主线程零逐台）；否则逐台。
+		# 逐台分支必须保留：headless（无渲染单例）与 led_color_at_render 关的对拍路径
+		# 都要逐拍更新 e.led_color（测试读它做基准）。native 路径下 led_color 缓存不维护，
+		# 面板/存档走 io_state_of 的懒计算。
+		t_seg = Time.get_ticks_usec()
+		var k: int = 0
+		if led_color_at_render_enabled and SWLedColorTexture.instance != null \
+				and _io_led_slots_ensure():
+			_io_led_upload_colors()
+		else:
+			while k < col_idx.size() and k < col_val.size():
+				var e: SWRobotEntity = _io_full_ents[col_idx[k]]
+				if e != null and e.alive:
+					var ci: int = int(col_val[k])
+					e.led_color = ci
+					_apply_led_color(e, ci)
+				k += 1
+		perf_io_runner_col_us += Time.get_ticks_usec() - t_seg
+		# data_out 同理：只碰变化台
+		t_seg = Time.get_ticks_usec()
+		k = 0
+		while k < dout_idx.size() and k < dout_val.size():
+			var e: SWRobotEntity = _io_full_ents[dout_idx[k]]
+			if e != null and e.alive:
+				e.data_out = int(dout_val[k])
+			k += 1
+		perf_io_runner_dout_us += Time.get_ticks_usec() - t_seg
+		# 脏台补样本（颜色子线程已重算过）。trace_active 内联过滤：绝大多数台没在观测，
+		# 这层判断免掉每帧几千次函数调用（_rewrite_io_sample 内部第一行是同一个判断）。
+		# 补样本要读输入口电平，先按台同步一次 _lvl（掩码切换那一帧也能对上）。
+		for di in dirty.size():
+			var e2: SWRobotEntity = _io_full_ents[int(dirty[di])]
+			if e2 != null and e2.alive and e2.trace_active:
+				if not lvl_all:
+					io_lvl_ensure_ent(e2)
+				_rewrite_io_sample(e2, true)
+	perf_io_runner_us += Time.get_ticks_usec() - t0
+
+
+# 测试/探针：同步推 n 拍并应用快照（不启线程）。返回实际推过的拍数。
+func io_runner_step_sync(n: int) -> int:
+	if _io_runner == null or not _io_runner_on:
+		return 0
+	if not _io_runner_sync_mode and bool(_io_runner.is_running()):
+		return 0
+	var got: int = int(_io_runner.step_sync(n))
+	_io_runner_poll()
+	return got
+
+
+# 测试/探针：只建表不启线程，之后用 io_runner_step_sync 逐拍推。
+func io_runner_begin_sync() -> bool:
+	if _io_runner_on:
+		return _io_runner_sync_mode
+	return _io_runner_start(false)
 
 
 # 级联 p2+p3 合并批量遍（io_cascade_batch_enabled）：与「p2 读输出 + p3 推右邻」两遍逐位等价。
@@ -2454,6 +3898,47 @@ func _step_io_low() -> void:
 	#   表现就是打开时序图选中 MCU 时旁边 LED 的亮灭与没选中时不同。
 	# 落低后的求值同时就是低相位样本要读的那份组合值（下一拍高相位不再补算）。
 	var grps: Array = []
+	# P6 整拍 + 实体镜像（灰度）：低相位同样是「一次调用跑完 clk=0 → 求值 →
+	# 方向链 → 脏组回算」，因此这里的 dir/flush 也一并做掉（两者只在
+	# step_beat_low 末尾被调，中间夹的机器人动作不影响全批量 IO 台）。
+	_io_full_phase_done = false
+	# P7 后台整拍：低相位同样归子线程自己跑。快照不在相位里搬（理由见 _step_io_ents：
+	# 按相位搬会吃穿物理帧预算，高 clk 被降频），统一留到帧末 _io_runner_frame。
+	if _io_runner_live():
+		_io_full_phase_done = true
+		_io_trace.clear()
+		return
+	# 后台生成中：与高相位同口径，本相位整个跳过（dir/flush 靠 _io_full_phase_done 早退）
+	if _io_runner_compiling:
+		_io_full_phase_done = true
+		_io_trace.clear()
+		return
+	if _io_runner_on:
+		_io_runner_shutdown()
+	if _io_full_was_on and not io_beat_full_enabled:
+		_io_full_sync_back()
+	if io_beat_full_enabled and _io_beat_full(false):
+		_io_full_phase_done = true
+		_io_full_was_on = true
+		for e: SWRobotEntity in _io_trace:
+			if e == null or not e.alive:
+				continue
+			if e.trace_active:
+				e.push_phase_low(0, 0, 0)
+		_io_trace.clear()
+		return
+	if _io_full_was_on:
+		_io_full_sync_back()
+	# P5 原生低相位（灰度）：clk=0 + 组求值合成每组一次 C++ 调用；
+	# 不可用就落到下面的逐台路径（两边都是「每台恒 1 次求值」，绝不多算）。
+	if io_beat_native_enabled and _io_beat_low():
+		for e: SWRobotEntity in _io_trace:
+			if e == null or not e.alive:
+				continue
+			if e.trace_active:
+				e.push_phase_low(0, 0, 0)
+		_io_trace.clear()
+		return
 	for e: SWRobotEntity in _io_ents:
 		if e == null or not e.alive:
 			continue
@@ -2613,8 +4098,13 @@ func _ensure_dir_glue() -> bool:
 			swi.append(base + (sbit_full >> 6))
 			sbit.append(sbit_full & 63)
 			rid.append(int(ln[1]))
-			# meta：[接收方, 输入名, sent 数组, sent 下标, 发送方]（写回 + alive 守卫用）
-			_dir_link_meta.append([other, str(ln[3]), ln[4], int(ln[5]), e])
+			# meta：[接收方, 输入名, sent 数组, sent 下标, 发送方, 批量 slot]
+			# slot 非 null = 写回走 SWIoSlot.push_input_raw 快径（单次类内调用，含「真变没变」判定）；
+			# null（或 batch_grp 台）= 回落通用 _write_dir_in。
+			var rt = null
+			if other.batch_grp == null and other.io_slot != null and other.bundle == other.io_slot:
+				rt = other.io_slot
+			_dir_link_meta.append([other, str(ln[3]), ln[4], int(ln[5]), e, rt])
 	if swi.is_empty():
 		_dir_glue = null
 		return false
@@ -2627,31 +4117,54 @@ func _ensure_dir_glue() -> bool:
 	return true
 
 
-# 每相位收集发送方输出整字（#键×字数，小数组）：键 = (io_batch, 输出名)，
-# 每键调一次 output_words（全字 OR），按 base 下标铺进 sender_words 供 C++ 抽位。
+# 每相位收集发送方输出整字（#键×字数，小数组）：键 = (io_batch, 输出名)。
+# 直接内联「按字 OR 各子电路段」：不走 SWIoBatch.output_words（那会每键新分配一张数组），
+# 写进成员缓冲 _dir_words（字数不变时零分配）供 C++ 抽位。
 func _collect_dir_sender_words() -> PackedInt64Array:
 	var total: int = 0
 	for key in _dir_sender_keys:
 		total += int(key[3])
-	var words := PackedInt64Array()
-	words.resize(total)
+	if _dir_words.size() != total:
+		_dir_words.resize(total)
 	for key in _dir_sender_keys:
-		var ow: PackedInt64Array = key[0].output_words(str(key[1]))
+		var g = key[0]
 		var base: int = int(key[2])
-		var w: int = mini(ow.size(), int(key[3]))
+		var w: int = int(key[3])
+		if w <= 0:
+			continue
+		var fl: PackedInt32Array = g.out_flats(key[1])
+		var n: int = fl.size()
+		if n == 0:
+			continue
 		var wi: int = 0
 		while wi < w:
-			words[base + wi] = ow[wi]
+			var acc: int = 0
+			var i: int = 0
+			while i < n:
+				var buf: PackedInt64Array = g.batches[fl[i]].buf
+				acc |= int(buf[fl[i + 1] + wi])
+				i += 2
+			_dir_words[base + wi] = acc
 			wi += 1
-	return words
+	return _dir_words
 
 
-# 原生扫描后的写回：与 _step_dir_links 的 Phase2 逐位一致（read_input_level 前后比对 +
-# _write_dir_in + sent 同步 + 标脏）。scan 已乐观更新 sent；收发方失效则 reset_sent 回退
-# （下次重推，匹配 GDScript 的 alive 跳过）。sent 同步回 e.dir_sent 供关闭原生时无缝回退。
+# 原生扫描后的写回：与 _step_dir_links 的 Phase2 逐位一致（写前读 → 写 → 写后读 → 标脏）。
+# scan 已乐观更新 sent；收发方失效则 reset_sent 回退（下次重推，匹配 GDScript 的 alive 跳过）。
+#
+# 写回拆两条：
+#   快径（meta[5] 非 null，即收发双方都是批量 IO 台）：一次 SWIoSlot.push_input_raw
+#     同时完成「电平比对 + 平面位写 + _lvl 同步 + 真变判定」，省掉两次 read_input_level
+#     （含 has_method 反射）与 _write_dir_in 的 batch_grp 分支。
+#   慢径（机器人方向口等非批量台）：原逐位写法不动。
+# sent 不再回写 e.dir_sent：C++ 侧才是权威 sent，GDScript 这份保持陈旧最多导致
+# 切回逐 link 路径时多推一次同值（set_input/push_input_raw 内部早退），不会漏推。
 func _step_dir_links_native(_high: bool) -> void:
+	var t0: int = Time.get_ticks_usec() if io_perf_split else 0
 	var words: PackedInt64Array = _collect_dir_sender_words()
+	var t1: int = Time.get_ticks_usec() if io_perf_split else 0
 	var changed: PackedInt32Array = _dir_glue.scan(words)
+	var t2: int = Time.get_ticks_usec() if io_perf_split else 0
 	var n: int = changed.size()
 	var i: int = 0
 	while i < n:
@@ -2664,15 +4177,21 @@ func _step_dir_links_native(_high: bool) -> void:
 		if sender == null or not sender.alive or o == null or not o.alive:
 			_dir_glue.reset_sent(li)
 			continue
-		var nm: String = str(meta[1])
-		var before: int = read_input_level(o, nm)
-		_write_dir_in(o, nm, lv)
-		var sent: Array = meta[2]
-		var idx: int = int(meta[3])
-		sent[idx] = [lv, o.get_instance_id()]
-		if o.bundle != null and int(read_input_level(o, nm)) != before:
-			_mark_io_dirty(o)
+		var nm: String = meta[1]
+		var slot = meta[5]
+		if slot != null:
+			if slot.push_input_raw(nm, lv):
+				_mark_io_dirty(o)
+		else:
+			var before: int = read_input_level(o, nm)
+			_write_dir_in(o, nm, lv)
+			if o.bundle != null and int(read_input_level(o, nm)) != before:
+				_mark_io_dirty(o)
 		perf_dir_native_changes += 1
+	if io_perf_split:
+		perf_dir_collect_us += t1 - t0
+		perf_dir_scan_us += t2 - t1
+		perf_dir_write_us += Time.get_ticks_usec() - t2
 
 
 # ===== 放置期解析接线 + 紧 gather（dir_gather_enabled，灰度）=====
@@ -2789,13 +4308,24 @@ func _step_dir_links_gather(_high: bool) -> void:
 
 
 func _step_dir_links(high: bool) -> void:
+	# 整拍路径已经把方向链推完了（本相位）：不再扫一遍
+	if _io_full_phase_done:
+		return
 	if _dir_ents.is_empty():
 		return
 	# 方向链 SoA 原生扫描（默认关）：批量 IO 收发双方都满足时，读位+比对+收集变更
 	# 整段下沉 C++（_step_dir_links_native）；否则走下面的逐 link GDScript 路径。
 	if dir_native_enabled and _ensure_dir_glue():
+		_dir_native_was_on = true
 		_step_dir_links_native(high)
 		return
+	# 从原生路径切回 GDScript：原生只维护 C++ 侧的 sent，e.dir_sent 这份已陈旧
+	# （可能恰好等于当前输出值，但接收方手里的并非那个值）→ 清空让逐 link 路径首推必写。
+	if _dir_native_was_on:
+		_dir_native_was_on = false
+		for e in _dir_ents:
+			if e != null and e.alive:
+				e.dir_sent = []
 	# 放置期解析接线 + 紧 gather（灰度）：扁平 link 表 + 直接 buf 位运算，零分配两阶段传播。
 	if dir_gather_enabled and _ensure_dir_gather():
 		_step_dir_links_gather(high)
@@ -2995,6 +4525,9 @@ func _mark_io_dirty(e) -> void:
 # 为什么只补一次够：同一相位里 clk 电平不变，多个输入写进来只有最后一次值有意义，
 # 组合结果与「逐个写、逐个算」的最终值相同（中间值没人读）。
 func _flush_io_dirty(high: bool) -> void:
+	# 整拍路径已经在 C++ 里把脏组回算 + 脏台补色做完了
+	if _io_full_phase_done:
+		return
 	if _io_dirty.is_empty():
 		return
 	# 换一张新数组再遍历：_refresh_led_color 之类若又标脏，留到下一次 flush，不在这里重入
@@ -3041,10 +4574,13 @@ func _rewrite_io_sample(e, high: bool) -> void:
 	var last: Vector4i = e.timing[e.timing.size() - 1]
 	if (last.x == 1) != high:
 		return
+	# 补样本要按位读组平面（批量台的 bundle 是共享模板）→ 先确保平面新鲜
+	_io_planes_ensure()
 	e.trace_masks[e.trace_masks.size() - 1] = int(e.call("_out_mask"))
 
 
 func _read_dir_out(e, name: String) -> int:
+	_io_planes_ensure()
 	# 批量台：输出在组平面上，按 bit 读（名字 -> flat/offs 的结果按台缓存）
 	if e.batch_grp != null:
 		var r: Dictionary = _dir_io_resolve(e, name, true)
@@ -3101,12 +4637,22 @@ func _dir_io_resolve(e, name: String, is_out: bool) -> Dictionary:
 	return r
 
 
-# 换 LED 的显示色。tint 烘在实例缓冲里，两条渲染路径都要顾到：
+# 换 LED 的显示色。
+# 渲染单例就绪时走颜色纹理（阶段C）：写一个 texel（帧末 flush 一次上行），
+# 实例缓冲零写入、区块不重建 —— 旧路径每次变色都要重铺实例 + 重建所在区块。
+# 兜底（无渲染单例：纯逻辑测试/探针）：仍走 tint 烘焙，两条渲染路径都要顾到：
 #   - 被动画层接管的台：重铺那一个实例段（_pending_tint -> refresh_tints）
 #   - 烘焙区块里的那一份：标脏所在区块，帧末重建
 # **两条都要做**，不能二选一：动画层那份是对的，但区块里那份还是上次烘焙的旧色。
 # 取消选中会把实体挂回烘焙层，于是「选中时颜色对、一取消选中又变回旧色」。
 func _apply_led_color(e, idx: int) -> void:
+	if e.draw_item != null and SWLedColorTexture.instance != null:
+		var comp = e.draw_item.getRenderableCompoent()
+		if comp != null:
+			var slot: int = comp.getLedColorSlot()
+			if slot >= 0:
+				SWLedColorTexture.instance.set_color(slot, ACTIONS.led_color(idx))
+				return
 	if e.draw_item != null:
 		e.draw_item.tint_color = ACTIONS.led_color(idx)
 		e.draw_item.markColorDirty()
@@ -3130,11 +4676,14 @@ func input_port_names(e) -> Array:
 func read_input_level(e, name: String) -> int:
 	if e == null or not is_instance_valid(e):
 		return 0
+	_io_planes_ensure()
 	if e.batch_grp != null:
 		var r: Dictionary = _dir_io_resolve(e, name, false)
 		if r.is_empty():
 			return 0
 		return int(e.batch_grp.read_bits(r["flat"], r["offs"], int(e.batch_bit))) & 1
+	# runner live 时 _lvl 只对观测台逐帧回灌，读前按台同步一次（停表/sync 时是空操作）
+	io_lvl_ensure_ent(e)
 	var b = e.bundle
 	if b != null and b.has_method("input_level"):
 		return 1 if int(b.input_level(name)) != 0 else 0
@@ -3144,6 +4693,7 @@ func read_input_level(e, name: String) -> int:
 # 某台实体某个输出口的当前电平（分屏右侧镜像用）。
 # 批量台的输出同样在组平面上，bundle 读到的是共享模板的旧值
 func read_output_level(e, name: String) -> int:
+	_io_planes_ensure()
 	return _read_dir_out(e, name)
 
 
@@ -3397,6 +4947,7 @@ func step_beat_low() -> int:
 	# 放最前面：下面两条动作快路径都会提前 return，放后面就永远走不到
 	_step_io_low()
 	var _tmp_l0: int = Time.get_ticks_usec()
+	perf_l_io_us += _tmp_l0 - _pf_t0
 	var n_act: int = _act_ents.size()
 	#整批原生快路径：一次跨语言调用完成掩码解码 / 目标格 / 占格查询 / 推箱搬移，
 	#GDScript 只按结果做实体字段写回 + 视觉登记。失败（-1）原样落到下面的逐台路径。
@@ -3415,8 +4966,10 @@ func step_beat_low() -> int:
 			_flush_io_dirty(false)
 			_in_beat_low = false
 			if _tick_batch == 0:
+				var _tv0: int = Time.get_ticks_usec()
 				_flush_visual()
 				flush_render()
+				perf_l_vis_us += Time.get_ticks_usec() - _tv0
 			perf_low_us += Time.get_ticks_usec() - _pf_t0
 			return done
 	var ids: PackedInt32Array = _kind_ids
@@ -3474,8 +5027,10 @@ func step_beat_low() -> int:
 	#本拍攒下的滑动登记一次提交（逐台起滑在一万台规模下要多 30ms）
 	#批内不刷：一帧多拍时留到批末统一落位，否则每拍一次重绘 + 一次起滑覆盖
 	if _tick_batch == 0:
+		var _tv1: int = Time.get_ticks_usec()
 		_flush_visual()
 		flush_render()
+		perf_l_vis_us += Time.get_ticks_usec() - _tv1
 	perf_low_us += Time.get_ticks_usec() - _pf_t0
 	return moved
 
@@ -3703,6 +5258,8 @@ func refresh_all_render() -> void:
 #回来时整表重建。只存摆位不存电路状态：bundle 是 .swcir 加载出来的，
 #重存一遍反而会把玩家刚在电路场景改好的网表盖回旧的。
 func to_dict() -> Dictionary:
+	# 存档要读批量台平面里的开关/寄存器真值 → 按需交还一次（平时帧末不 dump）
+	_io_planes_ensure()
 	var robots: Array = []
 	var boxes: Array = []
 	var leds: Array = []

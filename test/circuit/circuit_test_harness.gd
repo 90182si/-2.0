@@ -31,6 +31,13 @@ func boot_game() -> void:
 	layer_manager = scene.get_node("SWLayerManager") as SWLayerManager
 	build_layer = layer_manager.buildLayer
 	camera = scene.get_node("SWCamera2D") as SWCamera2D
+	# 测试台默认走主线程求值：逻辑场景会把 jit_runner_enabled 打开，而子线程有自己的
+	# 节拍（按存档里的 clk 频率在后台跑），与「等 N 帧后断言第 N 拍」的用例口径冲突。
+	# 需要验子线程接管的用例自己把开关打开（见 test_jit_runner_snapshot 的场景用例）。
+	var cc = build_layer.layer_system.circuit_control
+	if cc != null:
+		cc.jit_runner_enabled = false
+		cc._drop_all_jit_runners()
 
 # 关闭并释放游戏场景（测试结束时调用）。
 func shutdown_game() -> void:

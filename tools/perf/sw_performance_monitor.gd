@@ -57,7 +57,7 @@ var _clear_ents_btn: Button = null
 # 电路 clk 频率滑动条（Hz，完整周期/秒）：机器人场景写 SWRobotTick.period_sec，
 # 逻辑场景写 SWBuildLayerSystem.set_clock_hz。两侧都只改推进速度、不碰求值，
 # 所以调频不改变电路行为。
-# 上限 100kHz：滑动条位置用对数刻度铺开（见 hz_to_slider），
+# 上限 100MHz：滑动条位置用对数刻度铺开（见 hz_to_slider），
 # 线性铺的话 1~60Hz 只占 0.06% 行程，正常速度根本没法微调。
 var _clock_hz_slider: HSlider = null
 var _clock_hz_label: Label = null
@@ -87,9 +87,9 @@ var _opt_state: Dictionary = {}
 # 各 bundle 下一拍懒同步换心。两处勾选态经旗标互相同步（见 _process）
 var _tc_kernel_check: CheckButton = null
 const CLOCK_HZ_MIN: float = 1.0
-# 机器人场景靠耦合链周期快进（入环后查表跳拍）可上 MHz：滑条顶放到 10MHz。
-# 逻辑场景内部仍 cap 100kHz（SWBuildLayerSystem.CLOCK_MAX_HZ），拉更高只会被它钳住。
-const CLOCK_HZ_MAX: float = 10000000.0
+# 两侧上限都是 100MHz：机器人场景靠快进（入环查表跳拍）到虚拟 MHz 级；
+# 电路场景靠建筑层的单帧预算把批量拍数压进一帧，实际速率看「实际刷新率」行。
+const CLOCK_HZ_MAX: float = 100000000.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -326,14 +326,13 @@ func _sync_category_raw_visibility() -> void:
 	else:
 		call_deferred("_apply_collapsed_size")
 
-## 分类成员（实体层专有）：清空实体、实际刷新率（靠机器人节拍器）、clk 滑条行
-## （逻辑场景的频率走建筑层自己的 set_clock_hz，这里拉滑条会误改机器人侧节拍）
+## 分类成员（实体层专有）：清空实体、clk 滑条行
+## （逻辑场景的频率走建筑层自己的 set_clock_hz，这里拉滑条会误改机器人侧节拍）。
+## 实际刷新率行不在这里：两侧都有读数（机器人读节拍器 / 电路读建筑层），按场景归属分开判。
 func _cat_members() -> Array:
 	var out: Array = []
 	if _clear_ents_btn != null:
 		out.append(_clear_ents_btn)
-	if _actual_hz_label != null:
-		out.append(_actual_hz_label)
 	if _clock_hz_slider != null and _clock_hz_slider.get_parent() is Control:
 		var row := _clock_hz_slider.get_parent() as Control
 		if row != _actual_hz_label and row != _tc_kernel_check:
@@ -362,11 +361,12 @@ func _cat_tag_of(node: Control) -> String:
 	for m in _scene_only_members():
 		if m == node:
 			return _scene_only_tag(m)
-	# 再认频率滑条行：本场景自己的推进速度。
-	#   单场景（机器人界面 / 单独打开的电路界面）都显示，滑条写的就是这个场景自己的时钟；
+	# 再认「本场景自己的时钟」：clk 滑条行 + 实际刷新率行。
+	#   单场景（机器人界面 / 单独打开的电路界面）都显示，读写的就是这个场景自己的时钟；
 	#   分屏里的**电路那半边不显示** —— 分屏时电路由左边的机器人节拍驱动推进，
 	#   右屏没有自己的 clk 可调，摆一条拖了也没用的滑条只会误导（用户口径 m04891）。
-	if node != null and _clock_hz_slider != null and node == _clock_hz_slider.get_parent():
+	if node != null and ((_clock_hz_slider != null and node == _clock_hz_slider.get_parent())
+			or (_actual_hz_label != null and node == _actual_hz_label)):
 		if _cat_split_compact and not _scene_has_entity_layer():
 			return CAT_ENTITY
 		return ""
@@ -897,7 +897,7 @@ func _update_speed_label() -> void:
 ## 逻辑场景写 SWBuildLayerSystem.set_clock_hz（≤30Hz 逐相位推进；更高时系统自己攒成
 ## 一次批量推进：3000Hz = 每秒 30 次 × 每次 100 拍，具体拍数看 tooltip）。
 ##
-## 刻度用对数：线性铺到 100kHz 的话 1~60Hz 只占 0.06% 行程，正常速度根本没法微调。
+## 刻度用对数：线性铺到 100MHz 的话 1~60Hz 只占 0.00006% 行程，正常速度根本没法微调。
 func _build_clock_hz_slider() -> void:
 	var box := get_node_or_null("StatsContainer/StatsDisplay")
 	if box == null:
@@ -913,12 +913,14 @@ func _build_clock_hz_slider() -> void:
 	_clock_hz_slider.tooltip_text = "每秒跑多少个完整时钟周期（clk 低+高算一个）。只改推进速度，不改电路行为"
 	_clock_hz_label = Label.new()
 	_clock_hz_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	# 固定宽度 + 超长裁切：数字位数一变（1Hz → 100kHz）标签就会变宽，把滑动条挤得左右跳
-	_clock_hz_label.custom_minimum_size = Vector2(92, 0)
 	_clock_hz_label.clip_text = true
 	row.add_child(_clock_hz_label)
 	row.add_child(_clock_hz_slider)
 	box.add_child(row)
+	# 固定宽度：数字位数一变（1Hz → 100MHz）标签就会变宽，把滑动条挤得左右跳。
+	# 但固定宽度必须真的够宽 —— 写死 92px 装不下「clk 100.00 MHz」，文字被裁掉半截，
+	# 看起来就像被滑块盖住了（用户反馈）。宽度按主题字体现算，字体档变了也不会裁。
+	_clock_hz_label.custom_minimum_size = Vector2(_clock_hz_text_width(), 0)
 	# 先接信号再赋初值：反过来时首帧那一下 _on_clock_hz_changed 会在连接前丢掉
 	_clock_hz_slider.value_changed.connect(_on_clock_hz_changed)
 	var hz0: float = _read_clock_hz()
@@ -933,6 +935,15 @@ func hz_to_slider(hz: float) -> float:
 func slider_to_hz(t: float) -> float:
 	return CLOCK_HZ_MIN * pow(CLOCK_HZ_MAX / CLOCK_HZ_MIN, clampf(t, 0.0, 1.0))
 
+
+## 标签定宽的像素值：按「最长的读数」实测字宽（clk 000.00 MHz），随主题字体大小自适应。
+## 定宽是为了数字位数变化时滑块不横跳；但必须真的够宽，否则文字被裁掉（看起来像被滑块盖住）。
+func _clock_hz_text_width() -> float:
+	var f: Font = _clock_hz_label.get_theme_font("font")
+	if f == null:
+		return 132.0
+	var fs: int = _clock_hz_label.get_theme_font_size("font_size")
+	return ceilf(f.get_string_size("clk 000.00 MHz", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) + 10.0
 
 func _on_clock_hz_changed(t: float) -> void:
 	var hz: float = slider_to_hz(t)
@@ -1011,6 +1022,11 @@ func _update_clock_hz_label(hz: float) -> void:
 			var n: int = int(sys.get_cycles_per_step())
 			if n > 1:
 				tip += "\n当前一次推进 %d 个完整周期" % n
+				# 单帧预算会把拍数压小：把「想要多少、真跑多少」摊开，和实际刷新率对得上
+				if sys.has_method("get_last_cycles"):
+					var ran: int = int(sys.call("get_last_cycles"))
+					if ran > 0 and ran < n:
+						tip += "（受单帧预算限制，实跑 %d）" % ran
 		_clock_hz_slider.tooltip_text = tip
 
 
@@ -1052,8 +1068,9 @@ func _build_actual_hz_label() -> void:
 	_actual_hz_label = Label.new()
 	_actual_hz_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	_actual_hz_label.tooltip_text = (
-			"虚拟 = 逻辑上推进的拍率（含快进跳过的拍）；实算 = CPU 真正逐相位算出的拍率。"
-			+ "没快进时两者相等。低于 clk 设定值 = 触发物理帧预算限速（慢的是求值，不是设定值错）")
+			"机器人场景：虚拟 = 逻辑上推进的拍率（含快进跳过的拍）；实算 = CPU 真正逐相位算出的拍率。"
+			+ "没快进时两者相等。\n电路场景：建筑层按真实时间窗口（0.5s）统计的 clk 周期速率；"
+			+ "高频档受单帧预算限制时会低于设定值。\n低于 clk 设定值 = 被限速（慢的是求值，不是设定值错）")
 	_actual_hz_label.text = "实际刷新率: -"
 	#固定宽度 + 裁切：数字位数变化（1Hz ↔ 3.8GHz）不该把整行挤得左右跳
 	_actual_hz_label.custom_minimum_size = Vector2(320, 0)
@@ -1065,15 +1082,48 @@ func _build_actual_hz_label() -> void:
 		box.move_child(_actual_hz_label, row.get_index() + 1)
 
 
-## 实际刷新率刷新。机器人场景才有节拍器；逻辑场景（建筑层）不跑这一行，直接隐藏
+## 实际刷新率刷新。两边都有「真实跑掉多少」的口径，区别只在数据源：
+## 机器人场景读节拍器（虚拟/实算双口径）；电路场景读建筑层（它自己在 tick() 里按窗口结算）。
+## 两边都取不到（面板被单独实例化 / 系统未就绪）就隐起来。
 func _update_actual_hz_label() -> void:
 	if _actual_hz_label == null:
 		return
+	if _is_entity_scene():
+		_update_actual_hz_from_tick()
+	else:
+		_update_actual_hz_from_build()
+
+# 本场景下「实际刷新率」行该不该收：分屏的电路半边没有自己的时钟（与 clk 滑条同一口径，
+# 由 _cat_tag_of 统一判定）。_process 每帧都要写 visible，不能绕过分类过滤，否则会把它重新点亮。
+func _clock_readout_hidden() -> bool:
+	return _cat_tag_of(_actual_hz_label) == CAT_ENTITY
+
+# 机器人场景：节拍器窗口内真跑掉的拍数 / 真实时间
+func _update_actual_hz_from_tick() -> void:
 	var tick = _get_robot_tick()
 	if tick == null or not tick.has_method("get_actual_hz"):
 		_actual_hz_label.visible = false
 		return
-	_actual_hz_label.visible = true
+	_actual_hz_label.visible = not _clock_readout_hidden()
+	# P7：数据链（LED/MCU）由后台 runner 自己跑，节拍器的「调度拍率」对它不再有意义——
+	# 滑条拉到 100MHz 节拍器也报 100MHz，但 runner 的真实拍速受求值成本/等待粒度限制。
+	# 有 runner 口径就显示它（并对照设定值标「限速」），没有才回退节拍器口径。
+	var tick_running: bool = true
+	if tick.has_method("is_running"):
+		tick_running = bool(tick.call("is_running"))
+	if tick_running and tick.has_method("get_data_link_hz"):
+		var link_hz: float = float(tick.call("get_data_link_hz"))
+		if link_hz > 0.01:
+			var set_hz: float = _read_clock_hz()
+			var txt_link := "实际刷新率: %s" % _format_hz(link_hz)
+			if set_hz > link_hz * 1.05:
+				_actual_hz_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+				var ratio_link: float = set_hz / maxf(link_hz, 0.01)
+				txt_link += "  限速 ×%s" % (str(int(round(ratio_link))) if ratio_link >= 100.0 else "%.1f" % ratio_link)
+			else:
+				_actual_hz_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+			_actual_hz_label.text = txt_link
+			return
 	var hz: float = float(tick.call("get_actual_hz"))
 	var scale: float = 1.0
 	if tick.has_method("get_slow_scale"):
@@ -1096,6 +1146,32 @@ func _update_actual_hz_label() -> void:
 	else:
 		txt = "实际刷新率: %s" % _format_hz(hz)
 	_actual_hz_label.text = txt + (("  限速 ×%.1f" % scale) if limited else "")
+
+# 电路场景：建筑层按 0.5s 墙钟窗口结算「完整 clk 周期/秒」。
+# 没快进的概念：实际低于设定值 = 单帧预算把批量拍数压小了，限速倍数用 设定/实际 算。
+func _update_actual_hz_from_build() -> void:
+	var sys := _get_build_system()
+	if sys == null or not sys.has_method("get_actual_hz"):
+		_actual_hz_label.visible = false
+		return
+	_actual_hz_label.visible = not _clock_readout_hidden()
+	var hz: float = float(sys.call("get_actual_hz"))
+	if hz <= 0.01:
+		# 还没满一个 0.5s 窗口 / 系统暂停：显示占位符而不是一个会让人误会的 0
+		_actual_hz_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+		_actual_hz_label.text = "实际刷新率: -"
+		return
+	var set_hz: float = _read_clock_hz()
+	var txt := "实际刷新率: %s" % _format_hz(hz)
+	# 5% 以内算达速（窗口量化与帧相位会让读数略低于设定值，不该标成限速）
+	if hz < set_hz * 0.95:
+		_actual_hz_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+		# 高频档的倍率可能是几万倍（100MHz vs 几 kHz），小数位纯属噪声
+		var ratio: float = set_hz / maxf(hz, 0.01)
+		txt += "  限速 ×%s" % (str(int(round(ratio))) if ratio >= 100.0 else "%.1f" % ratio)
+	else:
+		_actual_hz_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	_actual_hz_label.text = txt
 
 
 ## 频率文本：上千赫换单位，否则 100000.0 Hz 这个长度会把这一行撑出去。
@@ -1389,8 +1465,10 @@ func expandMonitor(expand: bool) -> void:
 	# 纯电路场景里它们必须始终藏着，收起再展开也不能被点亮
 	if _clear_ents_btn != null:
 		_cat_ok(_clear_ents_btn, expand, CAT_ENTITY)
+	# 实际刷新率行：两侧都有读数（机器人读节拍器 / 电路读建筑层），只按「本场景有没有」判，
+	# 分屏电路那半边在 _cat_tag_of 里单独收起
 	if _actual_hz_label != null:
-		_cat_ok(_actual_hz_label, expand, CAT_ENTITY)
+		_cat_ok(_actual_hz_label, expand, "")
 	# clk 滑条行：单场景里两侧各管各的推进速度（机器人写 SWRobotTick，电路写建筑层
 	# set_clock_hz）都显示；分屏里电路那半边由机器人节拍驱动，没有自己的 clk（见 _cat_tag_of）
 	if _clock_hz_slider != null and _clock_hz_slider.get_parent() is Control:

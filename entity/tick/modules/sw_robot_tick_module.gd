@@ -36,6 +36,10 @@ const MAX_BEATS_PER_FRAME: int = 25600
 const MAX_BEATS_PER_FRAME_FF: int = 20000000
 ## 一帧内跑满这么多拍就进「批量推进」：动作照常逐拍改数据，视觉只在帧末统一刷一次。
 const BATCH_MIN_BEATS: int = 2
+## 空闲模式下「逐沿发相位」的半拍数上限。超过就只发帧末最终电平：
+## 100kHz 下每物理步 3300+ 半拍，逐沿发 = 每秒几十万次信号 + 载荷字典，
+## 时序图/分屏根本画不出来，却会把主线程淹掉 —— 这正是要避开的「主线程被节拍拖住」。
+const IDLE_PHASE_EXACT_HALVES: int = 16
 ## 掉帧定位日志开关（排查完改成 false 完全静默）。
 const PERF_LOG: bool = true
 ## 实际刷新率的统计窗口（秒）。
@@ -277,10 +281,18 @@ func _advance_impl(delta: float, cost_usec_override: int) -> void:
 			slow_scale = maxf(slow_scale, clampf(want / float(n_half), 1.0, slow_max_scale))
 	# 拍间隔每帧都写（低频 n_half=0 也要写，否则动画时长停在旧频率上）
 	_write_beat_period()
+	# 主线程空闲模式：IO 链已全部交给 P7 runner 子线程（或正在后台生成），
+	# 且没有机器人组要主线程推 —— 主线程不再逐半拍调 step_beat_high/low，
+	# 只把相位事件发出去（分屏/时序靠它）、拍数照记；
+	# 快照落地与刷物品交给渲染帧（sw_robot_tick._process → render_frame_poll）。
+	# 这正是「节拍调度归子线程、主线程只取数据刷新」：runner 按自己的钟跑，
+	# 主线程哪怕一帧只来得及出一次画面，拍也不会丢、不会被物理步卡成 1 拍/步。
+	var idle: bool = entity_system.has_method("main_beat_idle") \
+			and bool(entity_system.main_beat_idle())
 	# 一帧多拍：动作逐拍执行到数据层（位置/朝向/占格表/箱子），但视觉只在帧末刷一次。
 	# 不这么做的话一帧里的 8 拍会起 8 次滑行动画 + 8 次重绘，中间那些格被最后一格覆盖掉，
 	# 看上去就像「跳过中间指令」——实际是视觉丢了，不是电路算错。
-	var batch: bool = n_half >= BATCH_MIN_BEATS * 2 \
+	var batch: bool = not idle and n_half >= BATCH_MIN_BEATS * 2 \
 			and entity_system.has_method("begin_tick_batch")
 	if batch:
 		entity_system.begin_tick_batch()
@@ -292,20 +304,20 @@ func _advance_impl(delta: float, cost_usec_override: int) -> void:
 	# 本帧快进里「虚拟跳」的拍数（其余为实跑）。实算口径只扣它。
 	var ff_virtual: int = 0
 	# P1 自治段快进：纯 IO 自治场景整组跳 K 拍，跳过逐半拍 GDScript 循环。
-	if n_half >= 2 and entity_system.has_method("try_fast_forward_io"):
+	if not idle and n_half >= 2 and entity_system.has_method("try_fast_forward_io"):
 		ff_beats = n_half / 2
 		ff_done = entity_system.try_fast_forward_io(ff_beats)
 		if ff_done:
 			ff_virtual = ff_beats
 	# P2 扩展·仿射矩阵幂（长移位/纹波链）：周期指数爆炸、周期检测不可行时直跳任意 K。
 	# 放在周期快进之前：100LED 这类链周期检测必然超 cap 白跑，仿射提取一次后即整段虚拟跳。
-	if not ff_done and n_half >= 2 and entity_system.has_method("try_affine_fast_forward"):
+	if not idle and not ff_done and n_half >= 2 and entity_system.has_method("try_affine_fast_forward"):
 		ff_beats = n_half / 2
 		ff_done = entity_system.try_affine_fast_forward(ff_beats)
 		if ff_done:
 			ff_virtual = int(entity_system.get("affine_ff_last_virtual"))
 	# P2 扩展：自治快进不适用（有方向链耦合）时，试耦合链周期快进。
-	if not ff_done and n_half >= 2 and entity_system.has_method("try_chain_fast_forward"):
+	if not idle and not ff_done and n_half >= 2 and entity_system.has_method("try_chain_fast_forward"):
 		ff_beats = n_half / 2
 		ff_done = entity_system.try_chain_fast_forward(ff_beats)
 		if ff_done:
@@ -341,13 +353,30 @@ func _advance_impl(delta: float, cost_usec_override: int) -> void:
 			_log_perf(ff_dt)
 		_adapt_speed(ff_dt, n_half)
 		return
-	for _i in n_half:
-		if _next_is_high:
-			_next_is_high = false
-			tick_high()
-		else:
-			_next_is_high = true
-			tick_low()
+	if idle and n_half > IDLE_PHASE_EXACT_HALVES:
+		# 高拍率空闲：主线程只记账 + 补发帧末最终电平，不进逐半拍循环。
+		# 拍数口径与逐拍循环一致（上升沿计拍）：起始为高时 ceil(n/2)，否则 floor(n/2)。
+		beat_count += int(float(n_half + (1 if _next_is_high else 0)) * 0.5)
+		if n_half % 2 == 1:
+			_next_is_high = not _next_is_high
+		# 最后一次广播的电平 = 末态的另一侧（上升沿刚发完就轮到下降）
+		_emit_phase(not _next_is_high)
+	else:
+		for _i in n_half:
+			if _next_is_high:
+				_next_is_high = false
+				if idle:
+					# 空闲模式：不碰实体层，拍数照记
+					beat_count += 1
+					_emit_phase(true)
+				else:
+					tick_high()
+			else:
+				_next_is_high = true
+				if idle:
+					_emit_phase(false)
+				else:
+					tick_low()
 	if batch:
 		entity_system.end_tick_batch()
 	var dt: int = _frame_cost(t0, cost_usec_override)
@@ -512,6 +541,14 @@ func get_slow_scale() -> float:
 	return slow_scale
 
 
+## 数据链实际拍率（Hz）：P7 之后 LED/MCU 归后台 runner 自己跑，不是节拍器的调度拍率。
+## 实体系统没有该能力（纯逻辑测试的假对象）或 runner 未接管时返回 0，面板回退本节拍口径。
+func get_data_link_hz() -> float:
+	if entity_system != null and entity_system.has_method("io_runner_hz"):
+		return float(entity_system.call("io_runner_hz"))
+	return 0.0
+
+
 ## 有效拍间隔（秒）= 设定节拍 × 降频系数。动画时长要跟着它走。
 func get_effective_period() -> float:
 	return period_sec * slow_scale
@@ -551,6 +588,11 @@ func _write_beat_period() -> void:
 	if "beat_period_sec" in entity_system:
 		# 写「有效拍间隔」而不是设定值：降频后实际拍距变长，动画时长要跟着变
 		entity_system.beat_period_sec = period_sec * slow_scale
+	# 数据链后台 runner 的半拍：用**设定拍长**（不吃 slow_scale）。
+	# 数据链已经不归主线程管了，主线程卡顿降频是机器人动作电路的事，
+	# 不该把 LED/MCU 的时钟一起拖慢 —— 这正是「子线程一直跑」的意义。
+	if "io_runner_half_us" in entity_system:
+		entity_system.io_runner_half_us = maxi(1, int(period_sec * 500000.0))
 
 
 ## 广播相位：既走事件总线（跨模块解耦），也让 Node 外观转发 Godot 信号（兼容旧连接）。
@@ -629,6 +671,27 @@ func _log_perf(tick_us: int) -> void:
 			float(_perf_tick_us) / n / 1000.0, float(_perf_tick_peak_us) / 1000.0,
 			float(hi) / n / 1000.0, float(lo) / n / 1000.0, float(fl) / n / 1000.0,
 			float(dirty) / n, ents, float(hi + lo) / maxf(1.0, float(beats))])
+	# TEMP 分段（定位 low 相位）：io=_step_io_low / act=动作执行 / vis=帧末视觉（含 runner poll）
+	# h_*=高相位四段（dir 方向图 / ents 扫描+检测 / grp 组求值 / tail 方向链+补算）
+	if sys != null and "perf_l_io_us" in sys:
+		print(("[beat-perf-split] io_ms=%.2f act_ms=%.2f vis_ms=%.2f runner_ms=%.2f "
+				+ "h_dir_ms=%.2f h_ents_ms=%.2f h_grp_ms=%.2f h_tail_ms=%.2f "
+				+ "led_render/frame=%.0f dir_skip/frame=%.0f "
+				+ "r_lvl_ms=%.2f r_col_ms=%.2f r_dout_ms=%.2f r_poll_ms=%.2f") % [
+				float(int(sys.perf_l_io_us)) / n / 1000.0,
+				float(int(sys.perf_l_act_us)) / n / 1000.0,
+				float(int(sys.perf_l_vis_us)) / n / 1000.0,
+				float(int(sys.perf_io_runner_us)) / n / 1000.0,
+				float(int(sys.perf_h_dir_us)) / n / 1000.0,
+				float(int(sys.perf_h_ents_us)) / n / 1000.0,
+				float(int(sys.perf_h_grp_us)) / n / 1000.0,
+				float(int(sys.perf_h_tail_us)) / n / 1000.0,
+				float(int(sys.perf_led_color_render)) / n,
+				float(int(sys.perf_dir_skipped)) / n,
+				float(int(sys.perf_io_runner_lvl_us)) / n / 1000.0,
+				float(int(sys.perf_io_runner_col_us)) / n / 1000.0,
+				float(int(sys.perf_io_runner_dout_us)) / n / 1000.0,
+				float(int(sys.perf_io_runner_poll_us)) / n / 1000.0])
 	_perf_frames = 0
 	_perf_tick_us = 0
 	_perf_tick_peak_us = 0
@@ -646,4 +709,14 @@ func _log_perf(tick_us: int) -> void:
 			sys.perf_h_tail_us = 0
 			sys.perf_l_act_us = 0
 			sys.perf_l_n_act = 0
+		if "perf_l_io_us" in sys:
+			sys.perf_l_io_us = 0
+			sys.perf_l_vis_us = 0
+			sys.perf_io_runner_us = 0
+			sys.perf_io_runner_lvl_us = 0
+			sys.perf_io_runner_col_us = 0
+			sys.perf_io_runner_dout_us = 0
+			sys.perf_io_runner_poll_us = 0
+			sys.perf_led_color_render = 0
+			sys.perf_dir_skipped = 0
 # endregion

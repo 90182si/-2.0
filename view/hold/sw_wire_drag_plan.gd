@@ -1,6 +1,6 @@
 # 电线拖拽路径规划：把「从 A 拖到 B」换算成一条最多拐一次 90° 弯的折线，
 # 并决定沿途每一格放什么——空格放电线、被建筑物挡住的段落用一对隧道跨过去、
-# 正穿过另一条电线的位置换成桥梁、已经是同一种电线的格子什么都不放（线照样连着走过去）。
+# 正穿过另一种电线的位置换成桥梁、已经是同一种电线的格子什么都不放（线照样连着走过去）。
 # 拐点例外：那一格只要有东西（建筑、别人的电线、已铺的同种电线）就整条判非法（预览红线），
 # 因为隧道跨不过拐弯、桥梁又会在同一格里把本线拆成两截。
 # 纯逻辑：不碰场景、不碰渲染、不认识 build_manager，格子状态由调用方用 probe 回调提供，
@@ -16,8 +16,9 @@ enum CellState {
 const CELL_STATE_MASK := 3
 
 #走向标记：probe 按位或上来，说「这一格的电线在横轴 / 纵轴上与自己那一头连着别的电线」。
-#规划拿它与本页路径方向比对，垂直就是相交 → 换桥梁；只有单一垂直轴才算，
-#双轴（三通 / 已是桥梁）换成桥会把别人已有的一条横（或竖）线并进我们这条线，不能动
+#规划拿它与本页路径方向比对：垂直且是**另一种**电线才是相交 → 换桥梁；只有单一垂直轴才算，
+#双轴（三通 / 已是桥梁）换成桥会把别人已有的一条横（或竖）线并进我们这条线，不能动；
+#同种电线四向本就连通，四个方向都不用换桥
 const CELL_WIRE_HORZ := 1 << 2
 const CELL_WIRE_VERT := 1 << 3
 
@@ -26,7 +27,7 @@ enum PlaceKind {
 	WIRE,	#放一根电线
 	TUNNEL,	#放隧道（永远成对：跳过障碍的那对里近端与远端各一格）
 	KEEP,	#同种电线已在，什么都不放
-	BRIDGE,	#与另一条电线相交：把那一格换成桥梁（两根 net 各走各的，不相交）
+	BRIDGE,	#与另一种电线相交：把那一格换成桥梁（两根 net 各走各的，不相交）
 }
 
 #拐点的选法：AUTO = 长边先走（默认）；另两个由玩家拖拽时「经过拐点」锁死，
@@ -159,6 +160,29 @@ static func plan(from: Vector2i, to: Vector2i, probe: Callable,
 	if bent:
 		line.append(corner)
 	line.append(to)
+	#按下还没拖出去（起点 == 终点）：只有一个格子，没有行进方向——
+	#拐弯、相交换桥、隧道跨度都无从谈起，只看这一格本身：
+	#空 → 放一根；同种电线 → KEEP；被占（含另一种电线）→ 非法（Ctrl 覆盖照抢）。
+	#⚠ 这里必须单独处理：走下面的循环时，单格的 BLOCKED 会掉进「被挡段」分支，
+	#  而近端隧道没地方放（out_cells 为空）→ 无路可走，曾经在这里死循环
+	if cells.size() == 1:
+		var raw1: int = _raw(probe, cells[0])
+		var st1: int = raw1 & CELL_STATE_MASK
+		if st1 == CellState.BLOCKED and not replace:
+			return _invalid(REASON_END_OCCUPIED, cells, line)
+		var one_cells: Array[Vector2i] = [cells[0]]
+		var one_kinds: Array[int] = [PlaceKind.KEEP if st1 == CellState.SAME else PlaceKind.WIRE]
+		var one_rots: Array[int] = [0]
+		return {
+			"valid": true,
+			"reason": REASON_OK,
+			"path": cells,
+			"cells": one_cells,
+			"kinds": one_kinds,
+			"rots": one_rots,
+			"jumped": [],
+			"line": line,
+		}
 	#拐点必须落在空格上：那一格只要有东西（建筑、别人的电线，或已经铺了同种电线），
 	#这一笔就摆不顺了——隧道跨不过拐弯，桥梁又会在同一格里把本线拆成两截，一律判非法
 	#（预览红线）。按 Ctrl 覆盖是例外：那一格会被拆掉重放电线，线仍然是连续的
@@ -209,10 +233,11 @@ static func plan(from: Vector2i, to: Vector2i, probe: Callable,
 		var span := j - i
 		if span > SWDefine.MAX_TUNNEL_DIS:
 			return _invalid(REASON_SPAN_TOO_LONG, cells, line)
-		#端点已判过，这里近端一定存在（i>0）
+		#近端隧道必须落在前一段线上；out_cells 为空只可能是 i == 0（起点堵着），
+		#端点检查早该拦住。这里兜底判非法而不是 continue：不推进 i 就是无限循环
 		var near_idx: int = out_cells.size() - 1
 		if near_idx == -1:
-			continue
+			return _invalid(REASON_END_OCCUPIED, cells, line)
 		var near: Vector2i = out_cells[near_idx]
 		if kinds[near_idx] != PlaceKind.WIRE:
 			#近端已经是上一跳的出口隧道：一格放不下两根隧道
@@ -271,11 +296,16 @@ static func _leg_axis(cells: Array[Vector2i], i: int) -> int:
 		step = cells[i] - cells[i - 1] if i > 0 else cells[1] - cells[0]
 	return CELL_WIRE_HORZ if step.x != 0 else CELL_WIRE_VERT
 
-#相交判定：这一格已有电线，而且它只走在与本页路径垂直的那个轴上 → 拿桥梁换掉它
+#相交判定：这一格是**另一种**电线，而且它只走在与本页路径垂直的那个轴上 → 拿桥梁换掉它
 #（桥的 v_net/h_net 分开两组，两条线各自连通、互不相干）。拐角格不能放桥：
 #我们的两段线会落到桥的两根独立 net 上，反而把自己拆成两截
 static func is_crossing(raw: int, leg_axis: int, at_corner: bool) -> bool:
 	if at_corner or (raw & CELL_STATE_MASK) == CellState.FREE:
+		return false
+	#同种电线四个方向本来就连通：垂直压过去直接 KEEP 就行。
+	#换成桥反倒把同一根线劈成 v_net / h_net 两截；起点那根线还会被拆掉重铺，
+	#连带着整条电路删除重建（大存档里就是卡死）
+	if (raw & CELL_STATE_MASK) == CellState.SAME:
 		return false
 	#只垂直接过来才算相交；同轴（延线）与双轴（三通 / 已是桥梁）都别动
 	return (raw & ~CELL_STATE_MASK) == (CELL_WIRE_HORZ if leg_axis == CELL_WIRE_VERT else CELL_WIRE_VERT)

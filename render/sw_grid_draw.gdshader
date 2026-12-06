@@ -9,6 +9,10 @@ uniform sampler2D styleTex;
 uniform sampler2D signalBits;
 // 调色板纹理：2×P RGBA8，texel(level, palette_id) = low/high 绝对色。custom_data.z 即 palette_id。
 uniform sampler2D paletteTex;
+// LED 颜色纹理：4096 列 RGBA8 网格，texel[颜色槽] = 当前 LED 颜色。
+// 仅帧建筑且 flags bit1 置位（LED）时采样，custom_data.z 即颜色槽号。
+uniform sampler2D ledColorTex;
+uniform int ledCols = 4096;     // 必须与 SWLedColorTexture.COLS 逐字一致
 uniform int signalCols = 4096;   // 必须与 SWSignalTexture.TEX_COLS 逐字一致
 // LOD 冻结开关：1.0 时连线统一 HIGH 色（等价旧 LOD 冻结语义，由 SwAtlas 按 is_lod_active 设置）。
 // 仅作用于非帧分支（连线/端子信号色）；帧建筑（LED/寄存器/非门/按钮）不冻结，任何 LOD 下显示最新电平。
@@ -71,6 +75,8 @@ void fragment() {
 	// flags 位 0：帧部件（LED/寄存器/非门/按钮的亮灭主体）。
 	// 帧选择电平来自信号纹理帧槽（custom_data.y），颜色不乘调色板（图集帧自带绝对色）
 	bool is_frame = mod(custom_data.w, 2.0) > 0.5;
+	// flags 位 1：LED（8 色由颜色纹理绝对驱动，custom_data.z = 颜色槽号）
+	bool is_led = mod(custom_data.w, 4.0) >= 1.5;
 	if (stylef < 0.0) {
 		// 未登记的 style 哨兵（惰性注册下正常路径不会出现）
 		COLOR = vec4(1.0, 0.0, 1.0, 0.5);
@@ -85,11 +91,24 @@ void fragment() {
 			float lv = texelFetch(signalBits, ivec2(fid % signalCols, fid / signalCols), 0).r;
 			int row = int(lv + 0.5);
 			rect = texelFetch(styleTex, ivec2(sid, row), 0);
+			if (is_led) {
+				// LED 8 色：颜色由颜色纹理绝对驱动（改色只写一个 texel）；
+				// 实例 COLOR 只承载选中/环路底色，乘上来即可
+				int cslot = int(custom_data.z + 0.5);
+				vec4 lc = texelFetch(ledColorTex, ivec2(cslot % ledCols, cslot / ledCols), 0);
+				color = lc * COLOR;
+			}
 		} else {
 			rect = texelFetch(styleTex, ivec2(sid, 0), 0);
-			// 信号色：net_id >= 0 时最终显示色 = 图集像素 × palette[level] × 实例 COLOR
-			// 三层里只有 palette 是绝对色（GetWireColor），实例 COLOR 烘焙为 tint（白/选中/环路），不得再乘绝对色。
-			if (netf >= 0.0) {
+			if (is_led) {
+				// 非帧 LED（机器人场景灯珠，图集帧恒 off）：颜色同样由颜色纹理绝对驱动。
+				// custom_data.z = 颜色槽号；实例 COLOR 只承载选中/环路底色。
+				int cslot = int(custom_data.z + 0.5);
+				vec4 lc = texelFetch(ledColorTex, ivec2(cslot % ledCols, cslot / ledCols), 0);
+				color = lc * COLOR;
+			} else if (netf >= 0.0) {
+				// 信号色：net_id >= 0 时最终显示色 = 图集像素 × palette[level] × 实例 COLOR
+				// 三层里只有 palette 是绝对色（GetWireColor），实例 COLOR 烘焙为 tint（白/选中/环路），不得再乘绝对色。
 				int nid = int(netf + 0.5);
 				float lv = signalFrozen > 0.5 ? 1.0 : texelFetch(signalBits, ivec2(nid % signalCols, nid / signalCols), 0).r;
 				int level = int(lv + 0.5);

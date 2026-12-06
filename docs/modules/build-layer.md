@@ -90,16 +90,16 @@
 
 ```
 未初始化 → start()
-             ├─ _install_bridges()（托管时由图层转发）
-             ├─ _register_commands()：11 条 BUILD_*
-             ├─ listen 7 条请求事件
-             └─ RUNNING
-         运行中
-             ├─ 事件/BUILD_PLACE → on_hold_idle_builds → 分帧放置 → BUILD_SELECTION_CHANGED
-             └─ tick(delta) 推电路相位（**热路径直连，不走命令**）
-         → stop()
-             ├─ 拆桥 + 退订 7 条事件
-             └─ **不清空建筑表**（地图数据不该因停模块消失）
+			 ├─ _install_bridges()（托管时由图层转发）
+			 ├─ _register_commands()：11 条 BUILD_*
+			 ├─ listen 7 条请求事件
+			 └─ RUNNING
+		 运行中
+			 ├─ 事件/BUILD_PLACE → on_hold_idle_builds → 分帧放置 → BUILD_SELECTION_CHANGED
+			 └─ tick(delta) 推电路相位（**热路径直连，不走命令**）
+		 → stop()
+			 ├─ 拆桥 + 退订 7 条事件
+			 └─ **不清空建筑表**（地图数据不该因停模块消失）
 ```
 
 ## 6. 注意事项（踩过的坑）
@@ -120,57 +120,57 @@
 
 ```mermaid
 flowchart TD
-    subgraph 装配["SWLayerManager"]
-        LM["_ready() → _build_modules()<br/>new SWBuildModule + attach_system"]
-        REG["register_modules_to(kernel)"]
-    end
+	subgraph 装配["SWLayerManager"]
+		LM["_ready() → _build_modules()<br/>new SWBuildModule + attach_system"]
+		REG["register_modules_to(kernel)"]
+	end
 
-    subgraph 模块["SWBuildModule（SWModule）"]
-        U0["UNINITIALIZED"]
-        START["_on_start()<br/>_install_bridges + _register_commands + listen×7"]
-        RUN["RUNNING"]
-        STOPPING["_on_stop()<br/>拆桥 + 退订（不清建筑表）"]
-        STOP["STOPPED"]
-    end
+	subgraph 模块["SWBuildModule（SWModule）"]
+		U0["UNINITIALIZED"]
+		START["_on_start()<br/>_install_bridges + _register_commands + listen×7"]
+		RUN["RUNNING"]
+		STOPPING["_on_stop()<br/>拆桥 + 退订（不清建筑表）"]
+		STOP["STOPPED"]
+	end
 
-    subgraph 图层["SWBuildLayer"]
-        HOOK["_install_module_hooks（call_deferred）"]
-        FWD["_forward_publish(key, a, b, c)"]
-    end
+	subgraph 图层["SWBuildLayer"]
+		HOOK["_install_module_hooks（call_deferred）"]
+		FWD["_forward_publish(key, a, b, c)"]
+	end
 
-    subgraph 总线["SWEventBus"]
-        REQ["请求：BUILD_PLACE / BUILD_REMOVE<br/>BUILD_SELECT_RECT / BUILD_DESELECT_RECT<br/>HOLD_PLACE_ENDED / HOLD_ERASE_ENDED / HOLD_CLEARED"]
-        DONE["完成：BUILD_SELECTION_CHANGED<br/>BUILD_JOB_PROGRESS / BUILD_PLACED / BUILD_REMOVED<br/>CIRCUIT_PORT_EDIT_REQUESTED / CIRCUIT_SOURCE_STATE_CHANGED"]
-    end
+	subgraph 总线["SWEventBus"]
+		REQ["请求：BUILD_PLACE / BUILD_REMOVE<br/>BUILD_SELECT_RECT / BUILD_DESELECT_RECT<br/>HOLD_PLACE_ENDED / HOLD_ERASE_ENDED / HOLD_CLEARED"]
+		DONE["完成：BUILD_SELECTION_CHANGED<br/>BUILD_JOB_PROGRESS / BUILD_PLACED / BUILD_REMOVED<br/>CIRCUIT_PORT_EDIT_REQUESTED / CIRCUIT_SOURCE_STATE_CHANGED"]
+	end
 
-    subgraph 命令["SWCommandDispatcher"]
-        CMD["BUILD_PLACE / REMOVE / SELECT_BY_RECT / DESELECT_BY_RECT<br/>BUILD_CLEAR / PASTE / COPY / CUT / DELETE_SELECTION<br/>BUILD_CLICK_AT / LOAD_SAVE"]
-    end
+	subgraph 命令["SWCommandDispatcher"]
+		CMD["BUILD_PLACE / REMOVE / SELECT_BY_RECT / DESELECT_BY_RECT<br/>BUILD_CLEAR / PASTE / COPY / CUT / DELETE_SELECTION<br/>BUILD_CLICK_AT / LOAD_SAVE"]
+	end
 
-    SYS["SWBuildLayerSystem<br/>build_manager（建筑表）<br/>circuit_control（求值）<br/>clockBuildArr / io_input_arr / io_output_arr"]
-    PROD["SWBuildToolCatalog<br/>（工具 ID ↔ 定义，路径比对不 load）"]
+	SYS["SWBuildLayerSystem<br/>build_manager（建筑表）<br/>circuit_control（求值）<br/>clockBuildArr / io_input_arr / io_output_arr"]
+	PROD["SWBuildToolCatalog<br/>（工具 ID ↔ 定义，路径比对不 load）"]
 
-    LM --> U0
-    LM --> REG
-    REG -->|"kernel.start()"| START
-    U0 --> START
-    START --> RUN
-    START -->|"订阅"| REQ
-    REQ -->|"事件到达"| RUN
-    RUN -->|"调用系统方法"| SYS
-    RUN -->|"任务进度 / 选中变化"| DONE
-    DONE --> PROD
-    CMD -->|"dispatch"| RUN
-    HOOK --> FWD
-    FWD --> RUN
-    SYS -->|"edit_build_requested / source_state_changed"| HOOK
-    RUN -->|"stop()"| STOPPING
-    STOPPING -->|"退订 7 条 + 拆桥"| STOP
-    STOP -->|"再次 start()"| START
+	LM --> U0
+	LM --> REG
+	REG -->|"kernel.start()"| START
+	U0 --> START
+	START --> RUN
+	START -->|"订阅"| REQ
+	REQ -->|"事件到达"| RUN
+	RUN -->|"调用系统方法"| SYS
+	RUN -->|"任务进度 / 选中变化"| DONE
+	DONE --> PROD
+	CMD -->|"dispatch"| RUN
+	HOOK --> FWD
+	FWD --> RUN
+	SYS -->|"edit_build_requested / source_state_changed"| HOOK
+	RUN -->|"stop()"| STOPPING
+	STOPPING -->|"退订 7 条 + 拆桥"| STOP
+	STOP -->|"再次 start()"| START
 
-    style RUN fill:#cde,stroke:#369
-    style REQ fill:#fdd,stroke:#a33
-    style DONE fill:#fdd,stroke:#a33
-    style CMD fill:#ffe,stroke:#aa3
-    style SYS fill:#dfd,stroke:#393
+	style RUN fill:#cde,stroke:#369
+	style REQ fill:#fdd,stroke:#a33
+	style DONE fill:#fdd,stroke:#a33
+	style CMD fill:#ffe,stroke:#aa3
+	style SYS fill:#dfd,stroke:#393
 ```

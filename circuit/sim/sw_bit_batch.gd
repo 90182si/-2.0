@@ -222,6 +222,38 @@ func read_slot_bit(slot: int, bit: int) -> int:
 	return int((buf[slot * words + (bit >> 6)] >> (bit & 63)) & 1)
 
 
+# ===== 九张平面搬运（跨语言调用前拼装 / 调用后接回）=====
+# SWIoBatchGlue 按固定序收发这九张。在类内集中搬而不是外面逐个 `bb.xxx`，
+# 是因为从外部访问是动态属性查表：27 次读写实测 ~26 µs/拍，占 io 记账一成多；
+# 在类内是静态访问（属性已带类型），同一批操作降到几 µs。
+# 按下标写入「本批次的平面段」（planes 已 resize 到 9*批次，idx = 本批次序号）
+func append_planes(planes: Array, steadies: PackedByteArray, idx: int) -> void:
+	var base: int = idx * 9
+	planes[base] = buf
+	planes[base + 1] = d_snap
+	planes[base + 2] = reg_q
+	planes[base + 3] = reg_clk
+	planes[base + 4] = reg_valid
+	planes[base + 5] = _wsnap
+	planes[base + 6] = _wact
+	planes[base + 7] = _wdirty
+	planes[base + 8] = _wchg
+	steadies[idx] = 1 if steady_skip else 0
+
+
+# 接回胶水返回的九张平面（base 为本次批次在本类平面段里的起点）
+func take_planes(out: Array, base: int) -> void:
+	buf = out[base + 0]
+	d_snap = out[base + 1]
+	reg_q = out[base + 2]
+	reg_clk = out[base + 3]
+	reg_valid = out[base + 4]
+	_wsnap = out[base + 5]
+	_wact = out[base + 6]
+	_wdirty = out[base + 7]
+	_wchg = out[base + 8]
+
+
 # 一拍：D 快照 → Q 写回 → 组合 → 锁存（Q 翻了就再跑一遍组合）
 func tick() -> void:
 	if expr == null or words <= 0:
@@ -273,6 +305,40 @@ func tick() -> void:
 			# 无输入变化且求值零变化 = 真不动点 → 下拍跳过；否则保持活跃
 			_wact[x] = 0 if (_wdirty[x] == 0 and _wchg[x] == 0) else 1
 			_wdirty[x] = 0
+
+
+# 整拍打包：clk 写 0/1 两个相位一次跨语言调用跑完（原生 tick_beat）。
+# 语义 = 「clk 写 0; tick(); clk 写 1; tick()」逐位一致（test_bit_batch_multi 对拍）。
+# 省的是每拍第二次 Array 往返与九张平面的二次 detach —— 上千台时这份搬运能占到
+# 每拍成本的一半。⚠ clk_slot 必须是真时钟源：写 clk 按约定不记脏（与组层 fill_flat 同口径）。
+func tick_beat(clk_slot: int) -> void:
+	if expr == null or words <= 0 or clk_slot < 0 or clk_slot >= slot_count:
+		return
+	if _native != null and _native_regs_ok and _native.has_method("tick_beat"):
+		var out: Array = _native.tick_beat([
+				buf, d_snap, reg_q, reg_clk, reg_valid,
+				_wsnap, _wact, _wdirty, _wchg],
+				words, slot_count, steady_skip, clk_slot)
+		buf = out[0]
+		d_snap = out[1]
+		reg_q = out[2]
+		reg_clk = out[3]
+		reg_valid = out[4]
+		_wchg = out[8]
+		# steady 关时原生不碰 _wsnap（返回的是传进去的同一个引用），但兜底换
+		# 实现时尺寸仍要对，这里只在 steady 开启时接回，避免接成空数组
+		if steady_skip:
+			_wsnap = out[5]
+		_wact = out[6]
+		_wdirty = out[7]
+		return
+	var base: int = clk_slot * words
+	for x in words:
+		buf[base + x] = 0
+	tick()
+	for x in words:
+		buf[base + x] = -1
+	tick()
 
 
 # 求值后与快照比对：任何 slot 变了就记该字「未收敛」（含反馈环的逐拍迭代）。

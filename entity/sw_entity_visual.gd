@@ -310,11 +310,12 @@ func _make_tpl(e, comp, pos: Vector2, parts: int) -> PackedFloat32Array:
 	var tmp := PackedFloat32Array()
 	tmp.resize(parts * stride)
 	# tint = 选中底色 × 元件自带的颜色。后者默认白（乘了等于没乘），只有 LED 这类
-	#「一个图集帧要显示多种颜色」的元件才不是白：图集帧画成中性白，颜色全由这里给。
-	# 为什么走 tint 而不是 8 张颜色帧：图集乘法本来就支持，一张帧 × 任意颜色都行，
-	# 也就不必为每种颜色各占一格图集
+	# 「一个图集帧要显示多种颜色」的元件才不是白：图集帧画成中性白，颜色全由这里给。
+	# LED 走颜色纹理时归白：颜色由 shader 从 SWLedColorTexture 采样（与烘焙层 getInstanceBlock 同口径）。
 	var tint: Color = e.draw_item.buildState.mask_color
 	var own: Color = e.draw_item.tint_color
+	if comp.isLedTextureActive():
+		own = Color(1.0, 1.0, 1.0, 1.0)
 	if own != Color(1.0, 1.0, 1.0, 1.0):
 		tint = Color(tint.r * own.r, tint.g * own.g, tint.b * own.b, tint.a * own.a)
 	var written: int = comp.writeInstances(tmp, 0, pos.x, pos.y,

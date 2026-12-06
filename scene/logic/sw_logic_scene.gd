@@ -46,6 +46,12 @@ func _ready() -> void:
 	#图层管理器的 _ready（子节点先跑）已经把建筑层系统建好，这里只是把引用留住
 	if sw_layer_manager != null:
 		build_system = sw_layer_manager.buildSystem
+	# 电路界面开启「子线程 JIT 接管」：带内置时钟元件的电路编译成机器码后由子线程
+	# 一直跑，主线程每帧只读状态快照回填显示（见 circuit/sim/sw_jit_runner.gd）。
+	# 只在本场景开：机器人场景与测试台默认走主线程路径（「等 N 帧断言第 N 拍」的口径
+	# 与子线程自有节拍冲突）。
+	if build_system != null and build_system.circuit_control != null:
+		build_system.circuit_control.jit_runner_enabled = true
 	
 	# 性能面板归属：本场景是纯电路编辑器（没有实体层）。不显式声明的话面板按
 	# 「归属未知→当机器人场景」处理，会把电路专有的「电线/非门跟随电平」开关藏掉，

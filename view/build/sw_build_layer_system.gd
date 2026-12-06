@@ -663,6 +663,9 @@ func clear_all_builds() -> void:
 	var tex := SWSignalTexture.instance
 	if tex != null:
 		tex.resetFrameSlots()
+	# LED 颜色槽与帧槽同步整体作废（旧组件靠 slot_gen 失配重分配）
+	if SWLedColorTexture.instance != null:
+		SWLedColorTexture.instance.reset_slots()
 	var v := _get_view()
 	if v != null:
 		# 区块上的建筑引用与 CPU 缓冲也属于旧世界，先彻底清掉再标记全量重建
@@ -1226,11 +1229,11 @@ var clockBuildArr:Dictionary[SWBuildItemDefine,bool] = {}
 #   >30Hz：固定每秒 30 次推进，一次批量跑 hz/30 拍（用户口径：3000Hz → 每次 100 拍，走 run_ticks）。
 #          闸门取 31250µs（≈32Hz）而不是 30Hz 的 33333µs：60fps 下 2 帧=33.34ms 刚好踩在
 #          33333µs 边缘，轻微抖动就掉到 3 帧一次（实测只跑到 2400 拍/秒），密一点抵掉帧量化。
-#   上限 100kHz（面板滑动条拉到顶）。非整除频率（如 45Hz=1.5 拍/次）用 _take_cycles 摊平零头，
+#   上限 100MHz（面板滑动条拉到顶）。非整除频率（如 45Hz=1.5 拍/次）用 _take_cycles 摊平零头，
 #   不能永远少算：90 次推进总拍数 ≈ 135。
 const CLOCK_DISPATCH_HZ:float = 30.0       # 相位推进 / 批量推进的分界
 const CLOCK_BATCH_GAP_USEC:int = 31250     # 高频档固定闸门（≈32Hz，比 30 密一点抵帧量化）
-const CLOCK_MAX_HZ:float = 100000.0        # 上限 100kHz
+const CLOCK_MAX_HZ:float = 100000000.0     # 上限 100MHz（面板滑动条拉到顶）
 var clk_gap_usec:int = 16667               # 当前推进间隔（µs），由 set_clock_hz 计算（默认 30Hz）
 var _clock_hz:float = 30.0                 # 当前时钟频率
 var _cycles_per_step_f:float = 1.0         # 每次推进拍数（浮点，含零头）
@@ -1247,6 +1250,9 @@ func set_clock_hz(hz:float) -> void:
 		# 高频档：固定闸门，一次 hz/30 拍批量推进
 		clk_gap_usec = CLOCK_BATCH_GAP_USEC
 		_cycles_per_step_f = _clock_hz / 30.0
+	# 子线程运行器自己按设定值算 chunk/gap，切档后立刻同步（不用等下一拍）
+	if circuit_control != null:
+		circuit_control.set_jit_rate(_clock_hz)
 
 func get_clock_hz() -> float:
 	return _clock_hz
@@ -1262,6 +1268,58 @@ func _take_cycles() -> int:
 	var c:int = int(_cycle_acc)
 	_cycle_acc -= float(c)
 	return maxi(1, c)
+
+# ===== 单帧预算与实测刷新率 =====
+# 为什么需要预算：高频档一次要跑 hz/30 拍，100MHz 就是 333 万拍；run_ticks 内部是逐拍循环
+# （没有稳态折叠），一次推进能把一整帧甚至几秒吃完 —— 设定值再高也用不上。
+# 这里按实测单拍成本把本次拍数压进预算，差额直接丢掉（不攒着补）；
+# 实际跑掉多少由「实际刷新率」读数如实显示。
+const CLOCK_FRAME_BUDGET_USEC:int = 8000   # 单次推进的求值预算（µs，约半个 60fps 帧）
+const CLOCK_FIRST_CYCLES:int = 256         # 还没测过单拍成本时的硬上限（防切档/改电路尖峰；大电路 256 拍≈20ms）
+const CLOCK_HZ_WINDOW_USEC:int = 500000    # 0.5s 结算一次实测刷新率，读数不抖
+var _us_per_cycle:float = 0.0              # 单拍成本滑动平均（µs）
+var _actual_hz:float = 0.0                 # 实测刷新率（完整 clk 周期/秒）
+var _hz_ticks:int = 0                      # 窗口内真跑掉的相位次数（两相 = 一个周期）
+var _hz_win_usec:int = 0                   # 窗口起点（墙钟 µs）
+var _last_cycles:int = 0                   # 上一次推进实际跑的整拍数（预算钳制后）
+
+# 实测刷新率（完整 clk 周期/秒）：性能面板「实际刷新率」行读它。
+# 与设定值不同 —— 单帧预算限速时它会低于设定值，这正是要显示出来的东西。
+func get_actual_hz() -> float:
+	return _actual_hz
+
+# 上一次推进实际跑的整拍数（≤ get_cycles_per_step()）：面板 tooltip 用来说明被钳掉多少。
+func get_last_cycles() -> int:
+	return _last_cycles
+
+# 本次推进允许跑多少拍：按实测单拍成本把拍数压进单帧预算，差额丢弃不补。
+func _clamp_cycles(want:int) -> int:
+	if want <= 1:
+		return want
+	var allow:int = CLOCK_FIRST_CYCLES
+	if _us_per_cycle > 0.0:
+		allow = maxi(1, int(float(CLOCK_FRAME_BUDGET_USEC) / _us_per_cycle))
+	return mini(want, allow)
+
+# 用本批的实际耗时更新单拍成本（滑动平均：单次抖动太大）。
+func _update_cycle_cost(dt_usec:int, cycles:int) -> void:
+	if cycles <= 0 or dt_usec <= 0:
+		return
+	var per:float = float(dt_usec) / float(cycles)
+	_us_per_cycle = per if _us_per_cycle <= 0.0 else _us_per_cycle * 0.7 + per * 0.3
+
+# 实测刷新率结算：窗口到期才更新一次，滞后约 0.5s 换稳定。
+# 必须每帧都调（含所有早退分支）：停拍/暂停后读数要能掉到 0，不能冻在停之前的旧值。
+func _settle_actual_hz(now_usec:int) -> void:
+	if _hz_win_usec == 0:
+		_hz_win_usec = now_usec
+		return
+	var span:int = now_usec - _hz_win_usec
+	if span < CLOCK_HZ_WINDOW_USEC:
+		return
+	_actual_hz = float(_hz_ticks) * 0.5 * 1000000.0 / float(span)
+	_hz_ticks = 0
+	_hz_win_usec = now_usec
 
 #本帧是否已处理过电路拍：一帧最多一拍，切断「掉帧→传播次数翻倍→更卡」的正反馈
 var _last_tick_frame:int = -1
@@ -1826,6 +1884,10 @@ func _set_display_throttled(throttled:bool) -> void:
 
 func tick(_delta: float,_tick_index:int) -> void:
 	#return
+	# 实测刷新率结算放在所有早退之前：停拍 / 暂停 / 放置善后期间也要照常结算，
+	# 否则读数会冻在停之前的旧值上（面板看起来像在骗人）。
+	var now:int = Time.get_ticks_usec()
+	_settle_actual_hz(now)
 	#相机在动（中键拖动 / 方向键 / 滚轮缩放）：这一拍照常推进电路，但显示回填降档成
 	#分片模式（每拍只比 1/MOVING_SLICES 的 net 与门，几拍内全部跟上）。
 	#元件状态照常更新：不冻结、不回退，移动中新进视野的区块也会在 2~3 拍内补上正确状态。
@@ -1850,11 +1912,13 @@ func tick(_delta: float,_tick_index:int) -> void:
 	if frame == _last_tick_frame:
 		return
 	_last_tick_frame = frame
-	var now:int = Time.get_ticks_usec()
 	if _last_clock_usec == 0:
 		_last_clock_usec = now
 		return
-	if now - _last_clock_usec < clk_gap_usec:
+	# 子线程运行器模式：时钟在子线程里自己跑，主线程每帧都读快照回填，
+	# 不再走 32Hz 闸门（否则显示只能 30fps 地跳，白白浪费主线程的 60fps）。
+	var jit_mode: bool = circuit_control != null and circuit_control.has_jit_runners()
+	if not jit_mode and now - _last_clock_usec < clk_gap_usec:
 		return
 	#不补拍：帧率低于 30 时时钟降到帧率，换来单帧电路开销封顶
 	_last_clock_usec = now
@@ -1864,11 +1928,17 @@ func tick(_delta: float,_tick_index:int) -> void:
 	var clocks:Array[SWBuildItemDefine] = []
 	clocks.assign(clockBuildArr.keys())
 	for build in clocks:
+		# 子线程接管的电路也照旧翻：时钟元件的贴图/自己那套动画看的是 curSig，
+		# 不翻就成了「时钟停摆」。求值不靠它（submit 里 clk 位被强制 lo/hi 双份，
+		# 而其它输入没变 → 不会重复提交），所以这里翻不抽。
 		build.onPressed(true)
 	var seeds:Array[SWBuildItemDefine] = clocks.duplicate()
 	#接口调试：给外部输入接口喂方波，这一拍真正翻了的输入口也当本轮求值种子，
-	#否则没有时钟的电路在电路场景里一步都不会走
-	seeds.append_array(_drive_io_inputs(now))
+	#否则没有时钟的电路在电路场景里一步都不会走。
+	#返回值还要拿去记实测刷新率：mcu1124 这类电路的整个时钟就是一个 io_name=="clk"
+	# 的外部输入口（没有内置时钟元件），不算它就是永远「-」。
+	var io_flipped:Array[SWBuildItemDefine] = _drive_io_inputs(now)
+	seeds.append_array(io_flipped)
 	# cull=true：这一拍的显示只刷视野内的东西（产品要求）。
 	# 视野外的电线与非门不刷显示，视野外且不含寄存器的电路连求值都跳过；
 	# 含寄存器的电路看不见也照算，Q 得跟着时钟继续走（计数器不能停在半路）。
@@ -1876,8 +1946,33 @@ func tick(_delta: float,_tick_index:int) -> void:
 	# dirty net 与信号纹理），没必要每拍把 _notify 里几百上千个组件回填成 build 数组。
 	# 第四参数 cycles：高频档（>30Hz）一次批量推进多拍（_expr_advance→run_ticks，整段循环留 C++）；
 	# ≤30Hz 一次一拍。非整除频率的零头由 _take_cycles 摊平，不永远少算。
-	var cycles:int = _take_cycles()
+	# 拍数先过单帧预算：100MHz 一次要 333 万拍，不钳住一次就能把整帧（甚至几秒）吃完。
+	var cycles:int = _clamp_cycles(_take_cycles())
+	_last_cycles = cycles
+	if jit_mode:
+		circuit_control.set_jit_rate(_clock_hz)
+	var eval_t0:int = Time.get_ticks_usec()
 	var changedBuilds := circuit_control.buildSignalsChanged(seeds, true, false, cycles)
+	var eval_dt:int = Time.get_ticks_usec() - eval_t0
+	# 实测刷新率只认「被时钟驱动」的电路真正推进的相位数（半周期）。
+	# 不能再用「本次 cycles 是否批量」估：同一 dispatch 里无时钟电路（clk_slot<0）
+	# 会把全局批量标志覆盖成 false，读数就掉成 派发频率×半周期——实测 100MHz 显示
+	# 15Hz，而每次真实推了 80 个周期（≈2.5kHz），差两个量级。
+	# 外部 clk 输入口每翻一次同样是真实跑掉的半周期（见 _drive_io_inputs 的限流）：
+	# 内置时钟元件走 dbg_clk_phases，外部 clk 口走 io_flipped，两路时钟源各自相加。
+	# 但被运行器接管的电路不能两边都算：它的 clk 口虽然照翻（电平/视觉要正常），
+	# 相位已由 runner 的 delta 记入 dbg_clk_phases，再加一次读数就翻倍。
+	var io_phase:int = 0
+	for b in io_flipped:
+		if circuit_control == null or not circuit_control.is_jit_driven(b.get("circuit")):
+			io_phase += 1
+	var advanced:int = int(circuit_control.dbg_clk_phases) + io_phase
+	_hz_ticks += advanced
+	# 单拍成本只在批量时测：cycles=1 的 dispatch 含全部后端与回填开销，
+	# 拿它当单拍成本会把预算瞬间压到 1-2 拍（实测 clamp 从 92 掉到 2）。
+	# 子线程模式下 eval_dt 只剩回填时间，不能当单拍成本（会把预算算大）。
+	if not jit_mode and cycles > 1 and advanced > 0:
+		_update_cycle_cost(eval_dt, cycles)
 	#求值之后才读输出口：点亮的是这一拍刚算出来的结果
 	_refresh_io_displays()
 	#for build in clocks:

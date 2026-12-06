@@ -198,7 +198,8 @@ func test_save_roundtrip() -> void:
 	_make_io(sys, "led", Vector2i(500, 500), "led")
 	_make_io(sys, "mcu", Vector2i(501, 500), "mcu")
 	var data: Dictionary = sys.to_dict()
-	assert_eq(int(data.get("version", 0)), 3, "存档版本要升到 3（多了 leds/mcus）")
+	# 版本 4 加了每台的 live_state（分屏接管态）；3 是只有 leds/mcus 那版。
+	assert_eq(int(data.get("version", 0)), 4, "存档版本应为 4（3 加了 leds/mcus，4 加了 live_state）")
 	assert_eq((data.get("leds", []) as Array).size(), 1, "存档里该有一个 LED")
 	assert_eq((data.get("mcus", []) as Array).size(), 1, "存档里该有一个主控")
 	assert_eq((data.get("robots", []) as Array).size(), 0, "LED/主控不该混进机器人表")

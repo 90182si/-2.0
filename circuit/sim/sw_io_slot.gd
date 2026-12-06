@@ -98,6 +98,40 @@ func set_input(name: String, level: int) -> void:
 		i += 2
 
 
+# 方向链快径：与 set_input 逐位等价，但把「电平真变没变」一起返回。
+# 为什么单独开一个：方向链每相位只有几十条 link 真变，但改动方要的是
+# 「写前读 → 写 → 写后读 → 标脏」四步；把这四步塌成一次类内调用，
+# 省掉两次 read_input_level（含 has_method 反射）、_write_dir_in 的 batch_grp 分支和 variant 装箱。
+# 返回 true = 电平真变了（调用方标脏重算），false = 平面本就是这个值（与 set_input 早退一致）。
+func push_input_raw(name: String, level: int) -> bool:
+	if group == null or not group.supported:
+		return false
+	var v: int = 1 if level != 0 else 0
+	var has: bool = _lvl.has(name)
+	# 口径与「read_input_level 写前写后比对」一致：没写过的口，调用方眼里的现值是 0
+	var changed: bool = (not has and v != 0) or (has and int(_lvl[name]) != v)
+	if has and not changed:
+		return false
+	_lvl[name] = v
+	var fl: PackedInt32Array = _flats(_in_fl, name, true)
+	var n: int = fl.size()
+	if n == 0:
+		return changed
+	var wi: int = bit >> 6
+	var m: int = 1 << (bit & 63)
+	var im: int = ~m
+	var i: int = 0
+	while i < n:
+		var buf: PackedInt64Array = group.batches[fl[i]].buf
+		var o: int = fl[i + 1] + wi
+		if v != 0:
+			buf[o] = buf[o] | m
+		else:
+			buf[o] = buf[o] & im
+		i += 2
+	return changed
+
+
 func write_input_bits(names: Array, code: int, bit_base: int) -> void:
 	for i in names.size():
 		set_input(str(names[i]), (code >> (bit_base - i)) & 1)
@@ -105,6 +139,21 @@ func write_input_bits(names: Array, code: int, bit_base: int) -> void:
 
 func input_level(name: String) -> int:
 	return int(_lvl.get(name, 0))
+
+
+# 整拍胶水（SWBeatGlue）建表用：某个输入/输出名的扁平段，与 set_input/output_level
+# 内部用的是同一份缓存（[sub, slot*words, ...]，sub 是**组内**子电路号）。
+# 段为空 = 这个名字在该组没有任何子电路接线，写/读都是空操作。
+func input_seg(name: String) -> PackedInt32Array:
+	if group == null:
+		return PackedInt32Array()
+	return _flats(_in_fl, name, true)
+
+
+func output_seg(name: String) -> PackedInt32Array:
+	if group == null:
+		return PackedInt32Array()
+	return _flats(_out_fl, name, false)
 
 
 # ===== 求值：由组统一推进 =====

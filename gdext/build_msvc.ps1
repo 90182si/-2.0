@@ -22,7 +22,9 @@ param(
     [string]$GodotCpp = "",
     [string]$VcVars = "",
     [ValidateSet("template_debug", "template_release")]
-    [string]$Target = "template_debug"
+    [string]$Target = "template_debug",
+    # PDB 里写入源码行号：崩溃后能用 rva2line 把 RIP 反查回函数行
+    [switch]$LineInfo
 )
 
 $ErrorActionPreference = "Stop"
@@ -87,6 +89,7 @@ $defArgs = ($defs | ForEach-Object { "/D$_" }) -join " "
 
 $cl = @(
     "cl /nologo /LD /utf-8 /MT /O2 /W3 /GR /EHsc /std:c++17 /Zi /FS",
+    $(if ($LineInfo) { "/Z7" } else { "" }),
     $defArgs,
     "/I`"$GodotCpp/include`" /I`"$GodotCpp/gen/include`" /I`"$srcDir`"",
     "/Fo`"$objDir\\`" /Fd`"$objDir/sw_expr_eval.pdb`"",
@@ -98,16 +101,22 @@ $cl = @(
 ) -join " "
 
 # 写成 .bat 再执行：vcvars64.bat 必须在同一个 cmd 进程里 call，路径里还有空格
+# ⚠ 编码：项目路径可能含中文（F:\godot\无限地图），而 cmd 默认代码页未必是
+#   936/65001。以前用 -Encoding OEM 写，中文路径会变成乱码，cl 报
+#   C1083「无法打开源文件」。改成 UTF-8 写 + 开头 chcp 65001，路径原样透传。
 $bat = Join-Path $objDir "_cl.bat"
-@"
+$batLines = @"
 @echo off
+chcp 65001 >nul
 call "$VcVars" >nul 2>&1
 if errorlevel 1 (echo vcvars64 failed & exit /b 1)
 cd /d "$here"
 $cl
 if errorlevel 1 exit /b 1
 echo BUILD_OK
-"@ | Set-Content -Path $bat -Encoding OEM
+"@
+# 无 BOM UTF-8：cmd 在 chcp 65001 下按 UTF-8 解析后面的中文路径
+[System.IO.File]::WriteAllText($bat, $batLines, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "MSVC   : $VcVars"
 Write-Host "godot-cpp: $GodotCpp"

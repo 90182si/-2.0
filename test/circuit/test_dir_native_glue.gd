@@ -40,7 +40,8 @@ func _beat(sys) -> void:
 
 
 # 一排 nled 个 LED（可选 MCU 驱动），跑 BEATS 拍，返回 [每拍快照, 累计原生变更推送数]
-func _run(native: bool, nled: int, with_mcu: bool) -> Array:
+# switch_at >= 0：第 switch_at 拍开始把 dir_native_enabled 关掉（测灰度中途回退）
+func _run(native: bool, nled: int, with_mcu: bool, switch_at: int = -1) -> Array:
 	var sys = SYS.new()
 	sys.io_batch_enabled = true
 	sys.dir_native_enabled = native
@@ -55,6 +56,8 @@ func _run(native: bool, nled: int, with_mcu: bool) -> Array:
 		leds.append(l)
 	var out: Array = []
 	for b in BEATS:
+		if switch_at >= 0 and b == switch_at:
+			sys.dir_native_enabled = false
 		_beat(sys)
 		var row: Array = [int(mcu.data_out) if mcu != null else -1]
 		for l in leds:
@@ -134,3 +137,14 @@ func test_steady_parity() -> void:
 	var off := _run(false, 4, false)
 	var on := _run(true, 4, false)
 	_assert_parity(off[0], on[0], "稳态(无MCU)")
+
+
+# 灰度中途回退：前半程原生、后半程逐 link。原生的 sent 在 C++ 里，e.dir_sent 镜像已陈旧，
+# 切回逐 link 时必须清空重推（清得不对就会「镜像恰好等于当前值 → 漏推」而错拍）。
+func test_switch_off_midrun_parity() -> void:
+	if not _has_saves():
+		pass_test("没有 user://saves 的 led/mcu，跳过")
+		return
+	var off := _run(false, 4, true)
+	var sw := _run(true, 4, true, BEATS / 2)
+	_assert_parity(off[0], sw[0], "半途关原生(原生→逐link)")

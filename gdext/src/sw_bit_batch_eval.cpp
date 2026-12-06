@@ -2,16 +2,401 @@
 
 #include <godot_cpp/core/class_db.hpp>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+#include <intrin.h>
+#endif
+
+#include <cstring>
+#include <utility>
+
 using namespace godot;
 
 void SWBitBatchEval::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("upload", "tables"), &SWBitBatchEval::upload);
 	ClassDB::bind_method(D_METHOD("upload_regs", "regs"), &SWBitBatchEval::upload_regs);
 	ClassDB::bind_method(D_METHOD("tick_planes", "planes", "words", "slot_count", "steady"), &SWBitBatchEval::tick_planes);
+	ClassDB::bind_method(D_METHOD("tick_beat", "planes", "words", "slot_count", "steady", "clk_slot"), &SWBitBatchEval::tick_beat);
 	ClassDB::bind_method(D_METHOD("eval", "buf", "words", "active"), &SWBitBatchEval::eval);
 	ClassDB::bind_method(D_METHOD("is_ready"), &SWBitBatchEval::is_ready);
 	ClassDB::bind_method(D_METHOD("get_expr_count"), &SWBitBatchEval::get_expr_count);
+	ClassDB::bind_method(D_METHOD("set_jit_enabled", "on"), &SWBitBatchEval::set_jit_enabled);
+	ClassDB::bind_method(D_METHOD("is_jit_enabled"), &SWBitBatchEval::is_jit_enabled);
+	ClassDB::bind_method(D_METHOD("get_jit_code_bytes"), &SWBitBatchEval::get_jit_code_bytes);
 }
+
+SWBitBatchEval::SWBitBatchEval() {}
+SWBitBatchEval::~SWBitBatchEval() {}
+
+namespace {
+
+// ============================================================================
+// 位切片 x64 编码器（只覆盖本 JIT 需要的指令子集）
+//
+// 生成的是一段**叶子函数**：void fn(int64_t *buf)
+//   * Microsoft x64 ABI：buf 在 rcx；
+//   * 全程只用 rax，不碰 callee-saved，不开栈帧，不调子函数；
+//   * 每条指令都是「读一/两字 → 位运算 → 写回一字」，没有分支。
+// 平面语义：buf[slot*words + word] 的第 b 位 = 第 b 台（与 eval_pass 完全一致）。
+// ============================================================================
+class SliceX64 {
+public:
+	std::vector<uint8_t> code;
+	bool avx2 = false;
+	bool avx_used = false;
+
+	void b8(uint8_t v) { code.push_back(v); }
+	void b32(int32_t v) {
+		for (int i = 0; i < 4; ++i) code.push_back((uint8_t)((uint32_t)v >> (8 * i)));
+	}
+	// [rcx + disp] 的 ModRM(+disp)：reg 字段固定 0（rax 或扩展码 0）。
+	// disp8 / disp32 自适应：槽号大多在 ±128 字内，disp8 每条约省 3 字节，
+	// 直接减少 I-cache 占用（段表几百上千门时这是主要成本）。
+	void _mem(int32_t disp) {
+		if (disp >= -128 && disp <= 127) {
+			b8(0x41); // mod=01, reg=000, rm=001(rcx)
+			b8((uint8_t)(disp & 0xFF));
+		} else {
+			b8(0x81); // mod=10, reg=000, rm=001(rcx)
+			b32(disp);
+		}
+	}
+	void load_rax(int32_t disp) { b8(0x48); b8(0x8B); _mem(disp); }        // mov rax, [rcx+disp]
+	void store_rax(int32_t disp) { b8(0x48); b8(0x89); _mem(disp); }       // mov [rcx+disp], rax
+	void and_rax(int32_t disp) { b8(0x48); b8(0x23); _mem(disp); }         // and rax, [rcx+disp]
+	void not_rax() { b8(0x48); b8(0xF7); b8(0xD0); }                       // not rax
+	void store_imm(int32_t disp, int32_t imm) {                            // mov qword [rcx+disp], imm32
+		b8(0x48); b8(0xC7); _mem(disp); b32(imm);
+	}
+	// ---- AVX2（VEX-256）：ymm0 = 数据，ymm1 = 全 1（NOT 用）----
+	// ymm0/ymm1 都是 caller-saved，不碰 callee-saved，与标量路径同一 ABI。
+	void vmovdqu_ld(int32_t disp) { b8(0xC5); b8(0xFE); b8(0x6F); _mem(disp); } // vmovdqu ymm0, [rcx+d]
+	void vmovdqu_st(int32_t disp) { b8(0xC5); b8(0xFE); b8(0x7F); _mem(disp); } // vmovdqu [rcx+d], ymm0
+	void vpand(int32_t disp) { b8(0xC5); b8(0xFD); b8(0xDB); _mem(disp); }      // vpand ymm0, ymm0, [rcx+d]
+	void vpxor_y0_y1() { b8(0xC5); b8(0xFD); b8(0xEF); b8(0xC1); }              // vpxor ymm0, ymm0, ymm1
+	void vzeroupper() { b8(0xC5); b8(0xF8); b8(0x77); }
+	void _need_ones() {
+		if (!ones_done) {
+			// vpcmpeqd ymm1, ymm1, ymm1（VEX2 第二字节：R=1 vvvv=~1=1110 L=1 pp=01 → 0xF5）
+			b8(0xC5); b8(0xF5); b8(0x76); b8(0xC9);
+			ones_done = true;
+		}
+	}
+	// 段内逐字运算（同 slot 的 word 连续）：n 字 = 4 字向量块 + 尾数标量。
+	// 跨 slot 的区间互不重叠，向量块与逐字 load/store 语义一致。
+	void copy_run(int32_t sb, int32_t db, int32_t n) { // dst = src
+		int32_t x = 0;
+		if (avx2) {
+			avx_used = true;
+			for (; x + 4 <= n; x += 4) {
+				vmovdqu_ld(sb + x * 8);
+				vmovdqu_st(db + x * 8);
+			}
+		}
+		for (; x < n; ++x) {
+			load_rax(sb + x * 8);
+			store_rax(db + x * 8);
+		}
+	}
+	void op3_run(int32_t db, int32_t sb0, int32_t sb1, int32_t n) { // dst = a & b
+		int32_t x = 0;
+		if (avx2) {
+			avx_used = true;
+			for (; x + 4 <= n; x += 4) {
+				vmovdqu_ld(sb0 + x * 8);
+				vpand(sb1 + x * 8);
+				vmovdqu_st(db + x * 8);
+			}
+		}
+		for (; x < n; ++x) {
+			load_rax(sb0 + x * 8);
+			and_rax(sb1 + x * 8);
+			store_rax(db + x * 8);
+		}
+	}
+	void not_run(int32_t sb, int32_t db, int32_t n) { // dst = ~src
+		int32_t x = 0;
+		if (avx2) {
+			avx_used = true;
+			_need_ones();
+			for (; x + 4 <= n; x += 4) {
+				vmovdqu_ld(sb + x * 8);
+				vpxor_y0_y1();
+				vmovdqu_st(db + x * 8);
+			}
+		}
+		for (; x < n; ++x) {
+			load_rax(sb + x * 8);
+			not_rax();
+			store_rax(db + x * 8);
+		}
+	}
+	void const_run(int32_t db, int32_t n, int32_t v) {
+		for (int32_t x = 0; x < n; ++x) {
+			store_imm(db + x * 8, v);
+		}
+	}
+	void ret() { b8(0xC3); }
+
+private:
+	bool ones_done = false;
+};
+
+// AVX2 可用性（缓存一次）：不可用就退回标量机器码，行为完全不变。
+// 不用 IsProcessorFeaturePresent(40)：旧系统上对 AVX2 有误报（返回 false）。
+// 直接查 CPUID.7.EBX[5] + XCR0 的 XMM/YMM 位（OS 真的开了 AVX 状态才可用）。
+static bool _cpu_has_avx2() {
+#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+	static int cached = -1;
+	if (cached < 0) {
+		int r[4] = { 0, 0, 0, 0 };
+		__cpuid(r, 1);
+		const bool avx = (r[2] & (1 << 28)) != 0;
+		const bool osxsave = (r[2] & (1 << 27)) != 0;
+		bool ok = false;
+		if (avx && osxsave) {
+			__cpuidex(r, 7, 0);
+			ok = (r[1] & (1 << 5)) != 0; // CPUID.7.EBX[5] = AVX2
+			ok = ok && ((_xgetbv(0) & 0x6) == 0x6);
+		}
+		cached = ok ? 1 : 0;
+	}
+	return cached != 0;
+#else
+	return false;
+#endif
+}
+
+} // namespace
+
+// ============================================================================
+// 位切片机器码编译器：把段表发射成直线函数（一相位一次调用）。
+//
+// 为什么不是「标量 JIT」：位平面下 64 台共享一条指令（每 64 位字并算 64 台），
+// 而 SWCircuitJit 是逐台标量机器码。实测位切片比逐台快 78~300 倍（metrics 改造三十五），
+// 所以「汇编化」只能是把**段表解释器**换成机器码，不能换回逐台。
+//
+// 与 eval_pass 的对应关系：同一张段表、同一顺序发射，语义逐位一致。
+// 差异只有两处：解释器的下标边界检查在编译期完成（越界项直接不发射）；
+// 活跃字列表只服务 partial 路径（编译产物固定走全字 0..words-1）。
+// ============================================================================
+class SWBitSliceJit {
+public:
+	~SWBitSliceJit() {
+#ifdef _WIN32
+		if (mem_) {
+			VirtualFree(mem_, 0, MEM_RELEASE);
+		}
+#endif
+	}
+
+	bool compile(const SWBitBatchEval &e, int32_t p_w, int32_t p_sc);
+
+	bool ok() const { return fn_ != nullptr; }
+	void run(int64_t *buf) const { fn_(buf); }
+	int32_t code_bytes() const { return (int32_t)code_.size(); }
+
+private:
+	std::vector<uint8_t> code_;
+	uint8_t *mem_ = nullptr;
+	void (*fn_)(int64_t *) = nullptr;
+};
+
+bool SWBitSliceJit::compile(const SWBitBatchEval &e, int32_t p_w, int32_t p_sc) {
+#ifdef _WIN32
+	const int32_t w = p_w;
+	const int32_t sc = p_sc;
+	if (w <= 0 || sc <= 0) {
+		return false;
+	}
+	const int32_t stride = w * 8; // 一个 slot 跨的字节数
+	auto off = [&](int32_t slot, int32_t word) { return slot * stride + word * 8; };
+	auto bad = [&](int32_t s) { return s < 0 || s >= sc; };
+
+	// 与 eval_pass 同源的表尺寸（只取用到的几张）
+	const int32_t seg_cnt = (int32_t)e.seg_kind.size();
+	const int32_t dst_size = (int32_t)e.seg_dst.size();
+	const int32_t s0_size = (int32_t)e.seg_src0.size();
+	const int32_t s1_size = (int32_t)e.seg_src1.size();
+	const int32_t n_size = (int32_t)e.seg_n.size();
+	const int32_t off_size = (int32_t)e.seg_off.size();
+	const int32_t const_size = (int32_t)e.seg_const.size();
+	const int32_t flat_size = (int32_t)e.src_flat.size();
+
+	SliceX64 g;
+	g.avx2 = _cpu_has_avx2();
+	g.code.reserve(64 * 1024);
+	for (int32_t seg = 0; seg < seg_cnt; ++seg) {
+		const int32_t kind = e.seg_kind[seg];
+		const int32_t base = e.seg_start[seg];
+		const int32_t end = base + e.seg_count[seg];
+		if (base < 0 || end > dst_size || end > s0_size) {
+			continue;
+		}
+		if (kind == 1) { // NOT
+			for (int32_t k = base; k < end; ++k) {
+				const int32_t ds = e.seg_dst[k];
+				const int32_t ss = e.seg_src0[k];
+				if (bad(ds) || bad(ss)) {
+					continue;
+				}
+				g.not_run(off(ss, 0), off(ds, 0), w);
+			}
+		} else if (kind == 2) { // AND
+			if (end > n_size) {
+				continue;
+			}
+			for (int32_t k = base; k < end; ++k) {
+				const int32_t ds = e.seg_dst[k];
+				if (bad(ds)) {
+					continue;
+				}
+				const int32_t ln = e.seg_n[k];
+				if (ln == 2) {
+					if (k >= s1_size) {
+						continue;
+					}
+					const int32_t as = e.seg_src0[k];
+					const int32_t bs = e.seg_src1[k];
+					if (bad(as) || bad(bs)) {
+						continue;
+					}
+					g.op3_run(off(ds, 0), off(as, 0), off(bs, 0), w);
+				} else if (ln == 1) {
+					const int32_t as = e.seg_src0[k];
+					if (bad(as)) {
+						continue;
+					}
+					g.copy_run(off(as, 0), off(ds, 0), w);
+				} else if (ln == 0) {
+					g.const_run(off(ds, 0), w, 0);
+				} else {
+					if (k >= off_size) {
+						continue;
+					}
+					const int32_t fo = e.seg_off[k];
+					if (fo < 0 || fo + ln > flat_size) {
+						continue;
+					}
+					const int32_t fs = e.src_flat[fo];
+					if (bad(fs)) {
+						continue;
+					}
+					// 与解释器同序：先整字写 s0，再逐项 and 回 dst（遇非法下标就停，已写部分保留）
+					g.copy_run(off(fs, 0), off(ds, 0), w);
+					for (int32_t j = 1; j < ln; ++j) {
+						const int32_t sps = e.src_flat[fo + j];
+						if (bad(sps)) {
+							break;
+						}
+						g.op3_run(off(ds, 0), off(ds, 0), off(sps, 0), w);
+					}
+				}
+			}
+		} else if (kind == 4) { // ALIAS
+			for (int32_t k = base; k < end; ++k) {
+				const int32_t ds = e.seg_dst[k];
+				const int32_t ss = e.seg_src0[k];
+				if (bad(ds) || bad(ss)) {
+					continue;
+				}
+				g.copy_run(off(ss, 0), off(ds, 0), w);
+			}
+		} else { // CONST
+			if (end > const_size) {
+				continue;
+			}
+			for (int32_t k = base; k < end; ++k) {
+				const int32_t ds = e.seg_dst[k];
+				if (bad(ds)) {
+					continue;
+				}
+				const int32_t v = (e.seg_const[k] != 0) ? -1 : 0;
+				g.const_run(off(ds, 0), w, v);
+			}
+		}
+	}
+
+	// 附加写目标：同一表达式服务的其余 slot 跟着主目标走
+	const int32_t xs_size = (int32_t)e.extra_start.size();
+	const int32_t xd_size = (int32_t)e.extra_dst.size();
+	const int32_t pri_size = (int32_t)e.primary.size();
+	if (xd_size > 0 && xs_size > e.expr_count && pri_size >= e.expr_count) {
+		for (int32_t i = 0; i < e.expr_count; ++i) {
+			const int32_t s = e.extra_start[i];
+			const int32_t e2 = e.extra_start[i + 1];
+			if (s == e2 || s < 0 || e2 > xd_size) {
+				continue;
+			}
+			const int32_t ps = e.primary[i];
+			if (bad(ps)) {
+				continue;
+			}
+			for (int32_t j = s; j < e2; ++j) {
+				const int32_t dds = e.extra_dst[j];
+				if (bad(dds)) {
+					continue;
+				}
+				g.copy_run(off(ps, 0), off(dds, 0), w);
+			}
+		}
+	}
+	if (g.avx_used) {
+		g.vzeroupper();
+	}
+	g.ret();
+
+	if (g.code.size() > 16u * 1024u * 1024u) {
+		return false; // 代码过大：宁可回退解释器，也不吃掉几十 MB 执行页
+	}
+
+	code_ = std::move(g.code);
+	// W^X 拆分（代码页 RX）见 SWCircuitJit 同款 TODO；这里整页 RWX 与现有 JIT 一致。
+	mem_ = (uint8_t *)VirtualAlloc(nullptr, (SIZE_T)code_.size(),
+			MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+	if (mem_ == nullptr) {
+		return false;
+	}
+	memcpy(mem_, code_.data(), code_.size());
+	fn_ = (void (*)(int64_t *))mem_;
+	return true;
+#else
+	(void)e;
+	(void)p_w;
+	(void)p_sc;
+	return false; // 位切片 JIT 只做 Windows x64（与 SWCircuitJit 一致）
+#endif
+}
+
+bool SWBitBatchEval::_jit_ready(int32_t w, int32_t sc) {
+	if (jit_off || jit_dead) {
+		return false;
+	}
+	if (jit_ && jit_w == w && jit_sc == sc) {
+		return true;
+	}
+	if (!uploaded || w <= 0 || sc <= 0) {
+		return false;
+	}
+	auto j = std::make_unique<SWBitSliceJit>();
+	if (!j->compile(*this, w, sc)) {
+		jit_dead = true; // 编译失败不每拍重试
+		return false;
+	}
+	jit_ = std::move(j);
+	jit_w = w;
+	jit_sc = sc;
+	return true;
+}
+
+int32_t SWBitBatchEval::get_jit_code_bytes() const {
+	return jit_ ? jit_->code_bytes() : 0;
+}
+
 
 // 把 Variant 里的 PackedInt32Array 拷进 std::vector（显式转换，理由同 SWExprEval::upload）
 static void _to_vec(const Variant &p_v, std::vector<int32_t> &r_out) {
@@ -100,7 +485,12 @@ PackedInt64Array SWBitBatchEval::eval(PackedInt64Array p_buf, int32_t p_words, P
 		wx = all_words.data();
 		wn = w;
 	}
-	eval_pass(buf, w, slot_cap, wx, wn);
+	// 全字模式走机器码（partial 活跃字仍是解释器：JIT 产物固定全字 0..words-1）
+	if (wn == w && _jit_ready(w, slot_cap)) {
+		jit_->run(buf);
+	} else {
+		eval_pass(buf, w, slot_cap, wx, wn);
+	}
 	return p_buf;
 }
 
@@ -305,7 +695,8 @@ Array SWBitBatchEval::tick_planes(Array p_planes, int32_t p_words, int32_t p_slo
 	PackedByteArray a_wact = p_planes[6];
 	PackedByteArray a_wdirty = p_planes[7];
 	PackedByteArray a_wchg = p_planes[8];
-	if (a_buf.size() < sc * w || a_wsnap.size() < sc * w ||
+	if (a_buf.size() < sc * w ||
+			(p_steady && a_wsnap.size() < sc * w) ||
 			a_dsnap.size() < reg_count * w || a_rq.size() < reg_count * w ||
 			a_rclk.size() < reg_count * w || a_rvalid.size() < reg_count * w ||
 			a_wact.size() < w || a_wdirty.size() < w || a_wchg.size() < w) {
@@ -316,7 +707,8 @@ Array SWBitBatchEval::tick_planes(Array p_planes, int32_t p_words, int32_t p_slo
 	int64_t *rq = a_rq.ptrw();
 	int64_t *rclk = a_rclk.ptrw();
 	int64_t *rvalid = a_rvalid.ptrw();
-	int64_t *wsnap = a_wsnap.ptrw();
+	// steady 关时 tick_raw 完全不碰 wsnap：不取 ptrw，避免每拍白拷一整份 buf
+	int64_t *wsnap = p_steady ? a_wsnap.ptrw() : nullptr;
 	uint8_t *wact = a_wact.ptrw();
 	uint8_t *wdirty = a_wdirty.ptrw();
 	uint8_t *wchg = a_wchg.ptrw();
@@ -337,9 +729,69 @@ Array SWBitBatchEval::tick_planes(Array p_planes, int32_t p_words, int32_t p_slo
 	return out;
 }
 
+// 整拍打包：两个相位（clk=0 / clk=1）在同一次跨语言调用里跑完。
+// 平面校验 / detach 与 tick_planes 同一套（steady 关时同样不碰 wsnap）。
+Array SWBitBatchEval::tick_beat(Array p_planes, int32_t p_words, int32_t p_slot_count,
+		bool p_steady, int32_t p_clk_slot) {
+	const int32_t w = p_words;
+	const int32_t sc = p_slot_count;
+	if (!uploaded || !regs_uploaded || w <= 0 || sc <= 0 || p_planes.size() < 9 ||
+			p_clk_slot < 0 || p_clk_slot >= sc) {
+		return p_planes;
+	}
+	PackedInt64Array a_buf = p_planes[0];
+	PackedInt64Array a_dsnap = p_planes[1];
+	PackedInt64Array a_rq = p_planes[2];
+	PackedInt64Array a_rclk = p_planes[3];
+	PackedInt64Array a_rvalid = p_planes[4];
+	PackedInt64Array a_wsnap = p_planes[5];
+	PackedByteArray a_wact = p_planes[6];
+	PackedByteArray a_wdirty = p_planes[7];
+	PackedByteArray a_wchg = p_planes[8];
+	if (a_buf.size() < sc * w ||
+			(p_steady && a_wsnap.size() < sc * w) ||
+			a_dsnap.size() < reg_count * w || a_rq.size() < reg_count * w ||
+			a_rclk.size() < reg_count * w || a_rvalid.size() < reg_count * w ||
+			a_wact.size() < w || a_wdirty.size() < w || a_wchg.size() < w) {
+		return p_planes;
+	}
+	int64_t *buf = a_buf.ptrw();
+	int64_t *dsnap = a_dsnap.ptrw();
+	int64_t *rq = a_rq.ptrw();
+	int64_t *rclk = a_rclk.ptrw();
+	int64_t *rvalid = a_rvalid.ptrw();
+	int64_t *wsnap = p_steady ? a_wsnap.ptrw() : nullptr;
+	uint8_t *wact = a_wact.ptrw();
+	uint8_t *wdirty = a_wdirty.ptrw();
+	uint8_t *wchg = a_wchg.ptrw();
+
+	const int32_t cbase = p_clk_slot * w;
+	for (int32_t x = 0; x < w; ++x) {
+		buf[cbase + x] = 0;
+	}
+	tick_raw(buf, dsnap, rq, rclk, rvalid, wsnap, wact, wdirty, wchg, w, sc, p_steady);
+	for (int32_t x = 0; x < w; ++x) {
+		buf[cbase + x] = -1;
+	}
+	tick_raw(buf, dsnap, rq, rclk, rvalid, wsnap, wact, wdirty, wchg, w, sc, p_steady);
+
+	Array out;
+	out.resize(9);
+	out[0] = a_buf;
+	out[1] = a_dsnap;
+	out[2] = a_rq;
+	out[3] = a_rclk;
+	out[4] = a_rvalid;
+	out[5] = a_wsnap;
+	out[6] = a_wact;
+	out[7] = a_wdirty;
+	out[8] = a_wchg;
+	return out;
+}
+
 // 裸指针版整拍：组级胶水一次跨语言调用里对多条子电路连跑两遍时用。
 // 逻辑与上面的 tick_planes 完全同一份（不要在这里另改语义）。
-void SWBitBatchEval::tick_raw(int64_t *buf, int64_t *dsnap, int64_t *rq, int64_t *rclk,
+bool SWBitBatchEval::tick_raw(int64_t *buf, int64_t *dsnap, int64_t *rq, int64_t *rclk,
 		int64_t *rvalid, int64_t *wsnap, uint8_t *wact, uint8_t *wdirty,
 		uint8_t *wchg, int32_t p_words, int32_t p_slot_count, bool p_steady) {
 	const int32_t w = p_words;
@@ -427,8 +879,18 @@ void SWBitBatchEval::tick_raw(int64_t *buf, int64_t *dsnap, int64_t *rq, int64_t
 		}
 	};
 
+	// ---- 组合求值：全字模式走机器码，partial（steady 跳过字）走解释器 ----
+	// JIT 产物是把段表展开成直线指令，一相位一次调用；解释器仍是语义参照。
+	auto combo_eval = [&]() {
+		if (wn == w && _jit_ready(w, sc)) {
+			jit_->run(buf);
+		} else {
+			eval_pass(buf, w, sc, wx, wn);
+		}
+	};
+
 	apply_q();
-	eval_pass(buf, w, sc, wx, wn);
+	combo_eval();
 	if (p_steady) {
 		mark_changed();
 	}
@@ -471,7 +933,7 @@ void SWBitBatchEval::tick_raw(int64_t *buf, int64_t *dsnap, int64_t *rq, int64_t
 		wx = work_words.data();
 		wn = (int32_t)work_words.size();
 		apply_q();
-		eval_pass(buf, w, sc, wx, wn);
+		combo_eval();
 		if (p_steady) {
 			mark_changed();
 		}
@@ -484,4 +946,5 @@ void SWBitBatchEval::tick_raw(int64_t *buf, int64_t *dsnap, int64_t *rq, int64_t
 			wdirty[x] = 0;
 		}
 	}
+	return changed;
 }

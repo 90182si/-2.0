@@ -8,14 +8,18 @@ extends GutTest
 #      两个都没踩到就保持原走法。
 #   6. 按住 Ctrl 放在已有元件的格子上 = 拆旧件 + 放新件 + 电路更新（不再落不下）；
 #      拖电线遇到挡路建筑时也照抢，不再绕隧道。
-#   7. 预览线正穿过另一条电线 → 相交那一格换成电线桥梁：两条线各自连通，
-#      而且互不相干（两根独立 net）。
+#   7. 预览线正穿过**另一种**电线（电线A 遇上电线B）→ 相交那一格换成电线桥梁：
+#      两条线各自连通，而且互不相干（两根独立 net）。
+#   7b. 同种电线垂直压过去只是 KEEP（四向本就连通，换桥反而把同一根线拆成两截）；
+#      起点就压在已有同种电线上时尤其重要：起点必须保留，不能拆掉重铺
+#      （拆一根线要把它所在的整条电路删掉重建，大存档里就是卡死）。
 #   8. 拐点那一格压着任何元件（这里用真实电线）→ 预览变红，松手什么都不放。
 #   9. 拖拽中按 ESC → 这一笔作废：预览立刻收掉，松手不再落子（按键要被吃掉）。
 # 跑法：godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_wire_drag_place -gexit
 
 const HARNESS_SCRIPT := preload("res://test/circuit/circuit_test_harness.gd")
 const WIRE_DEF: SWBuildDefine = preload("res://res/电线A.tres")
+const WIRE_B_DEF: SWBuildDefine = preload("res://res/电线B.tres")
 const BLOCK_DEF: SWBuildDefine = preload("res://res/灯泡.tres")
 const SWITCH_DEF: SWBuildDefine = preload("res://res/开关.tres")
 const PLAN := preload("res://view/hold/sw_wire_drag_plan.gd")
@@ -242,13 +246,13 @@ func test_ctrl_drag_replaces_blocking_build() -> void:
 	assert_true(blocker.bIsToBeRemoved(), "被顶掉的旧元件没标记成待删除")
 	assert_same(_net_at(_w(a)), _net_at(_w(b)), "拆了旧件之后这条线没接起来")
 
-# 7) 相交换桥梁：先埋一条竖线，横着拖过去，相交那一格换成电线桥梁，
-#    两条线各自连通而且互不相干（桥的 v_net / h_net 是两根 net）
+# 7) 相交换桥梁：先埋一条**另一种**（电线B）竖线，横着拖电线A 过去，
+#    相交那一格换成电线桥梁，两条线各自连通而且互不相干（桥的 v_net / h_net 是两根 net）
 func test_drag_across_existing_wire_makes_a_bridge() -> void:
 	await _boot()
 	var mid := BASE_CELL + Vector2i(40, 40)
 	for dy in range(-1, 2):
-		var v:SWBuildItemDefine = SWDefine.SWBuildCreator(_w(mid + Vector2i(0, dy)), WIRE_DEF, 0)
+		var v:SWBuildItemDefine = SWDefine.SWBuildCreator(_w(mid + Vector2i(0, dy)), WIRE_B_DEF, 0)
 		assert_true(_build.build_manager.addBuild(v), "竖着的电线没能入图")
 	var a := mid + Vector2i(-3, 0)
 	var b := mid + Vector2i(3, 0)
@@ -272,6 +276,64 @@ func test_drag_across_existing_wire_makes_a_bridge() -> void:
 	assert_same(horiz, horiz_end, "横线被桥截成了两截")
 	assert_same(vert_a, vert_b, "竖线被桥截断了")
 	assert_not_same(horiz, vert_a, "桥把两条线并成了一根 net，等于相交导通了")
+
+# 7b) 起点就压在已有同种电线上（最常见的手势）：起点保留成电线，不拆不重铺，
+#     新拉的线接进同一根 net —— 曾经的「起点是电线就卡死」回归
+func test_start_on_existing_same_wire_is_kept() -> void:
+	await _boot()
+	var a := BASE_CELL + Vector2i(60, 40)
+	#起点埋一根竖着的同种电线（真实接线就是竖线，从它中间往横里拉）
+	for dy in range(-1, 1):
+		var v:SWBuildItemDefine = SWDefine.SWBuildCreator(_w(a + Vector2i(0, dy)), WIRE_DEF, 0)
+		assert_true(_build.build_manager.addBuild(v), "起点电线没能入图")
+	var origin = harness.get_build(_w(a))
+	assert_not_null(origin, "起点电线没入图")
+	var b := a + Vector2i(4, 0)
+	var plan : Dictionary = _hold_plan(a, b)
+	assert_true(bool(plan["valid"]), "起点是电线也能接着拖：%s" % str(plan["reason"]))
+	assert_eq(plan["kinds"][0], PLAN.PlaceKind.KEEP, "起点应当 KEEP，不能被规划成桥拆掉")
+	assert_eq(_hold.finish_wire_drag(), 5, "起点保留，其余 4 格照放")
+	await _settle()
+	var now = harness.get_build(_w(a))
+	assert_true(now is SWBuildWire, "起点那根电线被换成了别的东西（桥？）")
+	assert_same(now, origin, "起点被拆掉重铺过")
+	assert_true(_build._pendingReplacedBuilds.is_empty(), "起点不该走进替换善后")
+	assert_same(_net_at(_w(a)), _net_at(_w(b)), "新拉的线没接进起点那根线")
+
+# 7c) 鼠标按在电线上还没拖出去：预览第一次计算就是 from == to，必须立刻出结果。
+#     同种电线 → KEEP；另一种电线 → 非法红线。单格 BLOCKED 曾在规划里死循环。
+func test_press_on_wire_without_dragging_terminates() -> void:
+	await _boot()
+	var a := BASE_CELL + Vector2i(80, 40)
+	for dy in range(-1, 1):
+		var v:SWBuildItemDefine = SWDefine.SWBuildCreator(_w(a + Vector2i(0, dy)), WIRE_DEF, 0)
+		assert_true(_build.build_manager.addBuild(v), "起点电线没能入图")
+	_hold.begin_wire_drag(a)
+	var same_plan: Dictionary = _hold.get_wire_drag_plan()
+	assert_true(bool(same_plan["valid"]), "同种电线上按下应当合法：%s" % str(same_plan["reason"]))
+	assert_eq(same_plan["kinds"][0], PLAN.PlaceKind.KEEP, "按下不拖时同种电线保持 KEEP")
+	_hold.cancel_wire_drag()
+	#另一种电线当起点：按下即判非法，绝不能挂住
+	var b := BASE_CELL + Vector2i(80, 50)
+	var foreign:SWBuildItemDefine = SWDefine.SWBuildCreator(_w(b), WIRE_B_DEF, 0)
+	assert_true(_build.build_manager.addBuild(foreign), "另一种电线没能入图")
+	_hold.begin_wire_drag(b)
+	var other_plan: Dictionary = _hold.get_wire_drag_plan()
+	assert_false(bool(other_plan["valid"]), "另一种电线占着起点，按下应当判非法")
+	_hold.cancel_wire_drag()
+
+# 7d) 定义资源的另一个实例（存档 / 运行时重建）也要认成同种电线：
+#     按定义名比，不能按 Resource 引用比（引用不等 → 起点变桥 → 拆线重铺）
+func test_same_wire_with_duplicated_define_is_kept() -> void:
+	await _boot()
+	var a := BASE_CELL + Vector2i(100, 40)
+	var dup:SWBuildDefine = WIRE_DEF.duplicate() as SWBuildDefine
+	assert_eq(dup.buildName, WIRE_DEF.buildName, "副本定义名应当相同")
+	var v:SWBuildItemDefine = SWDefine.SWBuildCreator(_w(a), dup, 0)
+	assert_true(_build.build_manager.addBuild(v), "带副本定义的电线没能入图")
+	var plan : Dictionary = _hold_plan(a, a + Vector2i(3, 0))
+	assert_true(bool(plan["valid"]), "同种电线应当算通：%s" % str(plan["reason"]))
+	assert_eq(plan["kinds"][0], PLAN.PlaceKind.KEEP, "定义实例不同但名字相同，仍是同种电线")
 
 # 8) 拐点那一格压着真实电线：预览变红，松手什么都不放
 func test_corner_on_existing_wire_turns_preview_red() -> void:

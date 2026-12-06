@@ -907,7 +907,7 @@ P3（改造十三）已把方向链推送事件化，但 `_step_io_ents` 第二�
 ### 架构变更
 
 - `layers/build/sw_build_layer_system.gd`：删占位 `CLOCK_GAP_USEC`，新增分派口径——
-  - 常量 `CLOCK_DISPATCH_HZ=30.0`（相位/批量分界）、`CLOCK_BATCH_GAP_USEC=31250`（高频档固定闸门≈32Hz，比 30Hz 密一点抵 60fps 帧量化）、`CLOCK_MAX_HZ=100000.0`（上限 100kHz）。
+  - 常量 `CLOCK_DISPATCH_HZ=30.0`（相位/批量分界）、`CLOCK_BATCH_GAP_USEC=31250`（高频档固定闸门≈32Hz，比 30Hz 密一点抵 60fps 帧量化）、`CLOCK_MAX_HZ=100000.0`（上限 100kHz；后续提到 100MHz，见改造三十一）。
   - 字段 `clk_gap_usec=16667`（默认 30Hz）/`_clock_hz=30.0`/`_cycles_per_step_f=1.0`/`_cycle_acc=0.0`。
   - `set_clock_hz(hz)`：clampf(1,1e5)；≤30Hz→`clk_gap_usec=round(1e6/(2hz))`+每次 1 拍；>30Hz→`clk_gap_usec=31250`+每次 `hz/30` 拍。`get_clock_hz()`/`get_cycles_per_step()=maxi(1,int(_cycles_f))`/`_take_cycles()`（浮点拍数累加零头器取整，45Hz=1.5 拍/次→1,2 交替 90 次=135，不永远少算）。
   - `tick()` 闸门改 `clk_gap_usec`；`buildSignalsChanged(seeds,true,false,cycles)` 第 4 参 `cycles=_take_cycles()`（高频档批量走 `_expr_advance→run_ticks`，整段循环留 C++）。
@@ -1065,3 +1065,780 @@ IO 位平面组 `SWIoBatch.tick()` 此前仍 GDScript 逐子电路 `bb.tick()` +
 - **验证**：`test/circuit/test_des_sparse.gd` **6/0**（场景 1MCU+2 活跃 LED 链+20 远隔空闲 LED，每台自时钟 period2）：①自时钟 DES 活跃链 vs 同步 40 拍耦合通路逐位一致；②门控收益 `gated_ticks=795 < ungated=1985`、`795 < 全对齐1840`（**省 57%**）、`gated_items=17/23`（17/20 空闲 LED 停振，3 个因 blink 寄存器仍振荡未门控）、overflow=0。**变异**（下降沿 `item.gated=true` 改 `pass` 永不门控）→ **3/3**（门控计数/减算/低于全对齐三断言挂），证明收益断言钉死门控行为。还原后 sparse 6/0 + parity 9/0（D2 不破坏 D1 全局时钟路径）。
 - **诚实收益边界**：门控收益**只在稀疏场景**（大量物品输入恒定达稳态）。密集活跃链每台每拍都变→永不门控→无收益（D1 已证 ratio≈1.06）。混频（不同 clock_period）慢物品按自己周期算、不被最快物品拖着每拍算，是另一收益维度（本测试 period 统一为 2 未单独量化混频，留 D3 集成时观测）。
 - **结论**：D2 兑现异步核心收益——稀疏场景门控省 57% 求值。内核仍独立未接实体层（默认不影响游戏）。**用户决定（m06419）：保留内核+同步路径，不做 D3/D4 活循环迁移**——密集主场景 114 LED 异步无收益（ratio≈1.06），半拍→整拍重构风险大；DES 内核作为已验证可选模块留存，稀疏/混频场景将来需要时再启用。异步 DES 重构至此收尾（D0/D1/D2 完成，D3/D4 经用户权衡搁置）。
+
+## 改造二十七：子线程 JIT 仿真 S0+S1（SWCircuitRunner + 46 电路逐拍对拍，未接线）
+
+- **动机**：`docs/子线程JIT电路仿真实施方案.md`。实测瓶颈不在求值（纯电路求值 12 µs/拍 = 0.23%），而在 GDScript 记账（io 相位 1712 µs + 方向链 2876 µs）。落点是「**记账下沉 + 线程解耦**」，JIT 只是下沉后的求值引擎，不是优化项。
+- **S0 落地**（`gdext/src/sw_circuit_runner.{h,cpp}`，类 `SWCircuitRunner`）：
+  - `start(jit, chunk, gap_us, max_outputs)` 把机器码与会话内存镜像到子线程私有的 `VirtualAlloc` 区，`std::thread` 全速跑 `run(chunk)`；`stop()` = 置位 + `notify_all` + `join`，析构兜底（否则进程退出时 `std::terminate`）。
+  - 输出发布：`seq_` 奇数=正在写 / 偶数=稳定；主线程 `get_led_snapshot()` 最多重试 8 次，撕裂时回退上一帧缓存，**首次撕裂退化为不校验 seq 的尽力读**（不能返回空数组，否则调用方 `snap[0]` 越界）。
+  - 输入提交：`submit_inputs()` 只写非活跃那份（带 `in_dirty_` 标记），子线程在每个 chunk 开头才翻转 `in_active_` —— 主线程永远不写子线程正在读的内存。
+  - 另提供 `step_main(n)`（主线程同步推进，无子线程）与 `freeze_state()`（状态镜像）。
+- **S1 落地**（JIT 语义与 `SWSignalEvalCPU` 逐拍对齐，`gdext/src/sw_circuit_jit.cpp`）：
+  - **`qhist` 区（2×reg_count）**：生产引擎 slot 表是 cur/prev 每拍 swap、寄存器锁存只写「当前」那块，所以 `_run_gates` 读到的 `cur[q]` 是**两拍前**的 Q。JIT 只有一块 slot 区，必须显式维护两份历史、按相位号选；否则 Q 翻转后下一拍下游立即跟着翻（实测 led 从第 3 相位起 229 个 slot 分叉）。
+  - **`lclk` 区（reg_count）**：CPU 的 `reg_state[i*2+1]` 记的是**锁存那一刻**的 clk（重算之前），不是相位末快照。若拿 `prev[c]` 代替，`q_changed` 触发的组合重算会改写 clk 网（mcu 的 slot0 是反馈时钟 `!Q2`），下一个相位多出/少掉一个上升沿 —— mcu 从第 2 拍起分叉。
+  - **偏移铁律**：`st_lclk`/`st_qhist` 都是**相对 buf 的偏移**，而 `FSTAT = FG + st_stat`。在 `FSTAT` 上再叠这两者会越界踩 inp/out/param（踩了两次，第二次表现为首个电路 AV 崩溃 `rip_off=10123 fault=region+0x4132`）。
+  - **`odata == 0` 放开**：存档里常见「无输出端口」的中间电路。out 区永远留 `odata+8` 字节（`d_param = d_out + odata + 8`），odata=0 仍有 8 字节余量，不该当编译错误——否则 46 个电路里有 11 个被拦在门外（`JIT compile err=47`）。
+- **验证**：
+  - `test/circuit/test_jit_parity.gd`（GUT，**2 用例 / 7 断言 / 3.5 s**）：遍历 `test/data/saves/` 全部 **18 个 .swcir / 46 个电路**，每个跑 **32 拍**逐 slot + 输出对拍 `SWSignalEvalCPU`，**零差异**；另一条守 `run(n)` 与 `run_phases(2n)` 两条推进路径等价。护栏 `checked > 40`，样本掉出去会直接报红。
+  - 一次性探针（收尾已删）：同一批 46 个电路跑 **64 拍 + 每 4 拍抖动非时钟输入**，**46/46 PASS**；mcu 单电路 64 相位逐相位 `diffs=0`。
+  - `test/circuit/manual_sw_circuit_runner.gd`（手动 `-s` 跑，**38 项断言 0 fail**）：100 万拍 182.6 ms → **547 万拍/秒**（120 门/3 寄存器/1 计数器，chunk=1000）；主线程读快照 **0.533 µs/次**（375 万次读，无撕裂、无空数组）；`stop()` 幂等、停后不再推进。
+  - **任意切片等价**：`run(999)+run(1)`、`run(7)+run(1)+run(992)`、`run(3)×4+run(988)` 与 `1000×run(1)` 全 state 零差异 —— lclk 修好后 **S0 时期「中间刀必须偶数」的硬约束已解除**（旧结论作废）。
+- **诚实收益边界**：S0/S1 只证明「JIT 求值 + 寄存器沿语义与 GDScript 逐拍零差异」。**io 相位记账与方向链记账仍在 GDScript**（S2/S3 未做），且未接任何实体层——当前对游戏频率**零影响**。1000 门以上带寄存器的电路仍受 0.5 ns/门取指带宽限制（方案 §2.1），本阶段不承诺提速。
+- **回退**：`SWCircuitRunner` 是独立新类，未接线、无开关，不 new 即完全回到原路径。
+
+## 改造二十八：子线程 JIT 仿真 S2——io 相位记账下沉 `tick_beat`（默认关灰度）
+
+- **动机**：S0/S1 只把求值搬进原生，io 相位记账（p1 逐台写 clk + 组求值 / p2 逐台读输出刷色 / io_low 落低再求值）仍是 GDScript 逐台循环。方案 §6 给 S2 定的验收是「88 台每拍 ≤ 12 µs 求值 + 记账，整体不再有 GDScript 逐台」。
+- **落地**：
+  - **C++（`gdext/src/sw_io_batch_glue.{h,cpp}`）**：新增 `tick_beat(args)` —— 一次跨语言调用完成「写 clk（任意 bit，`bit>>6` 选字）→ 全组求值（级联≤12 / 环收敛≤6）→ 读 `data_out` + `led_out_0..2`」。核心的 `_tick_all(...)`（求值 + 收敛）与 `_collect_planes(...)`（9×subs 平面校验 + ptrw detach）从 `tick_group` 抽出，**两条入口语义只有一份**。返回 `[ok, ret(2n), 9*subs 平面]`；校验全在写平面之前完成，失败时平面没被动过，回退安全。
+  - **GDScript（`circuit/sim/sw_io_batch.gd`）**：`tick_beat(bits, leds, clk)` 包装 + `beat_ready()` 预检 + `_ensure_beat_names()`（名字→平面基底表，按 `gen` 失效）。名字序 0=clk(输入) 1=data_out 2..4=led_out_0..2。顺带修掉既有缺陷：`setup()` 漏清 `_in_flat`/`_out_flat`/`gen`，同组重新 setup 后会拿旧槽位下标写新平面。
+  - **实体层（`entity/sw_entity_layer_system.gd`）**：`io_beat_native_enabled`（默认 false）灰度；`_io_beat_build()` 按 `_dir_gen` 缓存台→组拓扑（含 `beat_ready()` 预检）；`_io_beat_p1p2()`（逐组 tick_beat → 逐台回写 data_out/颜色/beat_ticks/trace）；`_io_beat_low()`（clk=0 + 求值）。**p3（推右邻 led_in）留在 GDScript**，从 `_step_io_ents` 抽成 `_io_push_ledin()` 供两条路径共用——它读实体层 `_occupied` 拓扑、且必须等**所有组**算完才能推。
+- **为什么只下沉 p1+p2**：逐组「写 clk + 求值」安全的前提是「组间没有输出→输入连接」（不同模板互不接线）；p3 的 din 来自 `_occupied.get(左邻)`，是实体层拓扑，搬进 C++ 需要把占格表也镜像过去。
+- **验证**：`test/circuit/test_io_beat_native.gd` **4 用例 / 39 断言 / 0 fail**：类与 `tick_beat` 存在；原生**真 engaged**（`perf_io_beat_native > 0`，防对拍空转）；4 台 24 拍逐拍对拍 `data_out`/`input_west_*`/`led_out_*`/`led_color`/`beat_ticks`；**72 台跨 64 位字边界**（bit 64..71 落第二字）8 拍对拍。回归 `io_batch_parity,io_cascade_batch,io_refresh_event,io_native_glue,io_clock_hz,io_dir_port,io_fast_forward,io_custom_name,io_port_order,robot_led_mcu,circuit_led,des_parity,des_sparse` 全 PASS（顺带修掉 `test_robot_led_mcu.gd` 里过时的 `version == 3` 断言，实际已是 4）。
+- **实测（headless，合成 1 MCU + n LED，µs/拍，300 拍均值）**：
+
+| 规模 | 配置 | 整拍 total | io_high | io_low | p1 | p2 | p3 |
+|---|---|---|---|---|---|---|---|
+| 60 LED | 线上默认 | 2586.1 | 567.8 | 286.0 | 271.9 | 188.2 | 102.8 |
+| 60 LED | 原生整拍 | 1695.7 | 184.4 | 54.4 | 57.0 | 36.7 | 87.0 |
+| 60 LED | 原生整拍+方向原生 | **555.7** | 169.4 | 46.3 | 49.3 | 35.0 | 82.2 |
+| 40 LED | 线上默认 | 1410.8 | 316.6 | 157.0 | 155.9 | 104.7 | 53.4 |
+| 40 LED | 原生整拍+方向原生 | **494.0** | 146.5 | 50.6 | 53.6 | 27.6 | 62.2 |
+| 10 LED | 线上默认 | 582.1 | 143.9 | 79.9 | 81.2 | 40.6 | 18.7 |
+| 10 LED | 原生整拍+方向原生 | **233.5** | 69.8 | 41.5 | 43.9 | 8.3 | 15.0 |
+
+  - **io 记账（io_high + io_low）**：60 LED **853.8 → 215.7 µs/拍（−75%）**；40 LED 473.6 → 197.1（−58%）；10 LED 223.8 → 115.2（−49%）。其中 p1 −82% / p2 −81% / io_low −84%（60 LED）。
+  - **整拍**：60 LED **−78.5%**、40 LED −65.0%、10 LED −59.9%（均为「原生整拍 + 原生方向链」叠加 vs 线上默认）。
+  - **固定开销拆分**（一次性探针，收尾已删；每次 `tick_beat` 调用）：MCU 组（3 子电路/slots=2）拼装 6.1 + C++ 调用 6.8 + 平面回写 11.4 = 24.3 µs；LED 组（1 子电路/**slots=1012**）拼装 3.9 + 调用 10.4 + 回写 5.2 = 19.5 µs。**每拍 2 次调用 ≈ 88 µs 固定成本**，其中 GDScript 侧拼装+回写 ~42 µs、C++ 侧（含 9×1012 平面 `ptrw` 的 COW 拷贝）~34 µs，纯求值只占小头。
+- **诚实收益边界**：**方案 §6 给 S2 定的「88 台每拍 ≤ 12 µs」没有达成**——60 LED 时 io 记账仍有 216 µs。差距是结构性的，三块都在 GDScript 侧：
+  1. **p3 推右邻（82 µs @60LED，现为 io 内最大单项）**：依赖实体层 `_occupied` 拓扑和每台的 `data_out`，且跨组必须等所有组算完；
+  2. **逐台回写实体（35 µs）**：`data_out`/`led_color`/`beat_ticks`/trace 是 per-entity 的 GDScript 状态，60 台 × ~7 次属性读写；
+  3. **每次调用的拼装 + COW（~88 µs/拍，与台数几乎无关）**：9×subs 张平面每次都要 GDScript 建数组、C++ `ptrw` 又要 COW 一份（LED 模板 slots=1012 → 9×8 KB/次）。
+  要到 12 µs 量级需要把**平面所有权移进 C++**（setup 时绑一次、之后只报变化位）并把**实体镜像 + 左邻下标表**也下沉（即 S2' 与 S3 合并做）；本轮不做，因为那要求占格表与实体状态双份镜像，风险量级远大于本轮。
+- **S2' 第一步（平面搬运集中化）**：九张平面原来在 `SWIoBatch` 里逐个 `bb.buf = out[...]` 搬（从外部访问是动态属性查表）。改为 `SWBitBatch.append_planes(planes, steadies, idx)` / `take_planes(out, base)` 两个类内方法：类内属性已带类型，是静态访问；`tick()` 与 `tick_beat()` 两条路径共用。`planes` 也改成先 `resize(9*批次)` 再按下标写，省掉 18 次 `append` 扩容。
+  - **效果**（60 LED，原生整拍+方向原生叠加）：io 记账 **215.7 → 188.1 µs/拍**（−13%），其中 p1 49.3 → 41.2、io_low 46.3 → 37.6；整拍 **555.7 → 488.9 µs/拍（vs 线上默认 1933.5，−74.7%）**。40 LED 整拍 494.0 → 380.9（−22.9%）、io 197.1 → 150.9；10 LED io 115.2 → 99.0。固定开销从 ~88 降到 ~66 µs/拍。
+  - 对拍不变量：`io_beat_native` 4 用例 39 断言 + `io_native_glue` 4 用例 62 断言 + `io_batch_parity` 3 用例 8 断言 全 PASS。
+  - **完整平面所有权转移（`glue.bind_planes` 一次、之后不带平面）经评估不做**：GDScript 侧的位读写（`set_input` / `output_level` / p3 / 方向链写回）都是直接的 PackedArray 下标访问，若平面只在 C++ 手里，每次访问都变成了跨语言调用，反而变慢。真正可行的是把**整个拍**（p1+p2+p3+方向链写回 + 脏集合）连同实体镜像一起下沉——即“实体镜像下沉”，量级等同重写一套 io 引擎，另立阶段做。
+- **测量噪声提示**：合成场景单次跑 300 拍，偶发档位会被机器负载抬高（本轮见过 60LED combo 整体翻倍、10LED beat 整体翻倍，重跑即恢复正常）；对比结论只看同一次运行内的相对关系，别拿不同次的绝对值抿。
+
+- **回退**：`io_beat_native_enabled = false`（默认）即完全回到逐台路径，两条路径不混跑（混跑会让环电路多求一次值）。`SWIoBatch.tick()` 的原生路径（`io_native_glue_enabled`）不受影响。
+- **工具修正**：`test_perf_profile_scene.gd` 的 `test_profile_gather_scaling` 原先用 `_has_scene()`（要求 `_robot_scene.json`）当门槛，沙箱模式下永远跳过、测不出数；改为只要求 led/mcu 两个电路包的 `_has_circuits()`，并新增 `combo`（原生整拍 + 原生方向链）一列。
+
+---
+
+## 改造二十九：子线程 JIT S3——方向链写回塌成一次类内调用（默认关灰度）
+
+**背景（为什么 S3 不能接着用 S2 的招）**
+
+改造二十四已把方向链的「读发送方输出位 + 与上次推值比对 + 收集变更」下沉进 `SWDirLinkGlue::scan`（C++ 持久 SoA，sent 缓存也在 C++ 里）。但 C++ 只负责**扫**，写回仍旧是 GDScript 逐 link 四步：
+
+```
+before = read_input_level(o, nm)      # is_instance_valid + bundle 取属性 + has_method("input_level") 反射
+_write_dir_in(o, nm, lv)              # batch_grp 分支 + has_method("set_input") + set_input（_lvl 两次字典操作 + 平面位写）
+sent[idx] = [lv, o.get_instance_id()]  # 每 link 一个新 Array
+if read_input_level(o, nm) != before: _mark_io_dirty(o)
+```
+
+**先量再改**：写临时探针把 `_step_dir_links_native` 拆成 collect / scan / write 三段（`io_perf_split` 开时计时，计数器 `perf_dir_collect_us / perf_dir_scan_us / perf_dir_write_us` 留在代码里作诊断）。60 LED 合成场景、300 拍均值：
+
+| 段 | 耗时 | 说明 |
+|---|---|---|
+| collect（收集发送方整字） | 31.5 µs/拍 | 每相位 6 个（组×输出名）键，`output_words` 每键新分配一张数组 |
+| scan（C++ 抽位比对） | 3.2 µs/拍 | 已下沉，占比可忽 |
+| **write（逐 link 写回）** | **164~188 µs/拍** | 每相位只有 10 条 link 真变 → **单条 ~9.4 µs** |
+
+结论很直白：扫描已经不在 GDScript 了，**剩下的全在写回的四步反射与装箱里**（其中 `read_input_level` 1.4 / `_write_dir_in` 2.4 / `_mark_io_dirty` 0.8 / `sent` 分配 ~1，探针 `sys.call` 加点虚高）。
+
+**落地**
+
+1. **`SWIoSlot.push_input_raw(name, level) -> bool`**：把「写前读 → 写 → 写后读」塌成一次类内调用，同时返回「电平真变没变」。语义与 `read_input_level` 前后比对逐位一致：
+   - 没写过的口，调用方眼里的现值是 0（`changed = (not has and v != 0) or (has and _lvl[name] != v)`）；
+   - `_lvl` 缺名且 `v == 0` 时**仍写平面**但报「没变」——保留 `_seed_bit` 种子电平归一化（`set_input` 注释里那条坑）。
+2. **写回拆快/慢两径**：`_dir_link_meta` 追加第 6 项 `io_slot`；收发双方都是批量 IO 台（`batch_grp == null and bundle == io_slot`）走 `push_input_raw`，机器人方向口等非批量台仍走原 `read_input_level + _write_dir_in` 逐位写法。
+3. **collect 内联**：`_collect_dir_sender_words` 不再每键调 `output_words`（新分配 + `int()` 装箱），直接「按字 OR 各子电路段」写进成员缓冲 `_dir_words`（字数不变时零分配，建台/拆台才 `resize`）。
+4. **不再回写 `e.dir_sent` 镜像**：C++ 侧才是权威 sent（`scan` 乐观更新）。GDScript 这份保持陈旧最多导致**多推一次同值**（`push_input_raw` / `set_input` 内部早退）。但「陈旧镜像恰好等于当前输出值、而接收方手里不是那个值」会漏推，所以切回逐 link 路径时由 `_dir_native_was_on` 一次性清空 `e.dir_sent`（`_dir_sent_of` 重建 `[-1, 0]` → 首推必写）。
+
+**实测**（60 LED 合成一排 1 MCU + 60 LED，300 拍均值）
+
+| 项 | S3 前 | S3 后 |
+|---|---|---|
+| 单条变更 link 写回 | ~9.4 µs | **~3.6 µs** |
+| dir 两相位合计（探针，同口径） | ~200 µs/拍 | **~100 µs/拍（−50%）** |
+| 　其中 write | 164~188 | **72** |
+| 　其中 collect | 31.5 | **25.5** |
+| 　其中 scan | 3.2 | 3.1 |
+
+正式 profile（`test_profile_gather_scaling`，同一次运行内对比，µs/拍）：
+
+| 场景 | dir_high+dir_low | 整拍合计 |
+|---|---|---|
+| 60 LED 默认（逐 link） | 1110.2 | 1777.7 |
+| **60 LED 方向原生（S3 后）** | **104.4** | **759.9** |
+| 60 LED combo（方向原生 + 原生整拍） | 106.9 | **360.7（vs 同 run 默认 −79.7%）** |
+| 40 LED 默认 → S3 后 | 755.2 → 81.9 | 1233.0 → 294.0（combo） |
+| 10 LED 默认 → S3 后 | 224.4 → 45.8 | 423.1 → 177.9（combo） |
+
+> S3 之前的原生 dir 数字（改造二十四实测，60LED 两相 209.9）来自另一次运行，跨 run 绝对值不可比（噪音可达 ±50%），所以「S3 前 → 后」只用上面探针那组同口径数据。
+
+**剩余结构（60 LED combo，dir 107 µs/拍）**：write 72（20 条变更 × ~3.6）/ collect 25.5 / scan 3.1 / 派发与守卫少许。
+
+**为什么不继续把写回沉进 C++**：写回需要平面，而平面一旦跨语言传就得 `ptrw` detach + 9×subs 张打包/解包（S2 实测 ~16 µs/相位 = 32 µs/拍），换掉 72 µs 的写回只净赚 ~40 µs，还把「平面身份」搅进第三处（`tick` / `tick_beat` / dir）。真正的解仍是**整拍 + 实体镜像一起下沉**，与 S2' 的结论一致。
+
+**回退**：`dir_native_enabled = false`（默认）→ 完全回逐 link 路径；两路径切换时自动清 sent 镜像，不会漏推。
+
+**对拍/回归**：`dir_event_driven / dir_gather / dir_multi_bit / dir_native_glue / dir_wire`（其中 `test_dir_native_glue` 直接比对原生与逐 link 两条路径的逐位结果）+ `io_*` 10 个 + `robot_led_mcu / des_parity / des_sparse / jit_parity / gdext_smoke`，共 **20 个文件 773 断言全 PASS**。
+
+---
+
+## 改造三十：整拍 + 实体镜像一起下沉（S2'+S3 合并，默认关灰度）
+
+**动机**
+
+改造二十八（S2）和改造二十九（S3）各自收尾时给出了同一个结论：剩下的成本不是求值，也不是某一段记账，而是**记账的跨语言层数**。到 S3 为止，一相位仍是 3~4 次跨语言调用 + 3 次平面搬运（`tick_beat` 一次、dir 扫描一次、flush 一次），每次都要把 9×subs 张平面搬进搬出；而方向链写回、p3 推格、脏台补算又都要逐台回 GDScript 摸实体字段。单点再优化都只剩几十 µs，因为「每次跨语言 = 一次平面打包/解包 + COW」。
+
+所以本轮做的是**把一相位的六件事收成一次调用**，并把实体镜像一起搬进 C++：
+
+```
+① 全台写 clk（高=1 / 低=0）
+② 逐组整拍求值（复用 SWIoBatchGlue 的 _tick_all：级联 / 环收敛）
+③ 读输出（data_out 全部台 / 颜色只 LED 台；低相位不读）
+④ 方向链推送（发送方输出段 → 接收方输入段，含 sent 比对与 _lvl 语义）
+⑤ p3 推格（本台 led_in ← 左邻本相位 data_out，仅高相位）
+⑥ 脏组回算一次 + 脏台补色
+```
+
+**落地**
+
+- **C++（新增 `gdext/src/sw_beat_glue.{h,cpp}`，类 `SWBeatGlue`）**：`setup(tables)` 收 19 项扁平表 —— 组→胶水、组→子电路段、子电路字数/槽数/寄存器数、台→组/位号/是否 LED、每台 6 条名字段（0=clk 1=data_out 2..4=led_out_0..2 5=led_in）的 `[sub,base]` 段、方向链收发段与 sent id、每台左邻台号、`_lvl`/`dlvl` 初值。`beat([planes, steadies, clk, high])` 一次跑完六件事，返回 `[ok, planes, colors, douts, dirty, lvl_ent, lvl_link]`。
+- **复用而非重写**：`SWIoBatchGlue` 加内部非绑定接口 `sub_count() / slot_count_at() / reg_count_at() / tick_naked()`，`SWBeatGlue` 按组切裸指针（`p64.data() + b0*6`、`p8.data() + b0*3`）调同一份 `_tick_all`。**求值语义只有一份实现**（`tick_group` / `tick_beat` / `beat` 三条入口共用），不会出现两条求值路径漂移。
+- **段读写口径**：`_seg_read/_seg_write` 按 `[sub, base]` 段操作，边界 `subslots[s]*subw[s]`，与 `read_level`/`write_level` 同语义（段内任一为 1 即 1；段内每个 `(sub,base)` 都写）。
+- **GDScript（`entity/sw_entity_layer_system.gd`）**：新增 `_io_full_prepare()`（按 `_dir_gen` + 每组 `gen` 缓存建表，只用每台自己的 `SWIoSlot.input_seg/output_seg`，与 `set_input`/`output_level` 同一份缓存，所以「名字→平面段」天然没有第二套解析）、`_io_beat_full(high)`、`_io_full_sync_back()`、`_io_full_gens_valid()`；`_step_io_ents`/`_step_io_low` 头部接入，`_step_dir_links`/`_flush_io_dirty` 顶部用 `_io_full_phase_done` 短路（否则每相位还白扫一次 dir）。
+- **`SWIoSlot.input_seg/output_seg`**：暴露与 `set_input`/`output_level` 同源的段（复用 `_in_fl`/`_out_fl` 缓存，零额外开销）。
+
+**语义等价前提（不满足就整拍不可用，回退逐台，绝不混跑）**
+
+1. 所有数据链台都是批量 IO 台（`io_slot == bundle == io_batch`）；
+2. 所有方向 link 的收发双方也是批量 IO 台；
+3. 方向 link 的接收端口名与 p3 写的 `led_in` 不重叠（各写各的口，`_lvl` 镜像才能一套对应一口）。
+
+任一条破 → `_io_full_prepare()` 返回 false → 该代次整拍关闭。为什么必须守这三条：`cascade`/环电路的**求值次数**必须与逐台路径逐相位一致，多标一个脏就多求值一次，环电路会往前多推一步。
+
+**本轮踩到的真坑（唯一的失败根因）**
+
+首轮对拍 5 个用例全部「第 0 拍就不一致」，现象是「开整拍」侧所有输入口电平读出来全 0，而输出/颜色/拍数全部一致。根因不是求值、不是方向链，而是 **`SWIoSlot._lvl` 这份语义镜像在整拍期间没人维护**：
+
+- `read_input_level()` / 时序图的输入轨（批量台 `batch_grp == null` 时走 `bundle.input_level`）都读 `_lvl`，不是读平面；
+- 整拍期间 GDScript 完全没碰 `_lvl`，于是所有「调用方视角的输入电平」都是 0。
+
+修法是**只回灌差额**（`lvl_ent` / `lvl_link`）：C++ 里所有改 `ent_lvl`/`dlvl` 的点走 `set_ent_lvl`/`set_link_lvl`，把 `(ent*6+k, v)` / `(link, v)` 记下来；clk 因每相位必变且 GD 侧可能因切回/再切回而陈旧，无条件记。GDScript 逐条写回 `slot._lvl`。全部回灌（n*6 次字典写）会把省下的记账成本又花回去，所以只走差额。
+
+**建表成本与两段式拆分（本轮第二个真坑）**
+
+整拍表原本按 `_dir_gen` 一次建全（台→组/位号 + 名字段 + 方向链 + 左邻）。但 `_dir_gen` 在**移动/推箱**时也递增 —— 机器人每走一格就重建一次整表。临时探针实测（1 MCU + 60 LED = 61 台 / 180 条 link）：**整表 1586 µs/次**，10 台机器人同时走就是 16 ms/拍，省下的记账成本全还回去了。
+
+拆成两段，各自缓存（失败结论也按代次缓存，语义前提破了不会每相位重试建表）：
+
+| 半边 | 内容 | 失效条件 | 实测 |
+|---|---|---|---|
+| 静态半 | 组/子电路字数、台→组/位号、每台 6 条名字→平面段、`_lvl` 初值 | 实体集合代次（换绑电路 / 增删实体） | ~660 µs |
+| 动态半 | 方向链收发段 + `dlvl` 初值、p3 左邻 | `_dir_gen`（移动 / 推箱 / 换绑 / 增删） | ~910 µs |
+
+- 静态半靠新增的 `_io_full_ent_gen` 判失效：只在 `_on_bundle_changed` / `_spawn_entity` / `remove_entity` 递增，**移动不递增**；再加每组 `gen` 校验（组扩容重排位号）。
+- 动态半走 C++ 新增的 `update_links(tables)`（复用 `setup` 的 [8..17] 那段装载代码），全套校验通过才 `swap`，失败时旧表不动、调用方整相位回退逐台；`sent`/`dlvl` 随新表重置 —— 与默认 `dir_gather` 路径每次 `_dir_gen` 变化重置 `_g_sent_val` 同口径。
+- 对照：默认 `dir_gather` 路径每次移动重建自己的 link 表实测 **1117~1997 µs**。所以「移动时重建方向链表」是方向链系统共有的成本，不是整拍新增的一层；本轮只保证整拍不再额外背上静态半。（再往下要把方向链改成按实体失效 + 增量拼接，属于另一个改造。）
+- 副作用：C++ `setup` 的 `[17] dlvl_init` / `[18] lvl_init` 顺序相对初版互换（`update_links` 复用同一段装载的必然结果），GDScript 按 `setup(_io_full_static + links + [_io_full_read_lvl0()])` 拼。`lvl0` 不在静态半里提前抬，而是 **setup 那一刻现抬** —— 静态半可能先建成而 glue 因方向链不可用而没建，期间走逐台路径、`_lvl` 一直在变，提前抬的初值会陈旧。
+
+**实测**（headless，合成一排 1 MCU + n LED，300 拍均值，同一次运行内对比，µs/拍）
+
+| 规模 | 线上默认 | combo（方向原生 + 原生整拍） | **beat_full（整拍+镜像全下沉）** | vs 默认 | vs combo |
+|---|---|---|---|---|---|
+| 10 LED | 410.3 | 175.3 | **96.9** | **−76.4%** | −44.8% |
+| 40 LED | 1223.8 | 287.0 | **182.8** | **−85.1%** | −36.3% |
+| 60 LED | 1756.5 | 355.0 | **241.9** | **−86.2%** | −31.9% |
+
+- 60 LED 时 `combo` 的 dir 两相位 103.1 µs/拍、flush + 逐台回写若干，`beat_full` 里这些全部收进 `io_high`(123.2) + `io_low`(116.3)，`dir_*` 只剩 0.6+0.6（短路判定的成本）。
+- 顺手修掉一个白搬：低相位原本也「读全部台 data_out + 颜色」，但低相位既不跑 p3 也不用全量颜色（只有脏台补色）。加 `if (high)` 后 `io_low` 的这部分消失。
+
+**诚实边界（离方案 §6 的 12 µs 还很远）**
+
+60 LED 仍有 242 µs/拍，剩余结构：
+
+1. **平面搬运与 COW**：LED 模板 `slots=1012` → 9 张 × 1012 × 8 B = 73 KB/相位，`append_planes` 拷一次、C++ `ptrw` COW 一次、`take_planes` 拷一次 ≈ 220 KB memcpy/相位。**这是现在最大的一项，且与台数无关。**
+2. **p3 推格的每台成本**：`ent_read` × 1 + `mark_dirty`，60 台；原来 GDScript 里是 70 µs，现在在 C++ 里但仍是 O(n)。
+3. **实体字段回写**：`led_color`/`data_out`/`beat_ticks`/`trace` 是 per-entity 的 GDScript 状态，60 台 × ~6 次属性读写 + 脏台样本重写。
+
+要再往下走只能**把平面所有权真正移进 C++**（setup 时绑一次、之后只报变化位），但那会让 GDScript 侧的位读写（`set_input` / `output_level` / 机器人批处理）全部变成跨语言调用 —— 改造二十八已经验证过这条更慢。**所以本轮的边界就是「每相位一次平面进出」，再往下是另一套引擎（子线程 runner 那条线）。**
+
+**对拍/回归**
+
+- 新增 `test/circuit/test_beat_full.gd`（**8 用例 / 17 断言**）：类已注册；整拍**真 engaged**（`_io_full_ok` + `is_ready` + `perf_io_beat_native == 2`，防对拍空转）；小链（words=1）/ 多字组（88 LED，位号 ≥64）/ 稳态（无 MCU，纯 p3 推格）/ 两组（跨组方向链）各自 24 拍逐拍零差异（比对 `input_west_*` / `led_out_*` / `data_out` / `led_color` / `beat_ticks` / `_io_dirty` 长度）；半途关整拍（整拍→逐台）验证 `_lvl` 镜像回灌；**半途增删实体**验证静态半重建 + `update_links` 增量换方向链表/左邻后仍逐拍一致。
+- 回归：`dir_event_driven / dir_gather / dir_multi_bit / dir_native_glue / dir_wire`（5 文件 20 用例 57 断言）+ `io_batch_parity / io_beat_native / io_native_glue / io_cascade_batch / io_dir_port / io_custom_name / io_clock_hz / io_fast_forward / io_port_order / io_name_panel / io_refresh_event / ext_io_port`（12 文件 90 用例）+ `robot_led_mcu / robot_beat_parity`，**全部 PASS**。
+
+**回退**：`io_beat_full_enabled = false`（默认）→ 完全回 `_step_io_ents` + `_step_dir_links` + `_flush_io_dirty` 的逐台路径。切换时不混跑：`_io_full_was_on` 为真时先 `_io_full_sync_back()` 用 `dump_lvl()` 把 C++ 的 `_lvl` 全量灌回各 slot 并作废整拍表，再走逐台；否则逐台路径会拿陈旧电平做早退（漏推一拍 / 多标脏）。
+
+**工具**：`test_perf_profile_scene.gd` 的 `test_profile_gather_scaling` 新增 `beat_full` 一档（`_measure_row` 支持 `beat_full` 配置），输出「vs 默认 / vs combo」两列百分比，同时把 `beat_full` 纳入 `_tmp_perf_gather_scaling.json`。
+
+## 改造三十一：clk 上限提到 100MHz + 实际刷新率读数
+
+### 动机
+
+用户要求：电路界面的 clk 上限改到 100MHz；面板要显示实际刷新率；clk 读数被滑动条盖住（看不清）。
+
+### 架构变更
+
+- **上限同步到 100MHz**：`SWBuildLayerSystem.CLOCK_MAX_HZ` 与面板 `CLOCK_HZ_MAX` 都是 `100000000.0`。
+  机器人场景本来就有快进（入环查表跳拍）+ 前馈钳制，拉到 100MHz 时实际速率由节拍器自适应；
+  电路场景新增下面那道单帧预算。
+- **电路场景单帧预算**（`CLOCK_FRAME_BUDGET_USEC = 8000`、`CLOCK_FIRST_CYCLES = 256`）：
+  `run_ticks` 内部是逐拍循环（无稳态折叠），100MHz 一次要 333 万拍，不钳住一次就能把整帧甚至几秒吃完。
+  `tick()` 里按实测单拍成本（`_us_per_cycle` 滑动平均）把本次拍数压进预算，差额直接丢（不攒着补）；
+  还没测过成本时用 256 封顶，避免「改完电路第一拍」尖峰。≤30Hz 的单拍路径完全不受影响。
+- **实测刷新率**：建筑层在 `tick()` 里按 0.5s 墙钟窗口结算 `get_actual_hz()`（完整 clk 周期/秒）：
+  记账只认 `SWCircuitControl.dbg_clk_phases`——「被时钟驱动（clk_slot>=0）」的电路本次真正推进的
+  相位数（批量 `cycles` 个周期 = 2×cycles 相位，单拍 = 1 相位）；级联复跑（`_settle_register_cascade`
+  的补算）不计。结算放在所有早退之前，停拍/暂停后读数能掉回 0。
+- **面板「实际刷新率」行**：原来只属于机器人场景（CAT_ENTITY，电路界面收起）。
+  现在两侧都有读数：机器人读节拍器（虚拟/实算双口径）、电路读建筑层；只有**分屏的电路半边**仍收起
+  （由机器人节拍驱动，自己没有时钟，与 clk 滑条同一口径）。低于设定值 5% 以上标 `限速 ×N`。
+- **clk 标签定宽不再裁字**：原来写死 92px + `clip_text`，装不下「clk 100.00 MHz」，
+  文字被裁掉半截、看起来像被滑块盖住。改为按主题字体实测 `"clk 000.00 MHz"` 宽度 + 10px。
+
+### 验收
+
+- `test_clock_hz`：上限改 100MHz（`get_cycles_per_step()=3333333`）、`_clamp_cycles` 必须把 333 万拍钳小、
+  单拍路径不被钳、`test_actual_hz_window_settles`（300 相位 / 0.5s → 300Hz）全过。
+- **clk 读数宽度守卫**：新增 `test_clock_hz_label_wide_enough_for_100mhz`——滑条拉到顶后，
+  「clk 100.00 MHz」所需像素宽必须 ≤ 标签实际宽度（`clip_text` 超宽就直接裁，这条直接钉用户看到的现象）。
+  **变异验证**：把定宽改回 `Vector2(92,0)` → 该用例失败（6/1）；还原后 7/0。
+- `test_perf_monitor_scene_switches`：单独打开的电路界面必须显示实际刷新率；分屏电路半边仍收起（原用例不变）。
+- **回归全绿**：`clock_hz`（7 用例 56 断言）、`perf_monitor_scene_switches`（8/31）、`perf_monitor_toggle`（3/14）、
+  `io_clock_hz`（4/16）、`build_tick_switch`（3/26）、`perf_profile_scene`（3/17）——共 6 文件 160 断言全过。
+- **已知既有失败（与本次无关）**：`test_split_scene` 33 用例 12 失败，全部是调用仓库中不存在的方法
+  （`SWSplitScene.get_active_pane/set_active_pane/_collect_entity_outputs`、`SWBuildLayerSystem.apply_output_levels`，
+  全仓库 0 匹配）——该测试文件比实现新，属既有失配；本次只改 `tick()` 批量段与面板，未触碰 `step_clock_phase`/
+  `phase_steps_total`/`external_clock`（`git diff` 的 4 个 hunk 全在常量区、`_take_cycles` 之后、`tick()` 内），
+  且该文件里性能面板断言（292–366 行）全部通过。
+
+### 修复：实际刷新率只剩 15Hz（记账口径 bug）
+
+用户反馈「为什么电路界面最高只能 15Hz」。实测（`计数器` 存档 headless 探针，clk 拉到 100MHz）：
+每次推进真实推了 80~207 个完整周期（≈2.5~4.4kHz），但 `_hz_ticks` 只加 1（半个周期）。
+
+**根因**：旧实现用 `dbg_batch_applied`（全局单标志）判断「这次是否批量」。同一 dispatch 里
+只要有一条 `clk_slot<0` 的电路（无时钟 / 多时钟，`_expr_advance` 会把它置 false），标志就被覆盖，
+于是每次只按半个周期记账 → 读数 = 派发频率（约 32Hz）×0.5 ≈ 15Hz，比真实值低两个数量级。
+
+**修法**：
+
+- `SWCircuitControl` 新增 `dbg_clk_phases`：只累加 `clk_slot>=0` 电路的相位推进
+  （批量 2×cycles、单拍 1）；`_eval_backends`/`_expr_advance` 新增 `count_phases` 参数，
+  级联复跑与全量重建首轮传 false（那是同一拍的补算，不是新的 clk 周期）。
+- 建筑层 `_hz_ticks += dbg_clk_phases`；单拍成本只在 `cycles>1 且 advanced>0` 时测
+  （cycles=1 的整次 dispatch 开销不是单拍成本，旧实现会把预算压到 1~2 拍）。
+- `CLOCK_FIRST_CYCLES` 4096→256：大电路 86µs/拍时首拍会卡 350ms，现在 ≈20ms。
+- 面板限速倍率 ≥100 时取整显示（`限速 ×26942`，不再是 `×26942.1`）。
+
+**修复后探针读数**：15Hz → 3712Hz（headless，`计数器` 存档；每次 120~604 周期）。
+
+- `test_clock_hz` 加断言：批量 100 周期必须记 200 相位（级联复跑不许多记）；
+  `_clamp_cycles` 未测过成本时封顶 256。
+- **回归全绿**：`clock_hz`（7/58）、`perf_monitor_scene_switches`（8/31）、`perf_monitor_toggle`（3/14）、
+  `io_clock_hz`（4/16）、`build_tick_switch`（3/26）、`perf_profile_scene`（3/17）、
+  `io_batch_parity`（3/8）、`robot_led_mcu`（11/127）——共 8 文件 297 断言全过。
+
+
+## 改造三十二：子线程 JIT 接管电路界面（汇编一直在跑，主线程只读快照）
+
+### 动机
+
+用户要求：「改吧，先改电路界面，让电路界面先跑起来。1.电路生成汇编代码，子线程一直跑这段汇编代码，
+主线程在帧刷新时读取元件状态」。改造二十七～三十造好了 SWCircuitJit（编译机器码）与
+SWCircuitRunner（子线程 + seq 快照协议），但产品代码 0 引用，电路仍全在主线程同步求值
+（且高频档受 CLOCK_FRAME_BUDGET_USEC 与主线程帧率双重限制）。
+
+### 架构
+
+`
+SWGateProgram --compile--> SWCircuitJit（x64 机器码 + 状态区）
+                                  |
+                         SWCircuitRunner（std::thread 一直 run(chunk)，gap 睡眠）
+                                  | 每 chunk 末：seq 临界区发布
+                                  v
+                    状态快照（slot 区 + out 区 + state 区 + lclk 区）
+                                  | 主线程每帧 get_state_snapshot()
+                                  v
+SWJitRunner（GD 封装：compile/start/set_rate/submit/poll/stop）
+                                  |
+SWCircuitControl._eval_backends（runner 活着 → submit 输入 + poll 快照 → _applyBackendResult）
+                                  |
+SWBuildLayerSystem.tick（跳 32Hz 闸门、每帧同步节拍、不测单拍成本）
+`
+
+### C++ 侧（gdext/src）
+
+- SWCircuitJit 新增 get_state_layout() -> [final_slot_count, slot_count, out_ofs, lclk_ofs, reg_count]
+  与 get_reg_slots() -> [q_slot, clk_slot] * reg_count：主线程按这些下标从快照里切出
+  「生产 net/comp 槽」与「寄存器 Q / last_clk」，不用再自己猜状态区偏移。
+- SWCircuitRunner 新增 set_snapshot_bytes(n) / get_state_snapshot()：
+  _publish 在**同一个 seq 临界区**里除 LED 外再拷一份状态区前 n 字节，
+  保证主线程读到的一份状态与 LED 属于同一拍（不会出现「灯亮着但槽还没翻」）。
+  撕裂重试耗尽时退化为不校验 seq 的尽力读（每字节都是 0/1，最多个别槽慢一帧，绝不返回空数组）。
+  缓冲在 start() 里分配，所以必须在 start 之前设置。
+- _img_write_inputs 支持 **2n 双份输入**（p_n >= 2*in_n 原样落位；旧的 <2n 调用仍复制两份）：
+  生产电路里 clk 是普通输入槽，寄存器靠「低相位 clk=0 / 高相位 clk=1」的输入差异采样，
+  无条件复制两份会让 clk 永不翻、Q 永不锁存。_img_alloc 的 in_scratch_ 与 _worker
+  的输入拷贝同步改为 2n。
+
+### GDScript 侧
+
+- 新增 circuit/sim/sw_jit_runner.gd（class_name SWJitRunner）：
+  setup()（compile → set_snapshot_bytes(state_size) → start(jit, 1, gap, 0)）、
+  set_rate(hz)（≤30Hz：chunk=1、gap=1e6/hz 整拍；>30Hz：chunk=hz/30、gap=31250µs）、
+  submit(vals)（按 prog.input_slots 序构造 lo/hi 双份，clk 位强制 0/1；值没变就不提交）、
+  poll()（切 slot 区 + lclk 区 → {slots, reg_state, cycles}）、is_alive() / stop()。
+- SWCircuitControl 接线：_jit_runner_for(circuit, cb) 懒建（失败结论进 _jit_denied，不每拍重试），
+  _eval_backends 的 CPU 分支里 runner 活着就 submit → poll → dbg_clk_phases += cycles*2 →
+  _applyBackendResult → continue；poll 为空（首个 chunk 未发布）时本拍退回主线程算一次，不断拍。
+- **接管条件**（改造三十三扩展）：
+  - ① 内置时钟元件 SWBuildComponentCircuitClockSiggen 直驱寄存器（clk_slot >= 0）；
+  - ② 外部 clk 输入口（ExtInput）当钟：寄存器由内部逻辑打拍时 clk_slot 为 -1，
+    靠 io_name=="clk" 的输入口找下标（mcu1124 就是这种）；clk_slot >= 0 但指向
+    外部口时也收（_resolve_clk_slot 两种都认）。
+  - 两种时钟源的相位都由 submit 的「lo/hi 双份输入」表达，与主线程逐相位求值等价
+    （test_jit_parity 用 bundle 的 "clk" 输入打拍逐 slot 对拍覆盖）。
+  - **接管瞬间继承主线程状态**：setup(circuit, prog, clk_idx, seed) 的 seed 带
+    {slots, q, lc}，_seed_state 把它打进 JIT 状态区的 slot/prev/lclk/qhist 四段；
+    不灌的话 jit.reset_state() 会把寄存器抹成 0，玩家看到灯全灭、计数器从头开始。
+- **回退**：_applyBackendResult 检测到 reset 高电平就 _drop_jit_runner + _jit_denied=true
+  （镜像里的 Q 改不到，运行器下一拍会把 reset 前的 Q 跑回来，reset 等于没按）。
+- **状态回填**：_drop_all_jit_runners() 先用 poll() 把快照写回 expr_vals 与
+  expr.set_lock_state(q, lc) 再停线程——否则主线程从「接管前」的旧状态继续，寄存器和灯会跳回去。
+- **清理点**：dropCircuits / clear_gpu_backend / clear_cpu_backends / clearAllCircuits /
+  _exit_tree（场景切换必须先 join，C++ 析构的 join 是 GC 时机、不可控）。
+- SWBuildLayerSystem.tick()：jit_mode = has_jit_runners() 时不再走 32Hz 闸门（每帧 poll 刷新），
+  每帧 set_jit_rate(_clock_hz) 同步节拍，_update_cycle_cost 不执行（子线程不占主线程预算，
+  eval_dt 只剩回填时间）。时钟元件的 onPressed(true) **照旧翻**：贴图看 curSig，不翻就成了
+  「时钟停摆」；求值不靠它（submit 里 clk 位被强制，其它输入不变就不会重复提交）。
+
+### 开关
+
+- SWCircuitControl.jit_runner_enabled 默认 **false**：由电路界面 SWLogicScene._ready 打开。
+  机器人场景与测试台（CircuitTestHarness.boot_game）默认走主线程路径——子线程有自己的节拍
+  （按存档 clk 频率在后台跑），与「等 N 帧后断言第 N 拍」的用例口径冲突。
+- 回退：置 false → 全部运行器回填状态后 stop，完全回旧路径。
+
+### 验收
+
+- 新增 	est/circuit/test_jit_runner_snapshot.gd（3 用例 28 断言）：
+  1. 	est_runner_snapshot_matches_sync：46 个样本电路，子线程跑 32 拍后发布的
+     **整块状态快照**与「同一张表 + 同一份双份输入」在主线程同步 un(32) 后的 state
+     逐字节相等（覆盖输入双份落镜像 / 镜像隔离 / seq 发布三段）；
+  2. 	est_production_wrapper_contract：SWJitRunner 的布局解析（slot_count / reg_count /
+     reg_q_slots）、节拍换算（1000Hz→chunk33/gap31250，5Hz→chunk1/gap200000）、
+     poll 形状与二值性、cycles 单调、stop 后 is_alive()=false；
+  3. 	est_logic_scene_runs_circuit_on_worker：真实逻辑场景加载「计数器」存档，
+     60 帧内建起运行器，30 帧内相位与 net 翻转都在走（快照真的回填了），
+     关掉开关后运行器全部停掉且不再新建。
+- **回归全绿**：jit_parity（2/7）、gdext_smoke（3/32）、clock_hz（7/58）、
+  uild_tick_switch（3/26）、irtual_real_hz（5/13）、ender_refresh（7/184）、
+  mod24_counter（3/65）、egister_cascade（3/8）、egister_reset（5/17）、
+  io_clock_hz（4/16）、ig_circuit_clk（1/5）。
+
+### 已知限制
+
+- 显式「一次推进 n 拍」的批量语义（uildSignalsChanged(..., cycles>1)）不作用于被接管的电路：
+  它的时间在子线程里走，主线程只读快照。产品上这条路径只有实时 tick 与外部时钟相位，
+  离线快进走 SWLogicRuntime/SWGroupFastForward，不受影响。
+- reset 命中后本代次不再接管该电路（_jit_denied 缓存），直到电路重建（改线 / 加载存档）。
+- 样本存档里没有 ClockSiggen，对拍用例用「第一个输入当拍频源」的退化口径；生产接管的
+  真实路径由场景用例（计数器）覆盖。
+
+## 改造三十三：实测刷新率补外部 clk 口 + 接管扩到外部时钟 + 接管不清零
+
+### 用户反馈
+
+电路界面加载 mcu1124 存档，性能面板「实际刷新率」一直显示 `-`。
+
+### 根因
+
+mcu1124（1598 个建筑）的时钟源是 **1 个外部输入口 `io_name=="clk"`**（comp_type=13），
+**没有任何内置时钟元件**（comp_type=3 计数为 0）。它的 5 个 1bit 寄存器 clk 全部来自电路
+内部逻辑（reg_clk=[1,134,136,195,199]，没有一个是输入槽），所以 _resolve_clk_slot 返回 -1，
+_expr_advance 走 `clk_slot < 0` 分支——**只 tick 不记相位**。而 ``_hz_ticks`` 只吃
+``dbg_clk_phases``，于是读数恒 0 → ``_actual_hz <= 0.01`` → 面板占位符 `实际刷新率: -`。
+这是改造三十一就有的口径漏洞（只统计内置时钟元件），不是本次子线程改造引入的。
+
+### 修复一：外部 clk 口计入实测刷新率（`view/build/sw_build_layer_system.gd`）
+
+- `_drive_io_inputs(now)` 的返回值（本拍真正翻了的 clk 口）同时当相位账：
+  `advanced = dbg_clk_phases + io_phase`，`io_phase` 是 io_flipped 里**未被运行器接管**的个数。
+- 被运行器接管的电路不重复计：它的 clk 口照旧翻电平（视觉/其它电路要正常），
+  但相位已由 runner 的 delta 记进 dbg_clk_phases，再加一次读数就翻倍（用 `is_jit_driven` 过滤）。
+- 实测（headless，30Hz 设定）：mcu1124 主线程阶段读数 17~20Hz（两重限流器 16667µs 串联
+  抖动丢相位，headless 帧率不稳），子线程接管后 29~32Hz。
+
+### 修复二：子线程 JIT 接管扩大到外部 clk 口
+
+- `SWCircuitControl._find_ext_clk_input(prog)`：按 `io_name=="clk"` 找 ExtInput 在
+  `prog.input_slots` 里的下标（只认 clk，detect_res_* 等数据位不碰）。
+- `_jit_runner_for`：`clk_slot >= 0` 时接受 ClockSiggen **或** ExtInput；
+  `clk_slot < 0` 时退到 `_find_ext_clk_input`（mcu1124 这条）。
+- 语义依据：JIT 的相位不靠内部时钟原语，靠 `submit` 的「lo/hi 双份输入只有 clk 位不同」，
+  与主线程 `_drive_io_inputs` 每半拍翻一次电平是同一件事。
+- **对拍覆盖**：`test_jit_parity` 的拍频输入优先级改成
+  ①被 reg_clk_slots 直驱的输入 → ②bundle 里名字叫 "clk" 的输入 → ③第一个输入。
+  mcu1124 现在用真实时钟口打拍对拍，**46 个样本电路仍然 0 差异**。
+
+### 修复三：接管瞬间继承主线程状态（不清零寄存器）
+
+- 发现：`SWJitRunner.setup` 原来只 `jit.reset_state()`，mcu1124 从主线程切到子线程时
+  5 个寄存器 Q 全部归零（探针可见：主线程末值 01110 → 接管后首帧 00000），
+  表现为「灯全灭一下 / 计数器从头开始」。
+- `setup(p_circuit, p_prog, p_clk_index, p_seed = {})` 新增可选 seed；`_seed_state` 把
+  `{slots, q, lc}` 打进状态区：
+  - slot 区 = 当前值；prev 区同当前值（首拍不制造「全部从 0 变 1」的假变化）；
+  - lclk 区 = 各寄存器 last_clk（NONE 按 0）；
+  - qhist = 两份历史各 reg_count 字节（前半相位 0、后半相位 1，与 `_emit_program` 对齐），
+    两份都写当前 Q。
+- `_jit_runner_for` 用 `cb["expr_vals"]` + `_reg_q_vals/_reg_clk_vals`（与
+  `_ensure_cpu_backend` 灌 lock state 的同一来源）组 seed。
+
+### 验收
+
+- `test_jit_runner_snapshot` 新增用例四 `test_setup_seed_imports_register_state`：
+  传「一半 1 一半 0」的 Q，setup 后立刻读 `jit.get_state()`，qhist 两个相位逐寄存器
+  等于传入值（全 0 起点分不清「继承」与「被清零」）。4/0、89 断言。
+- `test_jit_parity`（2/0、7 断言）、`test_clock_hz`（7/0、58）、`test_build_tick_switch`
+  （3/0、26）、`test_io_clock_hz`（4/0、16）、`test_mod24_counter`（3/0、65）、
+  `test_register_cascade`（3/0、8）、`test_register_reset`（5/0、17）、
+  `test_virtual_real_hz`（5/0、13）、`test_big_circuit_clk`（1/0、5）、
+  `test_render_refresh`（7/0、184）、`test_io_batch_parity`（3/0、8）、
+  `test_robot_led_mcu`（11/0、127）、`test_ext_io_port`（10/0、44）、
+  `test_swcir_bundle`（11/0、112）、`test_gdext_smoke`（3/0、32）—— 合计 750 断言全绿。
+
+### 遗留
+
+- 外部 clk 口的两重限流（tick 闸门 clk_gap_usec 与 _drive_io_inputs 的 _io_half_usec
+  都是 16667µs）会因帧抖动丢相位，主线程阶段实测 17~20Hz 低于设定 30Hz；子线程接管后
+  不受此影响（节拍在子线程）。要提主线程阶段的达速率，得把 _drive_io_inputs 的
+  「差值判定」改成「累积器不漂移」，属于节拍口径改动，暂未做。
+- mcu1124 这类「寄存器由内部逻辑打拍」的电路，JIT 依然按「一拍 = 两相位」推进，
+  与主线程逐相位一致；但若电路里同时存在内置时钟元件与外部 clk 口（_resolve_clk_slot
+  因多时钟源返回 -1 之后的退化路径），只保证外部口那一路的相位，属已知限制。
+
+## 改造三十四：节拍「对齐周期」+ JIT 变化锥剪枝（分组版，实测 +30%）
+
+### 一、子线程节拍改成「目标周期」
+
+`SWCircuitRunner::_worker` 原来每个 chunk 跑完再**无条件睡满** gap，chunk 越重占空比越低：
+100MHz 设定下 chunk=100000 本身要 ~3.3ms，再睡 31250µs → 白扔掉一半时间。
+现在 gap 的语义是**目标周期（含本次 chunk 耗时）**：睡 `max(0, gap - spent)`，`spent` 是本轮
+从 `t_beat` 到发布完成的实测耗时。`SWJitRunner.set_rate` 里的 `BATCH_GAP_USEC` 也按这个口径
+写清楚（它是周期，不是纯睡眠）。
+
+### 二、变化锥剪枝（线性版，暂名 cone）
+
+思路：mcu1124 的 546 个门里只有 161 个依赖输入（每相位必跑），其余全靠寄存器 Q，而一相位
+平均不到 1 个寄存器翻。给每个门算一份 `qmask`（传递依赖的寄存器集合），运行时拿
+`param[20]` 的 32 位脏掩码去测，不脏就跳。
+
+落地形态（`sw_circuit_jit.cpp` 的 `_build_cones` / `_emit_program`）：
+
+- **每个门只发射一次**，不像上一版「锥副本」那样把门复制到多个锥里。
+- 脏掩码两个来源：① qhist 灌回时 `qhist[ph][i] != seen[i]`（门看到的两拍前 Q 变了）；
+  ② 锁存时 Q 槽值变化 `newQ != buf[q]`。
+- 每 8 个连续可剪枝门打包成一个 chunk，组头一条 `test dword [r14+20], or(qmask); jz`，
+  整组同生同死。`SW_CONE_CHUNK` 可覆盖组大小（A/B 用，默认 8）。
+- 依赖输入/常量/多驱动槽的门 `cond = 0`，每相位必跑，并把 chunk 截断。
+
+### 三、两个真 bug（都会静默算错，靠逐拍对拍抓出来）
+
+1. **临时槽漏依赖**：`_build_prims` 会把 N 源 AND（n≥3）折成二源链，中间结果写进
+   `slot_count` 之后的临时槽。qmask/depin 数组原来按 `slot_count` 开，这些临时槽恒为 0，
+   下游门按它传播就丢寄存器位 → 46 个样本里 6 个电路分叉。改成按 `final_slot_count` 开。
+2. **重算趟的剪枝口径错**（`led.swcir` 第 24 拍，4 个槽分叉）：CPU 的
+   `if q_changed: _run_gates()` 是**全量重跑**，而且除了翻了的寄存器，其它寄存器的 Q 槽
+   在锁存时也从 qhist 被改成真 Q。只按「翻位」剪枝重算趟，就会漏掉「没翻、但 Q 槽值变了」
+   的那批下游门。修法是口径拆成两件事：**进不进重算趟看 `param[19]`（= q_changed，与 CPU
+   逐字对齐）**，**重算趟的脏集看 `newQ != buf[q]`**。
+
+### 四、实测（mcu1124：546 门 / 29 寄存器 / 604 槽，100MHz 设定 chunk=100000 gap=31250）
+
+同一台机器、相邻两轮、纯算取 3 轮最好值（`jit.run(10000)` × 20）：
+
+| 形态 | 代码量 | 纯算 拍/s | runner@100MHz 拍/s |
+| --- | --- | --- | --- |
+| 全量（临时对照开关，已删） | 15,594 B | 1.68M ~ 1.72M | 1.10M |
+| **剪枝 chunk=8（当前默认）** | **18,720 B** | **2.30M** | **1.43M** |
+| 剪枝 chunk=16 | 18,412 B | 2.20M | 1.40M |
+| 剪枝 chunk=1（逐门） | 22,683 B | 0.97M（同期全量 1.34M）| — |
+| 锥副本（上一版，已废） | 50,754 B | 0.77x | — |
+
+结论：**分组版 +36% 纯算 / +30% runner**。逐门版和锥副本都是**负收益**——门体本身只有
+~1.9 周期/门（前端解码受限），每门多两条指令的代价大于跳过 46% 门省下的。
+
+### 五、验收
+
+`test_jit_parity`（46 电路逐拍对拍，2/0、7 断言）、`test_jit_runner_snapshot`（4/0、89）、
+`test_clock_hz`（7/0、58）、`test_gate_eval_parity`（1/0、1）、`test_engine_parity`（1/0、0）、
+`test_swcir_bundle`（11/0、112）、`test_logic_runtime`（1/0、32）全绿。
+
+## 改造三十五：位切片打包（多台同一电路，N=64 每拍 11.9µs）
+
+### 一、先查清「值不值得做」
+
+位切片内核（`SWBitBatchEval`，一个 64 位字的第 b 位 = 第 b 台）不是新写的——机器人组
+（`SWBitBatchGlue`）和 IO 组（`SWIoBatchGlue`）一直在用。这次是把它当「多台打包」的底座补齐：
+查覆盖率 → 修每拍白拷 → 加整拍入口 → 组兜底接入 → 正式对拍。
+
+**覆盖率**：18 个样本 `.swcir` 共 46 条电路，`SWExprBuilder.build` 全部成功（46/46），
+包含 mcu1124（546 门 / 604 槽 / 29 寄存器 / 429 条表达式）。→ **gate 后端版本的位切片不需要写**，
+省掉一大块无效工程。
+
+**口径**：mcu1124 存档只有 1 条 circuit（387 设备 / 1548 引脚），所以**单台 MCU 的吞吐不归这层管**
+（那是改造三十四的 JIT）。位切片的收益只出现在「同一份 `.swcir` 被多台实体绑定」时——机器人组、
+IO 数据链组，以及以后任何多台同电路的场景。
+
+### 二、语义（与逐台 `SWLogicRuntime` 逐位对齐）
+
+- N 台 × 1 位：第 b 位 = 第 b 台，布局 `slot * words + word`，容量 N ≤ 64×words。
+- 九张平面：`buf / d_snap / reg_q / reg_clk / reg_valid / _wsnap / _wact / _wdirty / _wchg`。
+- 寄存器：`rise = valid & ~last_clk & clk`，`newQ = (Q & ~rise) | (D & rise)`，D 读拍前快照；
+  Q 翻了就再跑一遍组合；`clear_bit` 只清该位（删台不搬状态）。
+- 一拍 = clk 低相位 + 高相位两次求值。`SWBitBatch.tick()` 是**单相位**，整拍靠 `tick_beat`。
+
+### 三、改了三处
+
+1. **steady 关时不再 detach `_wsnap`**：`tick_planes` 原来无论 steady 开不开都对 `_wsnap` 取
+   `ptrw()`，每拍白拷一整份 buf（N=1024 时 77KB × 2 相位）。现在 steady 关直接传 `nullptr`，
+   尺寸也不再校验。
+2. **新增 `tick_beat`（C++）**：clk 整字写 0 → `tick_raw` → 写 -1 → `tick_raw`，两相位一次跨语言
+   调用。省下第二次 Array 往返与九张平面的二次 detach。`SWBitBatch.tick_beat()` 走原生，没原生时
+   用 GDScript 兜底（整字写 clk + 两次 `tick()`）。
+3. **组兜底路径接入**：`SWBitBatchGroup.step_high` 原来「所有子电路写低 → 全 tick → 全写高 → 全 tick」，
+   现在逐子电路 `tick_beat`。合法性来自「子电路之间没有共享连线」，所以「每条低+高」与
+   「所有低 → 所有高」等价（`_rebuild_clk_slot_targets` 按子电路去重取各自的 clk 口）。
+
+### 四、实测（mcu1124：546 门 / 604 槽 / 29 寄存器，每配置 40 拍，三轮取中位数）
+
+逐台基准 = 每台一份 `SWLogicRuntime`（表达式后端），**14.6 µs/台/拍**（N=8 时 40 拍 4.5~4.9ms）。
+
+| N（台） | 两次 tick（改前 DLL） | 两次 tick（改后） | `tick_beat` | 每台每拍 | 等效逐台加速 |
+| --- | --- | --- | --- | --- | --- |
+| 8 | 17.6 | 18.3 | **13.0 µs/拍** | 1.63 µs | ~9× |
+| 64 | 24.3 | 15.8 | **11.9 µs/拍** | 0.19 µs | ~78× |
+| 256 | 26.4 | 24.1 | — | 0.09 µs | ~155× |
+| 1024 | 60.8 | 58.5 | **49.0 µs/拍** | 0.048 µs | ~300× |
+| 64（steady 开） | 20.9 | — | 13.9 µs/拍 | 0.22 µs | ~66× |
+
+- **`tick_beat` 的同轮收益最可靠**：N=64 三轮 1.33 / 1.34 / 1.47×，N=1024 1.26 / 1.31 / 0.96×。
+  40 拍总量只有 0.5~2.5ms，落在计时抖动 ±15% 里——N=8 三轮 16.4~28.0 就是这么飘的。
+- 「两次 tick」在 N=64 上看到的 -35%（24.3 → 15.8）我倾向按噪声/编译布局看待：同样改动在
+  N=1024 只 -4%，而 `_wsnap` 白拷成本应随 N 线性涨，实际没涨。**别把 15.8 当准确收益。**
+- **steady 开在钟控电路上是负收益**（13.9 > 11.9，慢 17%）：每拍 clk 都翻 → Q 必翻 → 永远不是
+  不动点，只剩快照/比对的开销。机器人组之所以开 `steady_skip`，是因为它事件驱动、大多数拍真不动。
+- 硬下限是平面搬运：N=1024 时 buf 就是 604×16×8B = 77KB，每拍进出各一趟。N 再大要按字分片。
+
+### 五、验收
+
+新增 `test_bit_batch_multi`（6 用例 / 28 断言，全绿）：
+
+- `test_multi_instance_parity`：mcu1124 + led，N=3（单字）与 N=70（跨字），24 拍逐 slot 对拍。
+- `test_tick_beat_matches_two_ticks`：`tick_beat` 与两次 `tick` 逐位一致（steady 开/关各一遍）。
+- `test_steady_skip_parity`：稳态跳过开启后仍与逐台一致（70 台跨字）。
+- `test_expand_keeps_old_state`：8 台跑 8 拍 → 扩到 70 台，老台状态保住。
+- `test_register_seed_isolated`：台 1 预置非零 Q，其它台不受串扰。
+- `test_clear_bit_isolated`：清台 2 不影响台 0/1/3。
+
+回归：`gdext_smoke`（3/0、32）、`io_batch_parity`（3/0、8）、`robot_bit_batch`（6/0、2458）、
+`robot_glue_parity`（2/0、6），合计 2504 断言全绿。
+
+已知限制：`tick_beat` 只保证一个 clk 口的相位（与 JIT 的单时钟源假设同口径），多时钟源电路仍走
+两次 `tick`。
+
+---
+
+## 改造三十六：位切片机器码 JIT + AVX2（多台打包轮从「逐字解释」改「直线汇编」）
+
+### 一、改了什么
+
+改造三十五把多台打包的**语义与调度**修好了（N=64 每拍 11.9µs），但求值本体还是 C++ 逐字循环。
+这一轮把段表直接展开成 **x64 直线机器码**（`SWBitSliceJit`，在 `sw_bit_batch_eval.cpp` 里），
+每相位一次 `fn(int64_t *buf)` 调用跑完全部段：
+
+1. **叶子函数 ABI**：MS x64 约定 buf 在 rcx；全程只用 rax / ymm0 / ymm1，不碰 callee-saved、
+   不开栈帧、不调子函数、没有一条分支。
+2. **四类段的发射**：copy（`mov`，AVX2 时 `vmovdqu` 对拷）、and（`mov`+`and` / `vmovdqu`+
+   `vpand`）、not（`mov`+`not` / `vmovdqu`+`vpxor`）、const（`mov qword [rcx+d], imm32`）。
+   段内 n=w 个字连续，w≥4 时 4 字一块向量化、尾数走标量。
+3. **编码器自限子集**：`[rcx+disp]` 的 `_mem()` 自动选 disp8（0x41）/disp32（0x81），几百上千门
+   的段表主要吃 I-cache，短编码就是性能；末尾有 AVX 用就补 `vzeroupper`。
+4. **AVX2 检测**：`CPUID.1:ECX.bit28/27` → `CPUID.7.EBX.bit5` → `XCR0 & 0x6`，缓存在进程内；
+   不可用就发标量机器码，行为完全不变。
+
+### 二、遇到一个真 bug：VEX2 的 vvvv 位
+
+AVX2 一上，`robot_bit_batch` 的扩容用例（words 1→4 首次触发向量路径）确定性漂移
+（第 1/3/5 拍 24，期望 25/26）。定位链：A/B 探针（JIT 开/关逐拍对比）→ C++ 内 jit/解释器逐字
+对拍（**几乎所有 slot 的 word0 低 32 位被清零**）→ 导出机器码用 Python 反汇编核对（字节与位移
+全部符合预期，排除发射逻辑）→ 环境变量分类禁用（只有 NOT 向量化能复现）→ 在 Python 里 ctypes
+直接执行机器码 + 前缀二分，锁在第一条 `vpcmpeqd` 上。
+
+根因：造全 1 掩码的 `vpcmpeqd ymm1, ymm1, ymm1` 第二字节写了 `0xED`。VEX2 第二字节是
+`[R vvvv L pp]`，vvvv 存的是**寄存器号取反**；`0xED` 的 vvvv=1101 → 实际是 ymm2，
+指令成了 `vpcmpeqd ymm1, ymm2, ymm1`（比较两个**数据寄存器**的 32 位分量），掩码变垃圾。
+正确字节 `0xF5`（vvvv=1110 → ymm1）。最小 C++ 验证程序当初「通过」纯属新进程里 ymm1/ymm2
+恰好都为 0（相等→全 1），是假阳性——**向量指令的验证必须先用非平凡初值跑最小复现**。
+
+### 三、实测（mcu1124 存档 705 槽，`tick_beat` 整拍 = clk 低/高两相位，1200 拍三轮中位数）
+
+| 台数 | words | 标量机器码 µs/拍 | +AVX2 µs/拍 | 提速 |
+| --- | --- | --- | --- | --- |
+| 64 | 1 | 4.91 | 4.95 | —（无向量化，口径校验）|
+| 128 | 2 | 6.06 | 6.02 | —（同上）|
+| 192 | 3 | 7.41 | 7.13 | —（同上）|
+| 256 | 4 | 7.71 | 7.07 | 1.09× |
+| 384 | 6 | 9.66 | 8.90 | 1.09× |
+| 512 | 8 | 11.25 | 10.13 | 1.11× |
+| 1024 | 16 | 17.25 | 15.71 | 1.10× |
+
+- 每多一个 word 的边际成本 0.82µs → 0.72µs；固定开销 ~4.9µs（两相位锁存/快照/平面往返），
+  所以 AVX2 对**整拍**的收益是 ~10%，对**求值本体**更高但被固定部分摊薄。
+- 机器人场景（32 MCU × 8 LED = 256 台，words=4）：**7.07µs/拍 ≈ 141kHz**；120Hz 的刷新需求
+  余量四个数量级，瓶颈早已不在电路求值。
+- words 1~3 不向量化（4 字块起步），因为机器人/IO 组主力场景的台数基本落在 w=4 以上，
+  2/3 字再补特化收益不值。
+
+### 四、验收
+
+9 个相关文件全绿：`beat_full`(8/0)、`beat_runner`(10/0)、`bit_batch_multi`(6/0)、`io_batch_parity`(3/0)、
+`io_beat_native`(4/0)、`io_native_glue`(4/0)、`robot_bit_batch`(6/0、2458 断言)、`robot_glue_parity`(2/0)、
+`robot_led_mcu`(11/0)，合计 2912 断言。其中 `robot_bit_batch` 的扩容用例（words 1→4）是
+AVX2 路径的守门用例。
+
+已知限制：JIT 假设单一 clk 源（与 `tick_beat` 同口径）；`w<4` 走标量块；代码页是 RWX
+（与既有 `SWCircuitJit` 同款待办：W^X 拆分）。
+
+---
+
+## 改造三十七：实体批量绑定/粘贴/读档的 O(N²) 消除（18432 台从分钟级降到 ~2 秒）
+
+### 一、问题
+
+「粘贴一大片物品」与「加载 18432 台物品的存档」都要几分钟。headless 探针（4096 台 LED/MCU/机器人，
+同一模板逐台 `set_bundle`）拆开单台成本后发现，瓶颈**不在**电路求值，而是四条随台数平方/线性恶化的路径：
+
+| 分段（4096 台累计） | 改前 | 改后 | 归因 |
+| --- | --- | --- | --- |
+| `_io_total`（每台绑定时全表扫一遍数 io 台） | 3017.5 ms（74%） | 3 ms | `Array` 全表 for → 增量计数台账 |
+| `set_bundle`（含方向口表/时序清单重建） | 887 ms（22%） | 67.6 ms | 每台重解析端口名 → 按模板缓存 |
+| `SWIoBatch.alloc_bit`（每 64 台扩一次平面） | 162 ms | 68 ms | 逐字扩 → 容量翻倍 |
+| 其中 dir_outs/dir_ins 重建 | 255.7 ms | 13.8 ms | 接口清单模板缓存 |
+| 其中 `_rebuild_trace_flags` | 71.8 ms | 9.7 ms | 同上 |
+| 其中 `_sync_trace_names` | 44.6 ms | 8.4 ms | 同上 |
+
+单台绑定成本（LED 1019.5µs → **42.8µs**，23×；MCU 940µs → **32.3µs**，29×；机器人 246µs → **29.9µs**，8×）。
+
+### 二、改了什么
+
+1. **数据链台数台账**（`sw_entity_layer_system.gd`）：`_io_total(file)` 原来每绑一台就遍历全部实体数
+   「同文件的 io 台」，第 N 台是 O(N)。改为 `_io_file_counts`（file→台数）+ `_io_counted_file`
+   （entity→file）增量维护。必须单独记住实体当前记在哪个文件下的原因：`set_bundle` 是**先改
+   `circuit_file` 再回调** `bundle_changed`，解绑时从实体上已经读不到旧文件名。
+2. **集合镜像**：`_beat_ents`/`_io_ents`/`_dir_ents` 三张热表各配一个字典（`_beat_set`/`_io_set`/
+   `_dir_set`）做 O(1) 查重，替换 `Array.has/erase` 的线性扫描；`remove_entity`/`clear_entities`/
+   `_rebuild_beat_ents`（每 128 拍的全表校验）三处同步维护。
+3. **位平面扩容翻倍**（`sw_io_batch.gd` / `sw_bit_batch_group.gd`）：`alloc_bit` 原来默认「每 64 台扩
+   一个 64 位字」，每次扩容都把全部平面逐槽拷贝（`slot_count × words`），1 万台就是 156 次全量拷贝。
+   改为「容量不够才扩、一次翻倍」→ log2(N) 次。
+4. **接口清单模板缓存**（`sw_robot_entity.gd`）：同一份 .swcir 模板绑给上万台时，trace 清单 / 读法位图 /
+   方向口表各台完全相同。新增 `static _iface_cache`（key = 模板实例 id，值里持有模板引用防 id 复用；
+   上限 128 个整体清空），`_sync_trace_names` / `_rebuild_trace_flags` / `_rebuild_dir_io` 全部走缓存。
+   方向口表是**共享只读数组**（构建后再无人写，grep 已核），各台直接挂同一份。
+5. **删除 O(1) 化**：`remove_entity` 原来 `_entities.find` + `remove_at`（每次删都扫全表 + 搬后半段），
+   批量剪切上万台是 O(N²)。改为 `_ent_idx` 字典定位 + swap-remove（末位补洞、`pop_back`）。
+   实体数组顺序无业务含义（寻址全靠 `_occupied`/`_uid_map`，时序/位号也不按此序分配）。
+
+### 三、踩坑：alloc_bit 扩容条件写反导致指数爆炸
+
+第一版写成无条件 `ensure_capacity(maxi(next_bit, capacity * 2))`，而 `ensure_capacity` 里
+`capacity = n` → **每 alloc 一次容量就翻一倍**（2、4、8…）。实测单台 alloc 累计 209.5 秒、满屏
+`Out of bounds set index (PackedInt64Array)`、用例超时。修正为
+`if next_bit >= capacity: ensure_capacity(maxi(next_bit + 1, capacity * 2))`。
+教训：扩容函数若把「目标容量」直接当新容量，调用点的守卫必须严格「不够才调」。
+
+### 四、实测（headless 探针，同一模板批量落子）
+
+| 场景 | 改前 | 改后 |
+| --- | --- | --- |
+| 4096 台绑定（LED/MCU/机器人混合） | 4.18 s / 3.85 s / 1.0 s | 175 ms / 132 ms / 122 ms |
+| 18432 台 `load_from_dict`（读档重建） | 3772 ms | **2046 ms** |
+| 18432 台带 state 重建 | — | 2247 ms |
+| 18432 台模拟粘贴（144 模板 × 128 位置） | ~18 s+ | **2057 ms** |
+
+剩余 2 秒里约 0.9 秒是逐台 spawn 的固有成本（`ROBOT_ENTITY.new` + `SWBuildCreator` 建渲染项 +
+`addBuild` 入区块 + `entities_changed`），已不属于绑定路径；再优化需要改「批量建实体」接口本身。
+
+### 五、验收
+
+本轮相关回归全绿：`robot_led_mcu`、`beat_full`、`io_beat_native`、`robot_bit_batch`、`robot_clipboard`、
+`io_batch_parity`、`beat_runner`（7 文件 2927 断言）；`dir_event_driven`、`dir_gather`、`dir_multi_bit`、
+`dir_native_glue`、`dir_wire`、`io_cascade_batch`、`io_clock_hz`、`io_custom_name`、`io_dir_port`、
+`io_native_glue`、`io_port_order`、`io_refresh_event`（12 文件 528 断言）；`robot_act_parity`、
+`robot_batch_scene`、`robot_scene` 等（`remove_entity` swap-remove 的直接调用方）。
+
+---
+
+## 改造三十八：节拍调度退出主线程（空闲模式：clk 再高也不拖帧）
+
+### 一、问题
+
+clk 拉高帧率掉到 ~2FPS。日志 `[beat-perf] frames=60 beats/frame=0.5 tick_ms_avg=58.61 high_ms=0.01
+low_ms=58.58 us_per_beat=117171`：IO 求值早已在 P7 runner 子线程（high≈0.01ms 可以证明），但主线程仍在
+**逐半拍**执行整拍流程：
+
+- 每个半拍都要调 `step_beat_high/low`；`step_beat_low` 帧尾 `_flush_visual()+flush_render()`，其中
+  `_io_runner_frame → _io_runner_poll` 逐台落地快照（beat_ticks、`_lvl` 逐口、颜色逐台）；
+- 前馈钳制把每物理步压到**最少 1 个半拍**，而 Godot 每渲染帧最多补 8 个物理步
+  （默认 `max_physics_steps_per_frame=8`）→ 8 × 58.6ms ≈ 470ms/帧 ≈ 2FPS。
+
+即：runner 只搬走了「求值」，「结果落地 + 节拍调度 + 视觉提交」仍随 clk 线性增长。
+
+### 二、改了什么
+
+1. **`main_beat_idle()`**（`sw_entity_layer_system.gd`）：判定「主线程这一拍有没有必须自己推进的电路」——
+   无机器人组（`_beat_ents` 空）且 IO 链已交给 runner（或正在后台生成）→ 空闲。
+2. **`render_frame_poll()`**：渲染帧末 poll 一次快照 + 提交一次视觉，替代「每半拍刷一次」；
+   runner 一帧跨多拍时差分已在 C++ 合并成最后一次，不必逐拍搬。
+3. **`_advance_impl`**（`sw_robot_tick_module.gd`）：空闲模式不再调 `tick_high/tick_low`，只记拍数、
+   发相位；高拍率（>16 半拍/步）只补发帧末最终电平，不进逐半拍循环——否则 100kHz 下
+   每秒几十万次信号 + 载荷字典，主线程照样被淹。
+4. **`SWRobotTick._process → render_frame_poll()`**：主线程「取数据 + 刷新物品」的统一入口。
+
+非空闲（有机器人组，或 runner 不可用回退主线程）路径**原样保留**。
+
+### 三、物理步现在做什么
+
+| 模式 | 条件 | 物理步的工作 |
+| --- | --- | --- |
+| 空闲 | 无机器人组，IO 链在 runner 上 | 只做时钟记账：累计 delta、记拍数、发相位（高拍率折叠成 1 次）+ 每帧写拍长 → 单步 µs 级，与 clk/台数无关 |
+| 非空闲 | 有机器人组，或 IO 链回退主线程 | 仍是固定步长逐半拍执行整拍——动作位图必须与主线程动作同拍，属于设计约束 |
+
+物理步（`_physics_process`）保留的原因：空闲模式下它只是记账器（固定步长、不受帧率抖动影响）；
+非空闲场景需要它做固定步长的电路推进。真正的数据链时钟在 runner 自己手里（`io_runner_half_us`，
+每物理步由 `_write_beat_period` 同步一次）。
+
+### 四、验收
+
+- 新增 `test_main_beat_idle`（4 用例 12 断言）：空闲不碰实体层 / 高拍率只发帧末相位 / 非空闲旧路径不变。
+- 回归：`beat_build_async`、`beat_full`、`beat_runner`、`io_batch_parity`、`io_beat_native`、`io_native_glue`、
+  `main_beat_idle`、`robot_clipboard`、`robot_led_mcu`、`robot_runtime`、`robot_scene`（11 文件 1519 断言）；
+  `dir_*` 5 个、`io_cascade_batch`、`io_clock_hz`、`io_custom_name`、`io_dir_port`、`io_port_order`、
+  `io_refresh_event`、`robot_bit_batch`、`entity_anim_batch`、`entity_visual_release`、`virtual_real_hz`
+  （15 文件 3018 断言）；`build_tick_switch`、`clock_hz`、`robot_beat_parity`、`robot_act_parity`、`tc_timing`
+  （5 文件 1004 断言）。合计 31 文件 5541 断言全绿。
+- `test_split_scene` 有 12 个**存量失败**（测试仍调用已不存在的 `get_active_pane`/`apply_output_levels`；
+  `step_once` 双 pause 多计一个相位——HEAD 同款），与本次改动无关。
+
+

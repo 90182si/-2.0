@@ -8,13 +8,17 @@ extends GutTest
 #   6. 拐点默认「长边先走」；玩家把鼠标踩到哪个候选拐点上就从哪个拐，
 #      **后踩到的顶掉先踩到的**（可以拖回去改主意），两个都没踩到就保持原走法。
 #      拐点离起点不足 MIN_LOCK_LEG 格不算（按下时的鼠标抖动）。
-#   7. 预览线正穿过另一条电线（只走垂直轴）→ 相交那一格换成电线桥梁（两条线各走各的 net）；
+#   7. 预览线正穿过**另一种**电线（只走垂直轴）→ 相交那一格换成电线桥梁（两条线各走各的 net）；
+#      同种电线四个方向本就连通，垂直压过去只是 KEEP（换桥反倒把同一根线拆成两截）；
 #      同轴（顺着别人延长）、双轴（三通 / 已是桥梁）都不放桥。
 #   8. 按 Ctrl（replace）：路面上的建筑直接拆掉换成电线，不再排隧道跳，端点被占也照抢。
 #   9. 拐点那一格只要有任何东西（建筑 / 别人的电线 / 已铺的同种电线）就整条判非法（预览红线），
 #      因为隧道跨不过拐弯、桥梁又会在同一格里把本线拆成两截；Ctrl 覆盖例外。
 #  10. 要被隧道跨过去的只有「真挡路」的格子；能换桥的交叉电线不是挡路，逐条障碍段扫到它
 #      就停——它要是恰好当隧道出口，一格放不下隧道+桥，整条判非法。
+#  11. 按下还没拖出去（起点 == 终点）：只有一个格子，只看这一格本身——空 → 电线、
+#      同种电线 → KEEP、被占（含另一种电线）→ 非法，Ctrl 照抢。绝不能进隧道 / 桥梁逻辑
+#      （单格 BLOCKED 曾掉进「近端隧道没处放」分支，i 不推进，死循环）。
 #   godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test/circuit -gprefix=test_wire_drag_plan -gexit
 
 const Plan := preload("res://view/hold/sw_wire_drag_plan.gd")
@@ -254,17 +258,27 @@ func test_line_cells_fills_gaps() -> void:
 		"斜着跳也要补点，否则漏掉鼠标擦过拐点那一下")
 	assert_eq(Plan.line_cells(Vector2i(5, 5), Vector2i(5, 5)).size(), 0, "原地不动不补点")
 
-# 13) 相交换桥梁：横着拖过去，正压在一条竖着的电线上 → 那一格放桥，两条线各走各的 net
-func test_perpendicular_wire_becomes_bridge() -> void:
+# 13) 同种电线垂直压过去不换桥：那格 KEEP，别把同一根线拆成两截
+#（起点压在自己电线上时尤其重要：换桥会把起点那根线拆掉重铺，整条电路重建）
+func test_perpendicular_same_wire_is_kept() -> void:
 	var occ := {Vector2i(2, 0): Plan.CellState.SAME | Plan.CELL_WIRE_VERT}
 	var res : Dictionary = Plan.plan(Vector2i(0, 0), Vector2i(5, 0), _probe(occ))
-	assert_true(bool(res["valid"]), "垂直相交可以换桥，不该判非法：%s" % str(res["reason"]))
+	assert_true(bool(res["valid"]), "同种电线不算堵，不该判非法：%s" % str(res["reason"]))
 	var kinds: Array = res["kinds"]
-	assert_eq(kinds[2], Plan.PlaceKind.BRIDGE, "相交那一格应当换成桥梁")
+	assert_eq(kinds[2], Plan.PlaceKind.KEEP, "同种电线四向连通，那格什么都不用放")
 	assert_eq(kinds[1], Plan.PlaceKind.WIRE, "不相交的格子还是电线")
-	assert_eq(res["jumped"].size(), 0, "换桥就接得过去，不该再排隧道")
-	assert_eq(_cells(res).size(), 6, "桥梁那一格照样要落子（把原来的电线顶掉）")
-	assert_eq(res["rots"][2], 0, "桥梁横竖是绝对方向，不给旋转")
+	assert_eq(res["jumped"].size(), 0, "同种电线不是障碍，不该排隧道")
+	assert_eq(_cells(res).size(), 6, "整笔线连续性不变")
+	for k in kinds:
+		assert_ne(k, Plan.PlaceKind.BRIDGE, "同种电线之间永远不该出现桥梁")
+
+# 拖拽起点就压在已有同种电线上（最常见的手势）：起点必须 KEEP，
+# 不能再被规划成桥拆掉重铺
+func test_start_on_same_wire_is_kept() -> void:
+	var occ := {Vector2i(0, 0): Plan.CellState.SAME | Plan.CELL_WIRE_VERT}
+	var res : Dictionary = Plan.plan(Vector2i(0, 0), Vector2i(4, 0), _probe(occ))
+	assert_true(bool(res["valid"]), "起点是电线也能接着拖：%s" % str(res["reason"]))
+	assert_eq(res["kinds"][0], Plan.PlaceKind.KEEP, "起点那根线保留，不拆不换桥")
 
 # 另一种电线（电线A 遇上电线B）本来就不与本线相连，相交同样换成桥——
 # 桥的 v_net / h_net 各走一头，换完两条线仍然互不相干
@@ -274,12 +288,19 @@ func test_other_wire_type_crossing_also_bridges() -> void:
 	assert_true(bool(res["valid"]), "别的电线能换桥接上，不该判非法：%s" % str(res["reason"]))
 	assert_eq(res["kinds"][2], Plan.PlaceKind.BRIDGE)
 
-# 端点正好落在别人的竖线上：直线一笔没有真拐点，这一格照样算相交而不是堵
-func test_straight_drag_endpoint_on_perpendicular_wire_bridges() -> void:
-	var occ := {Vector2i(3, 0): Plan.CellState.SAME | Plan.CELL_WIRE_VERT}
+# 端点正好落在别人的竖线上：直线一笔没有真拐点，另一种电线照样换桥收尾
+func test_straight_drag_endpoint_on_other_wire_bridges() -> void:
+	var occ := {Vector2i(3, 0): Plan.CellState.BLOCKED | Plan.CELL_WIRE_VERT}
 	var res : Dictionary = Plan.plan(Vector2i(0, 0), Vector2i(3, 0), _probe(occ))
 	assert_true(bool(res["valid"]), "端点换桥能接上，不该判端点被占：%s" % str(res["reason"]))
 	assert_eq(res["kinds"][3], Plan.PlaceKind.BRIDGE, "终点应当换成桥梁收尾")
+
+# 端点压在已有同种电线上：那格是通的，直接 KEEP，不拆线
+func test_straight_drag_endpoint_on_same_wire_is_kept() -> void:
+	var occ := {Vector2i(3, 0): Plan.CellState.SAME | Plan.CELL_WIRE_VERT}
+	var res : Dictionary = Plan.plan(Vector2i(0, 0), Vector2i(3, 0), _probe(occ))
+	assert_true(bool(res["valid"]), "同种电线端点算通：%s" % str(res["reason"]))
+	assert_eq(res["kinds"][3], Plan.PlaceKind.KEEP, "终点是同种电线，保留原样")
 
 # 顺着别人延长（同轴）与三通 / 已是桥梁（双轴）都不能换成桥：
 # 前者本来就连着，后者换桥会把别人已有的一条线并进我们这条线
@@ -322,14 +343,15 @@ func test_corner_cell_is_never_bridged() -> void:
 	for k in res["kinds"]:
 		assert_ne(k, Plan.PlaceKind.BRIDGE, "拐角格不能被换成桥梁")
 
-# 相交判定本身的契约（只有单一垂直轴才算）
+# 相交判定本身的契约（只有单一垂直轴的**另一种**电线才算）
 func test_is_crossing_rules() -> void:
 	var H := Plan.CELL_WIRE_HORZ
 	var V := Plan.CELL_WIRE_VERT
 	var blocked := Plan.CellState.BLOCKED
 	var same := Plan.CellState.SAME
-	assert_true(Plan.is_crossing(same | V, H, false), "走横边压到竖线：相交")
-	assert_true(Plan.is_crossing(blocked | H, V, false), "走竖边压到横线：相交")
+	assert_true(Plan.is_crossing(blocked | V, H, false), "走横边压到另一种竖电线：相交")
+	assert_true(Plan.is_crossing(blocked | H, V, false), "走竖边压到另一种横电线：相交")
+	assert_false(Plan.is_crossing(same | V, H, false), "同种电线四向连通，垂直压过去不换桥")
 	assert_false(Plan.is_crossing(same | V, V, false), "顺着竖线延长：不相交")
 	assert_false(Plan.is_crossing(same | V, V, true), "拐角格永不相交")
 	assert_false(Plan.is_crossing(same | H | V, V, false), "双轴（三通 / 桥梁）不动")
@@ -355,10 +377,10 @@ func test_replace_mode_overrides_blocked_buildings() -> void:
 		assert_eq(k, Plan.PlaceKind.WIRE, "每一格都该直接放电线，不再排隧道")
 	assert_eq(_cells(res).size(), 7, "七格全落子")
 
-# 覆盖模式不影响桥梁优先：相交那一格还是放桥，不是拿电线把别人顶掉
+# 覆盖模式优先桥的仍是另一种电线：同种电线保持 KEEP，不走桥
 func test_replace_mode_still_prefers_bridge() -> void:
 	var occ := {
-		Vector2i(1, 0): Plan.CellState.SAME | Plan.CELL_WIRE_VERT,
+		Vector2i(1, 0): Plan.CellState.BLOCKED | Plan.CELL_WIRE_VERT,
 		Vector2i(2, 0): Plan.CellState.BLOCKED,
 	}
 	var res : Dictionary = Plan.plan(Vector2i(0, 0), Vector2i(4, 0), _probe(occ),
@@ -391,3 +413,80 @@ func test_crossing_wire_stops_the_tunnel_span() -> void:
 	assert_false(bool(res["valid"]), "隧道出口那格要换桥，一格放不下两样东西：%s" % str(res["reason"]))
 	assert_eq(res["reason"], Plan.REASON_NO_ROOM)
 	assert_eq(res["jumped"].size(), 0, "判非法时不该记账跳过任何格子")
+
+# 15) 按下还没拖出去（起点 == 终点）：只有一个格子，必须立刻给出结果。
+#     曾经起点是带垂直走向的另一种电线时，单格 BLOCKED 掉进「近端隧道没处放」分支，
+#     continue 不推进 i → 无限循环（鼠标刚按下去就卡死）。
+func test_press_without_drag_terminates() -> void:
+	var a := Vector2i(0, 0)
+	var free_res : Dictionary = Plan.plan(a, a, _probe({}))
+	assert_true(bool(free_res["valid"]), "空地按下应当合法")
+	assert_eq(free_res["cells"].size(), 1, "原地一笔只处置这一格")
+	assert_eq(free_res["kinds"][0], Plan.PlaceKind.WIRE, "空地上按下就是一根电线")
+	var same_res : Dictionary = Plan.plan(a, a,
+		_probe({a: Plan.CellState.SAME | Plan.CELL_WIRE_VERT}))
+	assert_true(bool(same_res["valid"]), "同种电线上按下也算合法")
+	assert_eq(same_res["kinds"][0], Plan.PlaceKind.KEEP, "已经有同种电线，不重复放")
+	var other_res : Dictionary = Plan.plan(a, a,
+		_probe({a: Plan.CellState.BLOCKED | Plan.CELL_WIRE_VERT}))
+	assert_false(bool(other_res["valid"]), "另一种电线占着起点，按下就该判非法（不能挂住）")
+	assert_eq(other_res["reason"], Plan.REASON_END_OCCUPIED, "失败原因记在端点被占")
+	var build_res : Dictionary = Plan.plan(a, a,
+		_probe({a: Plan.CellState.BLOCKED}))
+	assert_false(bool(build_res["valid"]), "建筑占着起点，按下就该判非法")
+	var forced : Dictionary = Plan.plan(a, a,
+		_probe({a: Plan.CellState.BLOCKED}), Plan.CornerMode.AUTO, true)
+	assert_true(bool(forced["valid"]), "Ctrl 覆盖下原地按下可以把它换掉")
+	assert_eq(forced["kinds"][0], Plan.PlaceKind.WIRE, "覆盖模式下那一格要放电线")
+
+# 16) 每一格的占用状态组合都必须能给出结果（防死循环回归）：
+#     raw 的 4 位全组合铺在 3 格路径上，穷举 16^3 = 4096 种
+func test_every_state_combination_terminates() -> void:
+	var a := Vector2i(0, 0)
+	var b := Vector2i(2, 0)
+	var occ := {}
+	var bad := 0
+	for h0 in 16:
+		for h1 in 16:
+			for h2 in 16:
+				occ.clear()
+				occ[a] = h0
+				occ[Vector2i(1, 0)] = h1
+				occ[b] = h2
+				var res : Dictionary = Plan.plan(a, b, _probe(occ))
+				if not res.has("valid"):
+					bad += 1
+	assert_eq(bad, 0, "3 格路径上所有状态组合都该给出结果")
+	#拐弯一笔（拐角格走 at_corner 分支）也穷举一遍
+	var bad_bent := 0
+	for h0 in 16:
+		for h1 in 16:
+			for h2 in 16:
+				occ.clear()
+				occ[a] = h0
+				occ[Vector2i(1, 0)] = h1
+				occ[Vector2i(1, 1)] = h2
+				var res_bent : Dictionary = Plan.plan(a, Vector2i(1, 1), _probe(occ))
+				if not res_bent.has("valid"):
+					bad_bent += 1
+	assert_eq(bad_bent, 0, "L 形路径上所有状态组合都该给出结果")
+	#Ctrl 覆盖模式（不走隧道，直接抢位）同样穷举
+	var bad_replace := 0
+	for h0 in 16:
+		for h1 in 16:
+			for h2 in 16:
+				occ.clear()
+				occ[a] = h0
+				occ[Vector2i(1, 0)] = h1
+				occ[b] = h2
+				var res_rep : Dictionary = Plan.plan(a, b, _probe(occ), Plan.CornerMode.AUTO, true)
+				if not res_rep.has("valid"):
+					bad_replace += 1
+	assert_eq(bad_replace, 0, "Ctrl 覆盖模式下所有状态组合都该给出结果")
+	#原地一笔（起点 == 终点）也要覆盖：这里曾是另一个死循环入口
+	var bad_one := 0
+	for h in 16:
+		var one : Dictionary = Plan.plan(a, a, _probe({a: h}))
+		if not one.has("valid"):
+			bad_one += 1
+	assert_eq(bad_one, 0, "原地一笔的所有状态组合都该给出结果")

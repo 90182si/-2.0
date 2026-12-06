@@ -38,6 +38,16 @@ class SWIoBatchGlue : public RefCounted {
 	std::vector<int64_t> reg_snap;
 	std::vector<int64_t> buf_snap;
 
+	// 共用核心：给定已 detach 的裸指针平面，做「整拍 + 级联/环收敛」。
+	// ⚠ tick_group 与 tick_beat 都走这里：语义只有一份，改一处即两边同时生效。
+	void _tick_all(int64_t *const *p64, uint8_t *const *p8, int32_t p_w, const uint8_t *p_steady, int32_t p_steady_n);
+
+	// 按值收 9*subs 张平面 + 尺寸校验 + 全部 ptrw detach。返回 false = 尺寸不符。
+	// tick_group 与 tick_beat 共用，两条入口的校验/COW 时序完全一致。
+	bool _collect_planes(Array p_planes, std::vector<PackedInt64Array> &r_a64,
+			std::vector<PackedByteArray> &r_a8, std::vector<int64_t *> &r_p64,
+			std::vector<uint8_t *> &r_p8, int32_t &r_w);
+
 protected:
 	static void _bind_methods();
 
@@ -62,6 +72,41 @@ public:
 	// 返回 PackedInt32Array 长 2n：[color_0, data_0, color_1, data_1, ...]。
 	// color = ((b3&1)<<2)|(b3&2)|((b3&4)>>2)，b3 = led0 | led1<<1 | led2<<2。
 	PackedInt32Array extract_outputs(Array p_args);
+
+	// ===== 供 SWBeatGlue（整拍编排）复用的内部接口：不 bind，只在 C++ 里调 =====
+	// 整拍要跨组做「方向链 / p3 推格 / 脏组回算」，各组自己的 evals/slot_counts 仍留在本类，
+	// 由编排者按组切裸指针平面对调。改这里的语义 = tick_group / tick_beat 一起变。
+	int32_t sub_count() const { return (int32_t)evals.size(); }
+	int32_t slot_count_at(int32_t p_i) const { return slot_counts[(size_t)p_i]; }
+	int32_t reg_count_at(int32_t p_i) const;
+	// p64/p8 必须起于**本组第 0 个子电路**（编排者传 p64_all + sub_base*6），
+	// p_steady 同理；n 必须等于 sub_count()。
+	void tick_naked(int64_t *const *p64, uint8_t *const *p8, int32_t p_w, const uint8_t *p_steady, int32_t p_steady_n) {
+		_tick_all(p64, p8, p_w, p_steady, p_steady_n);
+	}
+
+	// 一相位（高/低）的「输入驱动 + 求值 + 读输出」：clk 置位 → 全组求值（含级联/环收敛）
+	// → 读 data_out / led_out_0..2。对应 GDScript _step_io_ents 的 p1 写 clk + g.tick() + p2 读值，
+	// 以及 _step_io_low 的 clk=0 + tick。
+	// ⚠ 推 led_in（p3）不在这里：它要跨组读左邻本拍 data_out，而台→组、左邻→台 的拓扑
+	//   缓存在实体层，且必须等**所有组**都算完才能推（否则跨组会读到旧值）。
+	//   这里逐组「写 clk + 求值」是安全的：组间没有输出→输入连接（不同模板互不接线）。
+	//
+	// args（单 Array，理由同 setup）：
+	//   [0] planes      Array            9*subs 张平面（序同 tick_group）
+	//   [1] steadies    PackedByteArray  每子电路稳态开关
+	//   [2] name_offs   PackedInt32Array 长 8：名字 0..7 在 name_pairs 里的段起点，
+	//                                    offs[7] 即 pairs 总长（哨兵）
+	//   [3] name_pairs  PackedInt32Array [sub, base, ...]（base = slot*words）
+	//       名字序固定：0=clk(输入) 1=data_out(输出) 2/3/4=led_out_0..2(输出)
+	//       5..7 = 保留（未用，段长须为 0）
+	//   [4] ent_bit     PackedInt32Array 每台位号（任意值，按 bit>>6 选字）
+	//   [5] ent_led     PackedByteArray  每台是否 LED（非 LED 不算色，ret 里给 -1）
+	//   [6] clk_level   int              本相位写的 clk 电平（0/1）
+	// 返回 Array：[ok(bool), ret(PackedInt32Array 长 2n), 9*subs 张平面]。
+	//   ret[i*2+0]=color（-1=非 LED，调用方保留原色）
+	//   ret[i*2+1]=data_out（0/1；名字不存在时为 0，与 output_mask 缺名同口径）
+	Array tick_beat(Array p_args);
 
 	bool is_ready() const { return ready; }
 };

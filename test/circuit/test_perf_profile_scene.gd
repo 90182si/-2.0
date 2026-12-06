@@ -16,8 +16,12 @@ const SEGS := ["io_high", "dir_high", "flush_high", "io_low", "dir_low", "flush_
 
 
 func _has_scene() -> bool:
-	return FileAccess.file_exists(SCENE_PATH) \
-			and FileAccess.file_exists(SWTestEnv.save_path("led", ".swcir")) \
+	return FileAccess.file_exists(SCENE_PATH) and _has_circuits()
+
+
+# 合成场景只 spawn + bind，不要存档：有 led/mcu 两个电路包就够。
+func _has_circuits() -> bool:
+	return FileAccess.file_exists(SWTestEnv.save_path("led", ".swcir")) \
 			and FileAccess.file_exists(SWTestEnv.save_path("mcu", ".swcir"))
 
 
@@ -71,6 +75,7 @@ func _measure(cfg: Dictionary) -> Dictionary:
 	sys.dir_wire_enabled = cfg.get("dir_wire", false)
 	sys.dir_gather_enabled = cfg.get("dir_gather", false)
 	sys.led_color_at_render_enabled = cfg.get("color_render", false)
+	sys.io_beat_native_enabled = cfg.get("beat_native", false)
 	sys.io_perf_split = true
 	var counts := _load_scene(sys)
 	for _b in WARMUP:
@@ -145,6 +150,10 @@ func test_profile_current_scene() -> void:
 	# 放置期解析接线 + 紧 gather（本次新增）：单独开 + 与渲染帧刷色合开
 	var gather_cfg := {"batch": true, "dir_gather": true}
 	var gather_color_cfg := {"batch": true, "dir_gather": true, "color_render": true}
+	# P5 原生整拍：io 记账（clk 驱动 + 组求值 + 读输出）全部下沉 C++。
+	# 与 optimized 的差别就是 p1/p2/p3 的逐台 GDScript 循环是否还在。
+	var beat_cfg := {"batch": true, "native_glue": true, "beat_native": true}
+	var beat_color_cfg := {"batch": true, "native_glue": true, "beat_native": true, "color_render": true}
 	var m_def := _measure(default_cfg)
 	var m_opt := _measure(optimized_cfg)
 	var m_wire := _measure(wire_cfg)
@@ -152,6 +161,8 @@ func test_profile_current_scene() -> void:
 	var m_wc := _measure(wire_color_cfg)
 	var m_gather := _measure(gather_cfg)
 	var m_gc := _measure(gather_color_cfg)
+	var m_beat := _measure(beat_cfg)
+	var m_bc := _measure(beat_color_cfg)
 	assert_gt(m_def["beats"].size(), 0, "default 配置必须跑出拍")
 	assert_gt(m_opt["beats"].size(), 0, "optimized 配置必须跑出拍")
 	# 场景台数随用户编辑变化，按实际加载数断言（不写死，避免改场景后假失败）
@@ -173,13 +184,15 @@ func test_profile_current_scene() -> void:
 		"wire_color": {"data": m_wc, "summary": _calc_stats(m_wc)},
 		"gather": {"data": m_gather, "summary": _calc_stats(m_gather)},
 		"gather_color": {"data": m_gc, "summary": _calc_stats(m_gc)},
+		"beat_native": {"data": m_beat, "summary": _calc_stats(m_beat)},
+		"beat_native_color": {"data": m_bc, "summary": _calc_stats(m_bc)},
 	}
 	var f := FileAccess.open("res://_tmp_perf_profile.json", FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(result))
 		f.close()
 	# 控制台摘要（µs/拍）
-	for label in ["default", "optimized", "wire", "native", "wire_color", "gather", "gather_color"]:
+	for label in ["default", "optimized", "wire", "native", "wire_color", "gather", "gather_color", "beat_native", "beat_native_color"]:
 		var sm: Dictionary = result[label]["summary"]
 		var parts: Array = []
 		for k in SEGS:
@@ -274,9 +287,12 @@ func test_profile_color_batch() -> void:
 func _measure_row(cfg: Dictionary, n_led: int) -> Dictionary:
 	var sys = SYS.new()
 	sys.io_batch_enabled = true
+	sys.io_native_glue_enabled = cfg.get("native_glue", false)
 	sys.dir_native_enabled = cfg.get("dir_native", false)
 	sys.dir_wire_enabled = cfg.get("dir_wire", false)
 	sys.dir_gather_enabled = cfg.get("dir_gather", false)
+	sys.io_beat_native_enabled = cfg.get("beat_native", false)
+	sys.io_beat_full_enabled = cfg.get("beat_full", false)
 	sys.io_perf_split = true
 	var gs: Vector2i = SWDefine.GRID_SIZE
 	var mcu = sys.call("spawn_mcu", Vector2i(0, 0))
@@ -302,27 +318,45 @@ func _measure_row(cfg: Dictionary, n_led: int) -> Dictionary:
 
 
 func test_profile_gather_scaling() -> void:
-	if not _has_scene():
-		pass_test("没有 user://saves 的 led/mcu，跳过缩放测量")
+	if not _has_circuits():
+		pass_test("没有 led/mcu 电路包，跳过缩放测量")
 		return
 	var rows: Array = []
 	for n_led in [10, 40, 60]:
 		var md := _measure_row({}, n_led)
 		var mn := _measure_row({"dir_native": true}, n_led)
 		var mg := _measure_row({"dir_gather": true}, n_led)
+		var mb := _measure_row({"beat_native": true}, n_led)
+		var mc := _measure_row({"dir_native": true, "native_glue": true, "beat_native": true}, n_led)
+		var mf := _measure_row({"beat_full": true}, n_led)
 		var sd: Dictionary = _calc_stats(md)
 		var sn: Dictionary = _calc_stats(mn)
 		var sg: Dictionary = _calc_stats(mg)
+		var sb: Dictionary = _calc_stats(mb)
+		var sc: Dictionary = _calc_stats(mc)
+		var sf: Dictionary = _calc_stats(mf)
 		var dir_d: float = sd["dir_high"]["mean_us"] + sd["dir_low"]["mean_us"]
 		var dir_n: float = sn["dir_high"]["mean_us"] + sn["dir_low"]["mean_us"]
 		var dir_g: float = sg["dir_high"]["mean_us"] + sg["dir_low"]["mean_us"]
 		assert_gt(int(mg["gather_links"]), 0, "gather 应实际写回（确认批量IO生效）")
-		rows.append({"n_led": n_led, "default": sd, "native": sn, "gather": sg})
-		gut.p("[规模 %dLED] 方向链µs/拍 default=%.1f native=%.1f gather=%.1f | 整拍 default=%.1f native=%.1f gather=%.1f | gather vs default 省%.1f%% vs native 省%.1f%%" % [
+		rows.append({"n_led": n_led, "default": sd, "native": sn, "gather": sg,
+				"beat_native": sb, "combo": sc, "beat_full": sf})
+		gut.p("[规模 %dLED] 方向链µs/拍 default=%.1f native=%.1f gather=%.1f | 整拍 default=%.1f native=%.1f gather=%.1f beat=%.1f | beat vs default 省%.1f%%" % [
 				n_led, dir_d, dir_n, dir_g,
-				sd["total"]["mean_us"], sn["total"]["mean_us"], sg["total"]["mean_us"],
-				100.0 * (1.0 - sg["total"]["mean_us"] / sd["total"]["mean_us"]),
-				100.0 * (1.0 - sg["total"]["mean_us"] / sn["total"]["mean_us"])])
+				sd["total"]["mean_us"], sn["total"]["mean_us"], sg["total"]["mean_us"], sb["total"]["mean_us"],
+				100.0 * (1.0 - sb["total"]["mean_us"] / sd["total"]["mean_us"])])
+		gut.p("        beat 分段: io_high=%.1f(p1=%.1f p2=%.1f p3=%.1f) io_low=%.1f" % [
+				sb["io_high"]["mean_us"], sb["p1"]["mean_us"], sb["p2"]["mean_us"],
+				sb["p3"]["mean_us"], sb["io_low"]["mean_us"]])
+		gut.p("        combo(方向原生+原生整拍) 整拍=%.1f (io_high=%.1f io_low=%.1f p1=%.1f p2=%.1f p3=%.1f) | vs default 省%.1f%%" % [
+				sc["total"]["mean_us"], sc["io_high"]["mean_us"], sc["io_low"]["mean_us"],
+				sc["p1"]["mean_us"], sc["p2"]["mean_us"], sc["p3"]["mean_us"],
+				100.0 * (1.0 - sc["total"]["mean_us"] / sd["total"]["mean_us"])])
+		gut.p("        beat_full(整拍+实体镜像全下沉) 整拍=%.1f (io_high=%.1f io_low=%.1f dir_high=%.1f dir_low=%.1f) | vs default 省%.1f%% | vs combo 省%.1f%%" % [
+				sf["total"]["mean_us"], sf["io_high"]["mean_us"], sf["io_low"]["mean_us"],
+				sf["dir_high"]["mean_us"], sf["dir_low"]["mean_us"],
+				100.0 * (1.0 - sf["total"]["mean_us"] / sd["total"]["mean_us"]),
+				100.0 * (1.0 - sf["total"]["mean_us"] / sc["total"]["mean_us"])])
 	var f := FileAccess.open("res://_tmp_perf_gather_scaling.json", FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"rows": rows}))

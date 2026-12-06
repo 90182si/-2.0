@@ -246,6 +246,70 @@ var has_dir_io: bool = false
 var dir_io_cache: Dictionary = {}
 
 
+# ===== 接口清单缓存（按电路模板对象）=====
+# 同一份 .swcir 模板绑给上万台时，trace 清单 / 方向口表各台完全相同，
+# 逐台重解析一遍端口名是白费：读档 1.8 万台实测 _rebuild_dir_io 单台 62us、
+# _rebuild_trace_flags 17us、_sync_trace_names 11us，合计占读档的 15% 以上。
+# key = 模板实例 id；值里持有模板引用 → 对象不会回收、id 不会被复用。
+# 超过上限整体清空（正常场景同时活跃的电路模板就几十个）。
+static var _iface_cache: Dictionary = {}
+const IFACE_CACHE_MAX: int = 128
+
+
+# 接口清单的来源对象：数据链批量台用共享模板（slot.tpl），
+# 其余用 bundle 自身（机器人批量台的 bundle 就是 grp.template）
+func _iface_src():
+	if io_slot != null and io_slot.tpl != null:
+		return io_slot.tpl
+	return bundle
+
+
+# 取/建本台电路模板的接口清单：
+# trace 自动清单与位图（_auto_trace_names / _rebuild_trace_flags 的口径）
+# 与方向口表（_rebuild_dir_io 的口径）一次算好，同模板的其余台直接复用。
+# 返回的 outs/ins 数组是**共享只读**的，调用方不得修改
+func _iface_info():
+	var src = _iface_src()
+	if src == null:
+		return null
+	var key: int = src.get_instance_id()
+	var got = _iface_cache.get(key, null)
+	if got != null:
+		return got
+	var names: Array[String] = []
+	_add_trace_names(names, bundle, true)   # 输出
+	_add_trace_names(names, bundle, false)  # 输入
+	var flags := PackedByteArray()
+	flags.resize(names.size())
+	for k in names.size():
+		flags[k] = _trace_flags_of(names[k])
+	var outs: Array = [[], [], [], []]
+	var ins: Array = [[], [], [], []]
+	if bundle.has_method("output_names"):
+		for n in bundle.output_names():
+			var po: Dictionary = SWIODirection.parse(str(n))
+			if po.is_empty() or not bool(po["is_output"]):
+				continue
+			(outs[int(po["dir"])] as Array).append(str(n))
+	if bundle.has_method("input_names"):
+		for n in bundle.input_names():
+			var pi: Dictionary = SWIODirection.parse(str(n))
+			if pi.is_empty() or bool(pi["is_output"]):
+				continue
+			(ins[int(pi["dir"])] as Array).append(str(n))
+	var has: bool = false
+	for d in 4:
+		_sort_dir_names(outs[d])
+		_sort_dir_names(ins[d])
+		has = has or not (outs[d] as Array).is_empty() or not (ins[d] as Array).is_empty()
+	var info := {"trace": names, "flags": flags, "outs": outs, "ins": ins,
+			"has_dir": has, "src": src}
+	if _iface_cache.size() >= IFACE_CACHE_MAX:
+		_iface_cache.clear()
+	_iface_cache[key] = info
+	return info
+
+
 # 电路换了之后重建方向口表。名字只解析一次，之后每拍只做数组访问
 func _rebuild_dir_io() -> void:
 	for d in 4:
@@ -260,6 +324,13 @@ func _rebuild_dir_io() -> void:
 	dir_links_gen = -1
 	dir_links_pos = Vector2i(-2147483647, -2147483647)
 	if bundle == null:
+		return
+	# 同模板的其余台已经算过：直接挂共享表（只读，见 _iface_info 注释）
+	var info = _iface_info()
+	if info != null:
+		dir_outs = info["outs"]
+		dir_ins = info["ins"]
+		has_dir_io = bool(info["has_dir"])
 		return
 	if bundle.has_method("output_names"):
 		for n in bundle.output_names():
@@ -329,12 +400,16 @@ func _add_trace_names(out: Array[String], b, is_output: bool) -> void:
 			continue
 		out.append(s)
 
-# 换电路后同步清单：手动模式保留玩家选的（电路里没这名字就是恒低电平，玩家自己删）
+# 换电路后同步清单：手动模式保留玩家选的（电路里没这名字就是恒低电平，玩家自己删）；
+# 自动模式同一模板的清单各台相同，走 _iface_info 的共享结果
 func _sync_trace_names() -> void:
-	var target: Array[String] = trace_names.duplicate() if trace_names_manual else _auto_trace_names()
-	if target == trace_names:
+	if trace_names_manual:
 		return
-	trace_names = target
+	var info = _iface_info()
+	var tgt: Array[String] = info["trace"] if info != null else _auto_trace_names()
+	if tgt == trace_names:
+		return
+	trace_names = tgt.duplicate()
 	clear_timing()
 
 # 过滤信号名：去空 / 去重 / 去掉已经是固定轨的名字（clk/move/rotation/act）/ 封顶 TRACE_CAP
@@ -420,6 +495,12 @@ func _trace_flags_of(name: String) -> int:
 
 #重建读法缓存（换电路 / 换清单时各调一次）
 func _rebuild_trace_flags() -> void:
+	# 自动模式的清单没变：位图直接复用模板缓存（同模板上千台不必各自重算）
+	if not trace_names_manual:
+		var info = _iface_info()
+		if info != null and (info["trace"] as Array) == trace_names:
+			_trace_flags = (info["flags"] as PackedByteArray).duplicate()
+			return
 	_trace_flags = PackedByteArray()
 	_trace_flags.resize(trace_names.size())
 	for k in trace_names.size():

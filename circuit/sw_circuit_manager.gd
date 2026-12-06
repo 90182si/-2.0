@@ -20,6 +20,8 @@ class_name SWCircuitManager extends RefCounted
 const BUNDLE := preload("res://circuit/sim/sw_circuit_bundle.gd")
 # 多电路文件的复合 bundle（接口与 SWCircuitBundle 同名，实体层不用区分）
 const CIRCUIT_SET := preload("res://circuit/sim/sw_circuit_set.gd")
+# 导出器：保存电路时顺手把 Verilog 源码固化成文本
+const SWVerilogEmitter := preload("res://circuit/export/sw_verilog_emitter.gd")
 
 const FILE_EXT := ".swcir"
 
@@ -37,6 +39,17 @@ static func file_path(name: String) -> String:
 	return DIR_PATH + "/" + name + FILE_EXT
 
 
+# 单条电路的 Verilog 文件路径：**文件名必须等于模块名**。
+# Verilator -Wall 的 DECLFILENAME 会检查这一点，编辑器侧跳转/工具链也依赖它。
+static func verilog_file(name: String, module_name: String) -> String:
+	return DIR_PATH + "/" + name + "__" + module_name + ".v"
+
+
+# 存档对应的 Verilog 镜像目录（每条电路一个文件，见 write_verilog）
+static func verilog_dir(name: String) -> String:
+	return DIR_PATH + "/" + name + "_v"
+
+
 static func _ensure_dir() -> void:
 	if not DirAccess.dir_exists_absolute(DIR_PATH):
 		DirAccess.make_dir_recursive_absolute(DIR_PATH)
@@ -45,12 +58,17 @@ static func _ensure_dir() -> void:
 # ===== 导出 =====
 # 把存档里所有含接口元件的电路写成同名 .swcir。
 # 返回写入的文件路径；空串表示「没有可导出的电路」（此时顺带清掉旧文件）。
+#
+# 每条电路记录里同时存一份 **Verilog 源码**（"verilog" 字段）：
+# 机器人/物品绑定的时候直接拿这份源码去 Verilator 编译，
+# 而不是运行时再从网表重新拼一遍代码（那样两边实现一旦漂移，
+# 游戏里跑的电路和代码框里看到的就是两份东西了）。
 static func export_all(save_name: String, builds: Array) -> String:
 	var path: String = file_path(save_name)
 	var records: Array = []
 	var index: int = 0
 	for group: Dictionary in _group_by_circuit(builds):
-		var rec: Dictionary = _export_circuit(group["builds"], index)
+		var rec: Dictionary = _export_circuit(group["builds"], index, save_name)
 		if rec.is_empty():
 			continue
 		records.append(rec)
@@ -72,11 +90,61 @@ static func export_all(save_name: String, builds: Array) -> String:
 		return ""
 	f.store_string(JSON.stringify(data, "\t"))
 	f.close()
+	# 同时落一份可读的 .v（同名同目录）。这是给人看的镜像：
+	# 真正驱动仿真的是 .swcir 里的 verilog 字段，这个文件坏掉/被删掉都不影响运行。
+	write_verilog(save_name, records)
 	return path
 
 
+# .swcir 里每条电路记录的模块名（Verilator 拿它当生成的 C++ 类名）。
+# 一个存档里有多条电路，模块名必须各不相同，否则 Verilator 会报重复定义。
+static func circuit_module_name(save_name: String, index: int) -> String:
+	var base: String = SWVerilogEmitter.sanitize_module_name(save_name)
+	# 单条电路的存档不加后缀：模块名就等于存档名，最直观
+	return base + ("" if index == 0 else "_" + str(index))
+
+
+# 把电路记录写成 Verilog 镜像：**每条电路一个 .v，文件名 = 模块名**。
+# 多条电路不再塞进同一个文件——Verilator -Wall 会对一个文件里的多个 module
+# 报 MULTITOP（多个顶层），而且 DECLFILENAME 要求文件名与模块名一致。
+# 返回写出的文件路径列表（按记录顺序）；没写出返回空数组。
+static func write_verilog(save_name: String, records: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	var dir: String = verilog_dir(save_name)
+	# 先清掉上次的镜像，避免删掉的电路还留着一个孤儿 module
+	if DirAccess.dir_exists_absolute(dir):
+		for f: String in DirAccess.get_files_at(dir):
+			if f.get_extension() == "v":
+				DirAccess.remove_absolute(dir + "/" + f)
+	for rec in records:
+		var v: String = str(rec.get("verilog", ""))
+		if v.is_empty():
+			continue
+		var mn: String = str(rec.get("module", ""))
+		if mn.is_empty():
+			continue
+		out.append(mn + ".v")
+	if out.is_empty():
+		return out
+	if not DirAccess.dir_exists_absolute(dir):
+		DirAccess.make_dir_recursive_absolute(dir)
+	for i in records.size():
+		var v2: String = str(records[i].get("verilog", ""))
+		var mn2: String = str(records[i].get("module", ""))
+		if v2.is_empty() or mn2.is_empty():
+			continue
+		var f2: FileAccess = FileAccess.open(dir + "/" + mn2 + ".v", FileAccess.WRITE)
+		if f2 == null:
+			push_error("[SWCircuitManager] 无法写入 Verilog: %s" % (dir + "/" + mn2 + ".v"))
+			continue
+		f2.store_string(v2)
+		f2.close()
+	return out
+
+
 # 一条电路分组 → 文件里的一条记录（没有接口元件返回空字典）
-static func _export_circuit(members: Array, index: int) -> Dictionary:
+static func _export_circuit(members: Array, index: int, save_name: String) -> Dictionary:
+	var module_name: String = circuit_module_name(save_name, index)
 	var ex := SWNetlistExport.new()
 	var nl: SWNetlist = ex.export_netlist(members)
 	var ins: Array = []
@@ -116,7 +184,11 @@ static func _export_circuit(members: Array, index: int) -> Dictionary:
 	ins.sort_custom(func(a, b) -> bool: return str(a["name"]) < str(b["name"]))
 	outs.sort_custom(func(a, b) -> bool: return str(a["name"]) < str(b["name"]))
 	return {"index": index, "inputs": ins, "outputs": outs, "sources": sources,
-			"regs": _regs_of(members, ex, nl), "netlist": nl.to_dict()}
+			"regs": _regs_of(members, ex, nl), "netlist": nl.to_dict(),
+			# 固化成 Verilog 源码一起存：绑定端直接拿去给 Verilator 编译，
+			# 运行时不再从网表重新拼代码（避免两边实现漂移）
+			"verilog": str(SWVerilogEmitter.new().emit_netlist(nl, module_name)),
+			"module": module_name}
 
 
 #寄存器现值：机器人侧读档后要能「接着上次那一刻」跑，而不是从 0 重来。

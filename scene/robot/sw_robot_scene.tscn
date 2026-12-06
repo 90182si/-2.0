@@ -1,53 +1,53 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://pidsnvyddxa8"]
 
-[ext_resource type="Script" path="res://scene/robot/sw_robot_scene.gd" id="1_scene"]
+[ext_resource type="Script" uid="uid://cvuuudtn7vhq4" path="res://scene/robot/sw_robot_scene.gd" id="1_scene"]
 [ext_resource type="Script" uid="uid://cy6va8i6pjkxk" path="res://core/manager/sw_layer_manager.gd" id="2_lm"]
 [ext_resource type="Script" uid="uid://wcb54j7ipsi0" path="res://view/map/sw_map_layer.gd" id="3_map"]
 [ext_resource type="PackedScene" uid="uid://ds5xu8gs4pgd2" path="res://render/draw/sw_draw_manager.tscn" id="4_draw"]
 [ext_resource type="Script" uid="uid://c1mwu6jrj4mud" path="res://render/sw_render_node.gd" id="5_render"]
-[ext_resource type="Script" path="res://view/hud/sw_robot_hud_layer.gd" id="6_hud"]
-[ext_resource type="PackedScene" path="res://entity/sw_entity_layer.tscn" id="7_entity"]
+[ext_resource type="Script" uid="uid://dqj78gcn3fka6" path="res://view/hud/sw_robot_hud_layer.gd" id="6_hud"]
+[ext_resource type="PackedScene" uid="uid://dul3xb5alfuam" path="res://entity/sw_entity_layer.tscn" id="7_entity"]
 [ext_resource type="Script" uid="uid://dllgqrj5ahd0e" path="res://view/hold/sw_hold_layer.gd" id="8_hold"]
 [ext_resource type="Resource" uid="uid://bysn6qa4xtydj" path="res://res/格子.tres" id="9_shadow"]
 [ext_resource type="Script" uid="uid://dwaqy6w26v2fw" path="res://view/camera/sw_camera_2d.gd" id="10_camera"]
-[ext_resource type="Script" path="res://entity/tick/sw_robot_tick.gd" id="11_tick"]
+[ext_resource type="Script" uid="uid://cmfkdwxk68kqb" path="res://entity/tick/sw_robot_tick.gd" id="11_tick"]
 [ext_resource type="PackedScene" uid="uid://d0rsseeae8ejg" path="res://tools/perf/sw_performance_monitor.tscn" id="12_perf"]
-[ext_resource type="Script" path="res://core/runtime/sw_scene_kernel.gd" id="13_kernel"]
+[ext_resource type="Script" uid="uid://bsyt54nvv8lk7" path="res://core/runtime/sw_scene_kernel.gd" id="13_kernel"]
 
-[node name="SWRobotScene" type="Node"]
+[node name="SWRobotScene" type="Node" unique_id=1859805324]
 script = ExtResource("1_scene")
 
-[node name="SWLayerManager" type="Node" parent="."]
+[node name="SWLayerManager" type="Node" parent="." unique_id=156953824]
 script = ExtResource("2_lm")
 
-[node name="SWMapLayer" type="Node" parent="SWLayerManager"]
+[node name="SWMapLayer" type="Node" parent="SWLayerManager" unique_id=611896880]
 script = ExtResource("3_map")
 
-[node name="SWDrawManager" parent="SWLayerManager/SWMapLayer" instance=ExtResource("4_draw")]
+[node name="SWDrawManager" parent="SWLayerManager/SWMapLayer" unique_id=1837042187 instance=ExtResource("4_draw")]
 useName = "Tiling"
 
-[node name="SWRenderNode" type="Node" parent="SWLayerManager/SWMapLayer"]
+[node name="SWRenderNode" type="Node" parent="SWLayerManager/SWMapLayer" unique_id=297883082]
 script = ExtResource("5_render")
 
-[node name="SWHudCanvasLayer" type="CanvasLayer" parent="SWLayerManager"]
+[node name="SWHudCanvasLayer" type="CanvasLayer" parent="SWLayerManager" unique_id=2024337280]
 
-[node name="SWRobotHudLayer" type="Node" parent="SWLayerManager/SWHudCanvasLayer"]
+[node name="SWRobotHudLayer" type="Node" parent="SWLayerManager/SWHudCanvasLayer" unique_id=1011879096]
 script = ExtResource("6_hud")
 
-[node name="SWEntityLayer" parent="SWLayerManager" instance=ExtResource("7_entity")]
+[node name="SWEntityLayer" parent="SWLayerManager" unique_id=58662812 instance=ExtResource("7_entity")]
 
-[node name="SWHoldLayer" type="Node" parent="SWLayerManager"]
+[node name="SWHoldLayer" type="Node" parent="SWLayerManager" unique_id=1324287605]
 script = ExtResource("8_hold")
 hold_shadow_define = ExtResource("9_shadow")
 
-[node name="SWDrawManager2" parent="SWLayerManager/SWHoldLayer" instance=ExtResource("4_draw")]
+[node name="SWDrawManager2" parent="SWLayerManager/SWHoldLayer" unique_id=494225947 instance=ExtResource("4_draw")]
 useName = "Shadow"
 
-[node name="SWDrawManager" parent="SWLayerManager/SWHoldLayer" instance=ExtResource("4_draw")]
+[node name="SWDrawManager" parent="SWLayerManager/SWHoldLayer" unique_id=272291837 instance=ExtResource("4_draw")]
 useName = "Hold"
 _drawMode = 2
 
-[node name="SelectRect" type="ColorRect" parent="SWLayerManager/SWHoldLayer"]
+[node name="SelectRect" type="ColorRect" parent="SWLayerManager/SWHoldLayer" unique_id=826086390]
 offset_left = 336.0
 offset_top = 86.0
 offset_right = 336.0
@@ -55,15 +55,15 @@ offset_bottom = 86.0
 mouse_filter = 1
 color = Color(0.5568628, 1, 1, 0.29803923)
 
-[node name="SWCamera2D" type="Camera2D" parent="."]
+[node name="SWCamera2D" type="Camera2D" parent="." unique_id=1623708177]
 anchor_mode = 0
 script = ExtResource("10_camera")
 view_speed_min = 1000.0
 
-[node name="SWRobotTick" type="Node" parent="."]
+[node name="SWRobotTick" type="Node" parent="." unique_id=438531716]
 script = ExtResource("11_tick")
 
-[node name="SWSceneKernel" type="Node" parent="."]
+[node name="SWSceneKernel" type="Node" parent="." unique_id=2071242461]
 script = ExtResource("13_kernel")
 
-[node name="SWPerformanceMonitor" parent="." instance=ExtResource("12_perf")]
+[node name="SWPerformanceMonitor" parent="." unique_id=1588910546 instance=ExtResource("12_perf")]

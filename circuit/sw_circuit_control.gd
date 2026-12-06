@@ -37,6 +37,25 @@ var _cpu_backends: Dictionary = {}
 #诊断：实际推进了多少个完整 clk 周期（累加，不自动清）。
 #注意与「请求拍数」区分：clk_slot 解析不到时会退回逐拍，这里能看出差距。
 var dbg_advance_cycles: int = 0
+#诊断：最近一次 _expr_advance 是否真的走了批量路径（false = 退回单拍）。
+var dbg_batch_applied: bool = false
+# 本轮 dispatch 里「被时钟驱动」的电路真正推进了多少个相位（半周期）。
+# 实测刷新率只认这个值，不能再用 dbg_batch_applied 推断：那个标志是全局单值，
+# 同一 dispatch 里只要有一条 clk_slot<0 的电路（无时钟 / 多时钟）就会把它覆盖成
+# false——照它记账，100MHz 会显示成「派发频率×半周期 ≈ 15Hz」，比真实值低两个量级。
+var dbg_clk_phases: int = 0
+
+# ========== 子线程 JIT 运行器（电路界面先接线） ==========
+# 打开后：有唯一内置时钟元件的电路由 C++ 子线程一直跑机器码（clk 不再被主线程帧率
+# 与单帧预算拖累），主线程每帧只读状态快照回填显示。不满足条件的电路逐条回退主线程
+# 路径，互不影响。回退：置 false 即完全回旧路径（运行器全部 stop，状态先回填）。
+# 默认关：由电路界面（SWLogicScene._ready）打开。机器人场景与测试台默认走主线程路径——
+# 子线程有自己的节拍，「等 N 帧后断言第 N 拍」的用例口径会与它冲突。
+var jit_runner_enabled: bool = false
+const JIT_RUNNER := preload("res://circuit/sim/sw_jit_runner.gd")
+var _jit_runners: Dictionary = {}    # circuit -> SWJitRunner
+var _jit_denied: Dictionary = {}     # circuit -> true（本代次不启用；失败结论缓存，不每拍重试）
+var dbg_jit_runners: int = 0
 
 # ========== 信号纹理 netId 分配（T2.2） ==========
 # 全局累积计数器：只在全量清除/加载时重置，增量更新绝不回退（防其他 net 编号漂移）
@@ -150,6 +169,8 @@ func dropCircuits(forDelCircuit:Dictionary) -> void:
 		_cpu_backends.erase(circuit)
 		_gpu_backends.erase(circuit)
 		_pure_runtimes.erase(circuit)
+		_drop_jit_runner(circuit)
+		_jit_denied.erase(circuit)
 
 # 删除善后：算「真正需要重建的种子」，而不是把被删的建筑当种子。
 # 为什么不能直接拿被删建筑当种子：find1 会对每个种子做一次邻居展开（
@@ -381,7 +402,7 @@ func evaluateCircuits(builds:Array[SWBuildItemDefine]) -> void:
 	#大存档（16x 计数器等）在读档/编辑收尾页能卡出数百 ms 单帧；后端是扁平数组单循环 + 回填，
 	#语义一致（寄存器首拍 lastClk<0 只对齐不采样）。全量首轮时 net 都是新建（curSignal=NONE），
 	#回填必然按「变化」通知到每个负载，显示刷新覆盖面与旧路径（每元件求值一次）一致
-	if (cpu_backends_enabled or gpu_backend_enabled) and _eval_backends(builds):
+	if (cpu_backends_enabled or gpu_backend_enabled) and _eval_backends(builds, false, 1, true, false):
 		return
 	#重建后的首轮求值：源先落一次，再让其余元件（浮空门、未接时钟的寄存器）各求值一次，
 	#求值时按源输入递归解析上游，一轮足够，不需要反复跑到静止
@@ -538,6 +559,9 @@ func clearAllCircuits() -> void:
 	_cpu_backends.clear()
 	_gpu_backends.clear()
 	_pure_runtimes.clear()
+	# 子线程运行器必须跟着全量清：旧电路对象丢了，但线程还在跑旧 prog 的机器码
+	#（子线程里是裸镜像，不会自己发现电路已移除）。
+	_drop_all_jit_runners()
 	_neighborsCache.clear()
 	_dirtyChunks.clear()
 	_dirtyNets.clear()
@@ -704,6 +728,10 @@ func buildSignalChanged(build:SWBuildItemDefine) -> Array[SWBuildItemDefine]:
 #只有「唯一时钟元件驱动的表达式 DAG 电路」能一次跑多拍，其余按 1 拍处理。
 func buildSignalsChanged(seeds:Array[SWBuildItemDefine], cull: bool = false,
 		want_builds: bool = true, cycles: int = 1) -> Array[SWBuildItemDefine]:
+	# 每次 dispatch 重置批量标志：只有 _expr_advance 真走了 run_ticks 才会被置 true，
+	# 否则（gate 引擎回退 / 无原生 / clk_slot 解析不到）实测刷新率会沿用上一轮的值。
+	dbg_batch_applied = false
+	dbg_clk_phases = 0
 	# T1.10 GPU 后端：整电路扁平布尔算子并行求值（用户方案）。失败自动回退 CPU 增量路径。
 	if cpu_backends_enabled or gpu_backend_enabled:
 		var before := _snapshot_reg_states(seeds)
@@ -808,7 +836,8 @@ func _settle_register_cascade(seeds: Array[SWBuildItemDefine], cull: bool, snap:
 			prev[k] = now.duplicate()
 		if not changed:
 			return
-		if not _eval_backends(seeds, cull, 1, false):
+		# 级联复跑是「同一拍的补算」，不是新的 clk 周期：不计入实测刷新率
+		if not _eval_backends(seeds, cull, 1, false, false):
 			return
 
 # 编译走纯数据网表路径（step 1）：true 时 _compiled_prog 先导出 SWNetlist 再编译。
@@ -1086,7 +1115,7 @@ func _flushFrameStates() -> void:
 	_frame_pending.clear()
 
 func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false,
-		cycles: int = 1, clear_dirty: bool = true) -> bool:
+		cycles: int = 1, clear_dirty: bool = true, count_phases: bool = true) -> bool:
 	dbg_phases.resize(6)
 	dbg_phases.fill(0)
 	dbg_flip_nets = 0
@@ -1193,6 +1222,22 @@ func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false,
 			continue
 		var prog: SWGateProgram = cb["prog"]
 		var engine: SWSignalEvalCPU = cb["engine"]
+		# 子线程 JIT：活着就只 poll 快照回填，主线程不再花求值时间（clk 也不受单帧预算限制）。
+		# poll 可能返回空（首个 chunk 还没发布）——那一拍退回主线程算一次，不能断拍。
+		var jr = _jit_runner_for(circuit, cb)
+		if jr != null:
+			var jr_vals := _buildInputVals(prog)
+			jr.submit(jr_vals)
+			var snap: Dictionary = jr.poll()
+			if not snap.is_empty():
+				var jr_cyc: int = int(snap["cycles"])
+				dbg_advance_cycles += jr_cyc
+				if count_phases:
+					dbg_clk_phases += jr_cyc * 2   # 一个整拍 = 两个相位
+				_applyBackendResult(circuit, _compiled_prog(circuit),
+						snap["slots"], snap["reg_state"], cull)
+				handled += 1
+				continue
 		var _pt0 := Time.get_ticks_usec()
 		var vals := _buildInputVals(prog)
 		var _pt1 := Time.get_ticks_usec()
@@ -1207,7 +1252,7 @@ func _eval_backends(seeds: Array[SWBuildItemDefine], cull: bool = false,
 				ev[prog.input_slots[i]] = vals[i]
 			# 注意：原生路径下 tick/run_ticks 返回的是新数组（结果在 C++ 内部缓冲里算出来的）。
 			# 必须用返回值；同时把它存回后端，供下拍继续使用。
-			var out_ev := _expr_advance(expr, ev, cycles, int(cb.get("clk_slot", -1)))
+			var out_ev := _expr_advance(expr, ev, cycles, int(cb.get("clk_slot", -1)), count_phases)
 			cb["expr_vals"] = out_ev
 			ev = out_ev
 			rb = ev
@@ -1295,6 +1340,8 @@ func clear_gpu_backend(circuit) -> void:
 	_pure_runtimes.erase(circuit)
 	_compiled_progs.erase(circuit)
 	_simplified_progs.erase(circuit)
+	_drop_jit_runner(circuit)
+	_jit_denied.erase(circuit)
 	# 电路的灯泡集合变了：GPU LED 表下一拍重建
 	_led_table_dirty = true
 
@@ -1303,6 +1350,7 @@ func clear_cpu_backends() -> void:
 	_cpu_backends.clear()
 	# 纯逻辑运行时也可能选错引擎（DAG/ gate 表），一并丢掉重建
 	_pure_runtimes.clear()
+	_drop_all_jit_runners()
 
 # 「电线/非门跟随电平」开关的统一入口（性能面板 toggled 调它）。
 # 关闭：连线颜色与非门贴图停在最后一次写入值，求值走简化版（压测档）。
@@ -1498,6 +1546,10 @@ func _applyBackendResult(_circuit, prog: SWGateProgram, slots: PackedInt32Array,
 			slots[prog.reg_slots[i]] = 0
 			reset_cleared = true
 	if reset_cleared:
+		# 子线程镜像里的 Q 改不到：直接停掉并退回主线程路径（本拍显示已按 reset 处理），
+		# 否则下一拍运行器会把 reset 前的 Q 又跑回来，reset 等于没按。
+		_drop_jit_runner(_circuit)
+		_jit_denied[_circuit] = true
 		if backfill_net_signal:
 			_applyNetSignals(prog, slots, net_vis, cull_net)
 		_syncRegisterStates(prog, reg_state, true)
@@ -1902,6 +1954,172 @@ func reg_q_text_of(circuit) -> String:
 		i -= 1
 	return "".join(parts)
 
+# ========== 子线程 JIT 运行器 ==========
+# 接线点：_eval_backends 的 CPU 分支。运行器活着 → 不再调 expr.tick，
+# 而是 poll 一份快照回填（slot 电平 + 寄存器 (q, lc)）。
+# 为什么不在 _ensure_cpu_backend 里建：那里会被主线程路径频繁调用（切档/化简开关），
+# 建 JIT 要编译机器码（大电路几十毫秒），必须懒建且失败结论缓存。
+
+func has_jit_runners() -> bool:
+	return not _jit_runners.is_empty()
+
+func is_jit_driven(circuit) -> bool:
+	return circuit != null and _jit_runners.has(circuit)
+
+# tick 每帧调用：把面板设定值同步到子线程节拍（只在值变了才写原子量）。
+func set_jit_rate(hz: float) -> void:
+	for c in _jit_runners:
+		var jr = _jit_runners[c]
+		if jr != null:
+			jr.set_rate(hz)
+
+# 取得（必要时创建）某电路的子线程运行器。返回 null = 该电路走主线程路径。
+func _jit_runner_for(circuit, cb: Dictionary):
+	if not jit_runner_enabled:
+		if not _jit_runners.is_empty():
+			_drop_all_jit_runners()
+		return null
+	if not enable_expr_dag:
+		# 表达式 DAG 关掉 = 主线程要自己求值；运行器留着会两条状态分叉（且占着旧 prog）
+		if not _jit_runners.is_empty():
+			_drop_all_jit_runners()
+		return null
+	var live = _jit_runners.get(circuit)
+	if live != null:
+		if live.is_alive():
+			return live
+		# 子线程自己退了（JIT 失效/异常）：不重试，退回主线程路径
+		_jit_runners.erase(circuit)
+		dbg_jit_runners = _jit_runners.size()
+		_jit_denied[circuit] = true
+		return null
+	if _jit_denied.has(circuit):
+		return null
+	var prog: SWGateProgram = cb.get("prog")
+	var clk_slot: int = int(cb.get("clk_slot", -1))
+	if prog == null or cb.get("expr") == null:
+		_jit_denied[circuit] = true
+		return null
+	# 时钟源两种，相位都由 submit 的双份输入表达（lo/hi 两份只有 clk 位不同）：
+	#   1) 内置时钟元件：_resolve_clk_slot 解析出 clk_slot，输入槽里找它；
+	#   2) 外部 clk 输入口：寄存器由内部逻辑打拍（ripple/状态机），clk_slot 为 -1，
+	#      mcu1124 就是这种 —— 靠 io_name=="clk" 的输入口找下标。
+	# 前者也可能直接指向外部口（_resolve_clk_slot 两种都认），所以两种类型都收。
+	var clk_idx: int = -1
+	if clk_slot >= 0:
+		for i in prog.input_comps.size():
+			if int(prog.input_slots[i]) == clk_slot:
+				clk_idx = i
+				if not (prog.input_comps[i] is SWBuildComponentCircuitClockSiggen) \
+						and not (prog.input_comps[i] is SWBuildComponentCircuitExtInput):
+					_jit_denied[circuit] = true
+					return null
+				break
+	else:
+		clk_idx = _find_ext_clk_input(prog)
+	if clk_idx < 0:
+		_jit_denied[circuit] = true
+		return null
+	var jr = JIT_RUNNER.new()
+	# 接管那一刻从主线程当前状态接着跑：不灌的话 jit.reset_state() 会把寄存器清零，
+	# 玩家会看到灯全灭、计数器从头开始（mcu1124 这类状态机电路尤其明显）。
+	var seed := {"slots": cb.get("expr_vals", PackedInt32Array()),
+			"q": _reg_q_vals(prog), "lc": _reg_clk_vals(prog)}
+	if not jr.setup(circuit, prog, clk_idx, seed):
+		_jit_denied[circuit] = true
+		return null
+	_jit_runners[circuit] = jr
+	dbg_jit_runners = _jit_runners.size()
+	return jr
+
+# 寄存器当前 Q（按 prog.reg_slots 序）：主线程 expr 与 JIT 运行器的共同起点。
+func _reg_q_vals(prog: SWGateProgram) -> PackedInt32Array:
+	var q := PackedInt32Array()
+	for i in prog.reg_slots.size():
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+		q.append(1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0)
+	return q
+
+# 寄存器 last_clk（-1 = 还没采过沿）：JIT 的 lclk 区与 expr 的 lock state 同口径。
+func _reg_clk_vals(prog: SWGateProgram) -> PackedInt32Array:
+	var lc := PackedInt32Array()
+	for i in prog.reg_slots.size():
+		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
+		lc.append(-1 if reg == null or reg.lastClk == SWDefine.CircuitSignal.NONE \
+				else (1 if reg.lastClk == SWDefine.CircuitSignal.HIGH else 0))
+	return lc
+
+# 外部 clk 输入口在 prog.input_slots 里的下标（-1 = 没有）。
+# 只认 io_name=="clk"：detect_res_* 等数据位不是节拍，拿它们时任一时钟会跑飞。
+func _find_ext_clk_input(prog: SWGateProgram) -> int:
+	for i in prog.input_comps.size():
+		var comp = prog.input_comps[i]
+		if not (comp is SWBuildComponentCircuitExtInput):
+			continue
+		var ref = comp.buildRef
+		if ref != null and str(ref.get("io_name")) == "clk":
+			return i
+	return -1
+
+func _drop_jit_runner(circuit) -> void:
+	var jr = _jit_runners.get(circuit)
+	if jr != null:
+		jr.stop()
+		_jit_runners.erase(circuit)
+		dbg_jit_runners = _jit_runners.size()
+
+# 场景销毁/切场景：子线程必须先 join。C++ 侧析构也有兜底，但那时是 GC 时机、
+# 不可控；这里不等回填（下游 net/显示要跟着场景一起丢了）。
+func _exit_tree() -> void:
+	for c in _jit_runners:
+		var jr = _jit_runners[c]
+		if jr != null:
+			jr.stop()
+	_jit_runners.clear()
+	_jit_denied.clear()
+	dbg_jit_runners = 0
+
+func _drop_all_jit_runners() -> void:
+	# 先把每条运行器的快照状态搬回 expr 再停：主线程若从「接管前」的旧状态继续，
+	# 寄存器和灯会跳回去（看起来像倒退）。
+	for c in _jit_runners.keys():
+		_rebase_runner_state(c, _cpu_backends.get(c, {}))
+	_jit_runners.clear()
+	_jit_denied.clear()
+	dbg_jit_runners = 0
+
+# 取运行器最近一次快照 → 写回主线程表达式后端（slot 值 + 寄存器 Q/last_clk），然后停线程。
+# 槽位空间两边一致（同一份 SWGateProgram），所以可以把 snap.slots 直接当 expr 的值数组用。
+# 输入槽下一拍会被 _buildInputVals 重新覆盖，这里照抄无妨。
+func _rebase_runner_state(circuit, cb: Dictionary) -> void:
+	var jr = _jit_runners.get(circuit)
+	if jr == null:
+		return
+	var snap: Dictionary = jr.poll()
+	jr.stop()
+	if snap.is_empty() or cb.is_empty():
+		return
+	var expr: SWExprProgram = cb.get("expr")
+	if expr == null:
+		return
+	var slots: PackedInt32Array = snap.get("slots", PackedInt32Array())
+	var ev: PackedInt32Array = cb.get("expr_vals", PackedInt32Array())
+	if ev.size() == slots.size():
+		for i in slots.size():
+			ev[i] = slots[i]
+		cb["expr_vals"] = ev
+	var rs: PackedInt32Array = snap.get("reg_state", PackedInt32Array())
+	var n: int = rs.size() / 2
+	if n > 0:
+		var q := PackedInt32Array()
+		q.resize(n)
+		var lc := PackedInt32Array()
+		lc.resize(n)
+		for i in n:
+			q[i] = rs[i * 2]
+			lc[i] = rs[i * 2 + 1]
+		expr.set_lock_state(q, lc)
+
 # 懒构建：电路 → SWGateProgram + CPU 数据驱动引擎（缓存；结构变化时 clear_gpu_backend 已一并清掉）
 func _ensure_cpu_backend(circuit) -> Dictionary:
 	if _cpu_backends.has(circuit):
@@ -1910,6 +2128,9 @@ func _ensure_cpu_backend(circuit) -> Dictionary:
 		if bool(cached.get("simple", false)) == use_simplified_eval:
 			return cached
 		_cpu_backends.erase(circuit)
+		# 表达式程序要重建：子线程跑的是旧 prog 的机器码，必须停掉重来
+		_drop_jit_runner(circuit)
+		_jit_denied.erase(circuit)
 	var prog := _eval_prog(circuit)
 	var engine := SWSignalEvalCPU.new()
 	engine.setup(prog)
@@ -1921,14 +2142,9 @@ func _ensure_cpu_backend(circuit) -> Dictionary:
 		expr = SWExprBuilder.new().build(prog, [])
 		expr_vals.resize(expr.value_space())
 		expr_vals.fill(0)
-	# 灌入寄存器当前状态 + 拍前基线（与 GPU ensure 一致）
-	var q := PackedInt32Array()
-	var lc := PackedInt32Array()
-	for i in prog.reg_slots.size():
-		var reg := prog.reg_comps[i] as SWBuildComponentCircuitRegister
-		q.append(1 if reg != null and reg.qState == SWDefine.CircuitSignal.HIGH else 0)
-		lc.append(-1 if reg == null or reg.lastClk == SWDefine.CircuitSignal.NONE \
-				else (1 if reg.lastClk == SWDefine.CircuitSignal.HIGH else 0))
+	# 灌入寄存器当前状态 + 拍前基线（与 GPU ensure 一致，与 JIT 接管的 seed 同源）
+	var q := _reg_q_vals(prog)
+	var lc := _reg_clk_vals(prog)
 	engine.init_reg_state(q, lc)
 	var prev_slots := PackedInt32Array()
 	prev_slots.resize(prog.slot_count)
@@ -1976,16 +2192,22 @@ func _pinNetsSynced(prog: SWGateProgram) -> void:
 # 原生表达式路径把整段循环留在 C++ 内部（SWExprEval.run_ticks），3000 拍只有 1 次跨语言调用；
 # 原生不可用时在这里逐拍循环，语义与 C++ 逐位一致。
 func _expr_advance(expr: SWExprProgram, ev: PackedInt32Array, cycles: int,
-		clk_slot: int) -> PackedInt32Array:
+		clk_slot: int, count_phases: bool = true) -> PackedInt32Array:
 	if cycles <= 1 or clk_slot < 0:
 		# 没有可驱动的时钟（这条电路有多个时钟元件，或有寄存器由别的口打拍）：
 		# 只推进一次。宁可慢，也不要把另一个时钟的寄存器算停在半路。
 		dbg_advance_cycles += 1
+		dbg_batch_applied = false
+		if count_phases and clk_slot >= 0:
+			dbg_clk_phases += 1   # 单相位 = 半个 clk 周期
 		return expr.tick(ev)
 	if expr.using_native:
 		var out := expr.run_ticks(ev, cycles, clk_slot)
 		if out.size() > 0:
 			dbg_advance_cycles += cycles
+			dbg_batch_applied = true
+			if count_phases:
+				dbg_clk_phases += cycles * 2   # cycles 个完整周期（两相位/周期）
 			return out
 	var v0: int = 1 if ev[clk_slot] != 0 else 0
 	for _k in cycles:
@@ -1994,6 +2216,9 @@ func _expr_advance(expr: SWExprProgram, ev: PackedInt32Array, cycles: int,
 		ev[clk_slot] = 1 - v0
 		ev = expr.tick(ev)
 	dbg_advance_cycles += cycles
+	dbg_batch_applied = true
+	if count_phases:
+		dbg_clk_phases += cycles * 2
 	return ev
 
 

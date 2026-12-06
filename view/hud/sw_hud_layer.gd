@@ -45,6 +45,7 @@ func _ready() -> void:
 	_build_job_panel()
 	_build_expr_panel()
 	_build_io_panel()
+	_build_verilog_panel()
 	#托管模式下把系统的事件信号转成总线事件（详见下方 region 注释）
 	#⚠ 不能在这里同步调用：子节点 _ready 先于父节点（SWLayerManager）跑，
 	#  此刻 layer_system 还是 null，早装会静默不生效。延后一帧等装配层接上系统。
@@ -98,6 +99,23 @@ func _forward_publish(key: StringName, a = null, b = null, c = null) -> void:
 func _exit_tree() -> void:
 	_remove_module_hooks()
 	super._exit_tree()
+
+
+# 系统接上本图层的那一刻再补一次首帧内容。
+# 为什么要在 _process 里探而不是直接覆盖钩子：SWLayerSystem.attach_view() 是
+# **反向**给 view.layer_system 赋值的，图层侧没有回调点；子节点 _ready 又早于
+# 父节点 SWLayerManager，_ready 那一刻 layer_system 还是 null。
+# 探到就清标记，之后一帧都不进来。
+var _verilog_attach_checked: bool = false
+
+func _process(_delta: float) -> void:
+	if _verilog_attach_checked:
+		return
+	if layer_system == null:
+		return
+	_verilog_attach_checked = true
+	_refresh_verilog_now()
+	set_process(false)
 
 # ========== 左下角场景切换（只给电路场景用，机器人场景开关见下） ==========
 var scene_switch_enabled: bool = true
@@ -275,12 +293,15 @@ func show_build_expr(build: SWBuildItemDefine) -> void:
 	_expr_text = text
 	_expr_label.text = text
 	_expr_panel.visible = true
+	# 顺手把代码框定位到这栋元件那一行（悬停定位的主入口）
+	_focus_verilog_on_build(build)
 
 func hide_build_expr() -> void:
 	_expr_build = null
 	_expr_text = ""
 	if _expr_panel != null:
 		_expr_panel.visible = false
+	_clear_verilog_focus()
 
 func is_build_expr_visible() -> bool:
 	return _expr_panel != null and _expr_panel.visible
@@ -654,3 +675,197 @@ func get_io_custom_msg() -> Label:
 
 func create_layer_system() -> SWLayerSystem:
 	return SWHudLayerSystem.new()
+
+
+# ========== 右下角 Verilog 代码框（实时把电路翻译成代码） ==========
+# 挂在电路界面里，玩家改动电路后防抖刷新一次。
+# 取数据用的是「全图建筑列表」——SWNetlistExport 自己会筛出电路元件，
+# 不需要先知道当前有几个电路。
+const VERILOG_PANEL := preload("res://view/hud/sw_verilog_panel.gd")
+var _verilog_panel: Control = null
+# 代码框是否启用（与表达式面板同一个思路：可关，关掉不占屏幕）
+var verilog_panel_enabled: bool = true
+var _verilog_watch_timer: Timer = null
+
+
+func _build_verilog_panel() -> void:
+	if not verilog_panel_enabled:
+		return
+	_ensure_verilog_panel()
+
+
+# 建框 + 巡检定时器。show_verilog_panel() 也可能走到这里，所以单独拆出来
+func _ensure_verilog_panel() -> void:
+	if _verilog_panel != null or not is_inside_tree():
+		return
+	var panel := VERILOG_PANEL.new()
+	add_child(panel)
+	panel.set_builds_provider(Callable(self, "_collect_verilog_builds"))
+	_verilog_panel = panel
+	# 电路编辑器没有「电路变了」的全局信号：用一根低频巡检定时器兜底，
+	# 只在拓扑快照变化时才触发导出（比每帧调一次导出器便宜得多，也不进 tick 路径）
+	_verilog_watch_timer = Timer.new()
+	_verilog_watch_timer.wait_time = 0.5
+	_verilog_watch_timer.autostart = true
+	_verilog_watch_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_verilog_watch_timer.timeout.connect(_poll_verilog_dirty)
+	add_child(_verilog_watch_timer)
+	# 首帧就出内容：光等巡检会让玩家打开界面后先看到一个空框
+	call_deferred("_refresh_verilog_now")
+
+
+# 巡检：建筑数 / 电路拓扑快照变了就打个脏标记
+var _verilog_sig: int = 0
+# 「还没拿到任何建筑」与「电路本来就空」要分开记：
+# 前者多半是 HUD 先于建筑层就绪（电路界面读档就是这么发生的），得继续等，
+# 否则第一版空电路文本会被当成有效结果钉在框里，读档后也不刷新。
+var _verilog_primed: bool = false
+
+func _poll_verilog_dirty() -> void:
+	if _verilog_panel == null:
+		return
+	var all: Array = _collect_verilog_builds()
+	if not _verilog_primed:
+		if all.is_empty():
+			return
+		_verilog_primed = true
+	var sig: int = _verilog_signature(all)
+	if sig != _verilog_sig or _verilog_panel.get_code().is_empty():
+		_verilog_sig = sig
+		_verilog_panel.mark_dirty()
+
+
+# 拓扑签名：建筑数 + 每栋建筑的位置与朝向 + 接口名。
+# 只用整数运算，比导出一整份网表便宜几个数量级。
+# 初值 0 是「还没算过」的哨兵，所以结果要 +1 避开 0（空电路时原来会撞上，导致永远不刷新）。
+# ⚠ 不能用 build.bName / build.buildDefine 之类的成员：建筑列表里混着电线，
+#   SWBuildWireTunnel 这类空壳没有这些字段，直接取会 SCRIPT ERROR。
+func _verilog_signature(all: Array) -> int:
+	var acc: int = all.size() + 1
+	for b in all:
+		if b == null:
+			continue
+		acc = (acc * 131 + int(b.get("rotation"))) & 0x7FFFFFFF
+		var ax = b.get("buildAxisPos")
+		if ax is Vector2i:
+			acc = (acc * 131 + int(ax.x) * 7 + int(ax.y)) & 0x7FFFFFFF
+		var io = b.get("io_name")
+		if io != null and not str(io).is_empty():
+			acc = (acc * 131 + str(io).hash()) & 0x7FFFFFFF
+	return acc
+
+
+func _collect_verilog_builds() -> Array:
+	var bm = _get_build_manager()
+	if bm == null:
+		return []
+	return bm.getAllBuilds()
+
+
+# 悬停到某个建筑时，让代码框定位并高亮它的那一行。
+# 建筑在网表里的 dev 号就是它在 dev_builds 里的下标（见 SWNetlistExport.export_netlist）：
+# 导出器按 builds 顺序 add_device，电线之类会被跳过，所以不能直接拿 builds 的下标当 dev。
+# **必须用与代码框同一次导出的网表**：拿新的网表算出来的 dev 跟框里的文本对不上。
+func _focus_verilog_on_build(build: SWBuildItemDefine) -> void:
+	if _verilog_panel == null or build == null:
+		return
+	var dev: int = _verilog_dev_of(build)
+	_verilog_panel.focus_dev(dev)
+
+
+func _clear_verilog_focus() -> void:
+	if _verilog_panel != null:
+		_verilog_panel.clear_focus()
+
+
+# 建筑 → 网表 dev 号；找不到返回 -1（面板会把 -1 当成「取消高亮」）
+func _verilog_dev_of(build: SWBuildItemDefine) -> int:
+	if _verilog_panel == null:
+		return -1
+	# 优先问面板自己那份快照：它和框里的代码出自同一批建筑。
+	# 快照里混着电线等非电路建筑，而 dev 只数真正的元件，
+	# 所以要从快照里挑出「进得了电路」的那些再数下标。
+	var snap: Array = _safe_snapshot(_verilog_panel)
+	var dev: int = 0
+	for b in snap:
+		if _is_circuit_build(b):
+			if b == build:
+				return dev
+			dev += 1
+	return -1
+
+
+# 这栋建筑会不会进网表（与 SWNetlistExport.export_netlist 的过滤条件一致：
+# 电线不算元件，取不到电路组件的也不算）
+func _is_circuit_build(b) -> bool:
+	if b == null:
+		return false
+	if SWCommon.IsWireBuild(b):
+		return false
+	if not b.has_method("getCircuitCompoent"):
+		return false
+	return b.getCircuitCompoent() != null
+
+
+# 夹一层：面板的 get_snapshot 没实现时不要炸
+func _safe_snapshot(panel) -> Array:
+	if panel == null:
+		return []
+	if panel.has_method("get_snapshot"):
+		var s = panel.call("get_snapshot")
+		if s is Array:
+			return s
+	return []
+
+
+# 建筑表在建筑层系统里（HUD 系统只管界面，没有建筑表）。
+# 现场从装配层现找，不缓存：读档会把建筑层整个换掉，缓存下来就会指向旧场景。
+# ⚠ 用成员里的 layer_manager 而不是 /root 下的固定名：测试场景里每个 SWLayerManager
+#   都是它自己场景的子节点，不是 autoload。
+func _get_build_manager():
+	var lm = _find_layer_manager()
+	if lm == null:
+		return null
+	var systems: Dictionary = lm.get("systems_by_view")
+	for sys in systems.values():
+		if sys is SWBuildLayerSystem and sys.build_manager != null:
+			return sys.build_manager
+	return null
+
+
+func _find_layer_manager():
+	# 本图层所属的父节点就是装配层
+	var node := get_parent()
+	while node != null:
+		if node.has_method("find_module_of"):
+			return node
+		node = node.get_parent()
+	return null
+
+
+# 首帧 / 面板刚打开时立刻刷一遍。
+# **也走后台**：同步导一次等于开界面时卡一下（大电路上几十毫秒起），
+# 而后台版本只比它晚一两帧——面板先显示状态行的「正在生成…」，再到内容。
+func _refresh_verilog_now() -> void:
+	if _verilog_panel != null:
+		_verilog_panel.refresh_now()
+
+
+func get_verilog_panel() -> Control:
+	return _verilog_panel
+
+
+func is_verilog_panel_visible() -> bool:
+	return _verilog_panel != null and _verilog_panel.visible
+
+
+func show_verilog_panel() -> void:
+	_ensure_verilog_panel()
+	if _verilog_panel != null:
+		_verilog_panel.visible = true
+		_verilog_panel.refresh_now()
+
+
+func hide_verilog_panel() -> void:
+	if _verilog_panel != null:
+		_verilog_panel.visible = false

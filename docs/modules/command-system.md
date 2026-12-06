@@ -74,66 +74,66 @@ func(ctx: Dictionary, command: SWCommand) -> bool
 
 ```mermaid
 flowchart TD
-    CALLER["调用方<br/>（场景根 / HUD / 图层 / 其它模块）"]
-    BUILD["构造命令对象<br/>SWCommandBase.new(id, 显示名, args)"]
-    WHICH{"需要排队？"}
-    Q["enqueue(command, args)"]
-    QUEUE[("_queue（FIFO）")]
-    TICK["场景内核 _process<br/>→ kernel.tick_commands()"]
-    DRAIN["drain(budget_usec)"]
-    DISP["dispatch(command, args, record_undo)"]
+	CALLER["调用方<br/>（场景根 / HUD / 图层 / 其它模块）"]
+	BUILD["构造命令对象<br/>SWCommandBase.new(id, 显示名, args)"]
+	WHICH{"需要排队？"}
+	Q["enqueue(command, args)"]
+	QUEUE[("_queue（FIFO）")]
+	TICK["场景内核 _process<br/>→ kernel.tick_commands()"]
+	DRAIN["drain(budget_usec)"]
+	DISP["dispatch(command, args, record_undo)"]
 
-    MERGE["合并参数<br/>merged = command.payload()<br/>再用形参覆盖"]
-    CTX["_make_ctx(merged)<br/>{event_bus, dispatcher, args}"]
-    EXEC["_execute(command, ctx, record_undo)"]
+	MERGE["合并参数<br/>merged = command.payload()<br/>再用形参覆盖"]
+	CTX["_make_ctx(merged)<br/>{event_bus, dispatcher, args}"]
+	EXEC["_execute(command, ctx, record_undo)"]
 
-    HAS{"_handlers 有该 ID？"}
-    REJ1["_stat_rejected++<br/>emit COMMAND_REJECTED<br/>reason='无处理器（模块可能未启动）'"]
-    VAL{"validate(ctx) 返回空串？"}
-    REJ2["_stat_rejected++<br/>emit COMMAND_REJECTED"]
-    EMIT_D["emit COMMAND_DISPATCHED"]
-    VALID{"handler.is_valid()？"}
-    FAIL1["_handlers.erase(cid)<br/>_stat_failed++<br/>emit COMMAND_FAILED<br/>reason='处理器已失效'"]
-    RUN["bool ok = handler.call(ctx, command)"]
-    OK{"ok？"}
-    SUCC["_stat_executed++<br/>emit COMMAND_COMPLETED<br/>(record_undo 且 can_undo → 入撤销栈)"]
-    FAIL2["_stat_failed++<br/>emit COMMAND_FAILED"]
+	HAS{"_handlers 有该 ID？"}
+	REJ1["_stat_rejected++<br/>emit COMMAND_REJECTED<br/>reason='无处理器（模块可能未启动）'"]
+	VAL{"validate(ctx) 返回空串？"}
+	REJ2["_stat_rejected++<br/>emit COMMAND_REJECTED"]
+	EMIT_D["emit COMMAND_DISPATCHED"]
+	VALID{"handler.is_valid()？"}
+	FAIL1["_handlers.erase(cid)<br/>_stat_failed++<br/>emit COMMAND_FAILED<br/>reason='处理器已失效'"]
+	RUN["bool ok = handler.call(ctx, command)"]
+	OK{"ok？"}
+	SUCC["_stat_executed++<br/>emit COMMAND_COMPLETED<br/>(record_undo 且 can_undo → 入撤销栈)"]
+	FAIL2["_stat_failed++<br/>emit COMMAND_FAILED"]
 
-    UNDO["undo()<br/>→ 栈顶 command.undo(ctx)<br/>→ emit COMMAND_UNDONE"]
-    REDO["redo()<br/>→ 重新 execute"]
+	UNDO["undo()<br/>→ 栈顶 command.undo(ctx)<br/>→ emit COMMAND_UNDONE"]
+	REDO["redo()<br/>→ 重新 execute"]
 
-    CALLER --> BUILD
-    BUILD --> WHICH
-    WHICH -->|"是"| Q
-    Q --> QUEUE
-    QUEUE --> TICK
-    TICK --> DRAIN
-    DRAIN --> DISP
-    WHICH -->|"否"| DISP
-    DISP --> MERGE
-    MERGE --> CTX
-    CTX --> EXEC
-    EXEC --> HAS
-    HAS -->|"否"| REJ1
-    HAS -->|"是"| VAL
-    VAL -->|"否：有拒绝理由"| REJ2
-    VAL -->|"是"| EMIT_D
-    EMIT_D --> VALID
-    VALID -->|"否"| FAIL1
-    VALID -->|"是"| RUN
-    RUN --> OK
-    OK -->|"true"| SUCC
-    OK -->|"false"| FAIL2
-    SUCC -.->|"允许撤销"| UNDO
-    UNDO -.-> REDO
+	CALLER --> BUILD
+	BUILD --> WHICH
+	WHICH -->|"是"| Q
+	Q --> QUEUE
+	QUEUE --> TICK
+	TICK --> DRAIN
+	DRAIN --> DISP
+	WHICH -->|"否"| DISP
+	DISP --> MERGE
+	MERGE --> CTX
+	CTX --> EXEC
+	EXEC --> HAS
+	HAS -->|"否"| REJ1
+	HAS -->|"是"| VAL
+	VAL -->|"否：有拒绝理由"| REJ2
+	VAL -->|"是"| EMIT_D
+	EMIT_D --> VALID
+	VALID -->|"否"| FAIL1
+	VALID -->|"是"| RUN
+	RUN --> OK
+	OK -->|"true"| SUCC
+	OK -->|"false"| FAIL2
+	SUCC -.->|"允许撤销"| UNDO
+	UNDO -.-> REDO
 
-    style EXEC fill:#cde,stroke:#369
-    style SUCC fill:#dfd,stroke:#393
-    style REJ1 fill:#fdd,stroke:#a33
-    style REJ2 fill:#fdd,stroke:#a33
-    style FAIL1 fill:#fdd,stroke:#a33
-    style FAIL2 fill:#fdd,stroke:#a33
-    style MERGE fill:#ffd,stroke:#aa3
+	style EXEC fill:#cde,stroke:#369
+	style SUCC fill:#dfd,stroke:#393
+	style REJ1 fill:#fdd,stroke:#a33
+	style REJ2 fill:#fdd,stroke:#a33
+	style FAIL1 fill:#fdd,stroke:#a33
+	style FAIL2 fill:#fdd,stroke:#a33
+	style MERGE fill:#ffd,stroke:#aa3
 ```
 
 ## 6. 注意事项（踩过的坑）
@@ -157,51 +157,51 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    INIT["目录系统启动<br/>SWEngineBootstrap._ready"]
-    NEW["SWCommandDispatcher.new()"]
-    BIND["set_event_bus(event_bus)"]
-    IDLE["空闲<br/>_handlers = {} / _queue = []"]
+	INIT["目录系统启动<br/>SWEngineBootstrap._ready"]
+	NEW["SWCommandDispatcher.new()"]
+	BIND["set_event_bus(event_bus)"]
+	IDLE["空闲<br/>_handlers = {} / _queue = []"]
 
-    subgraph 模块启动["各模块 start()"]
-        M1["SWModule._on_start()"]
-        M2["register_command(id, handler)<br/>→ dispatcher.register(id, handler, module_id())"]
-        M3["记录到 _registered_commands 账本"]
-    end
+	subgraph 模块启动["各模块 start()"]
+		M1["SWModule._on_start()"]
+		M2["register_command(id, handler)<br/>→ dispatcher.register(id, handler, module_id())"]
+		M3["记录到 _registered_commands 账本"]
+	end
 
-    subgraph 运行["运行期"]
-        R1["dispatch() 同步"]
-        R2["enqueue() 异步 → drain()"]
-        R3["undo() / redo()"]
-    end
+	subgraph 运行["运行期"]
+		R1["dispatch() 同步"]
+		R2["enqueue() 异步 → drain()"]
+		R3["undo() / redo()"]
+	end
 
-    subgraph 模块停止["各模块 stop()"]
-        S1["_rollback()：逆序撤销"]
-        S2["dispatcher.unregister(id)"]
-        S3["或 unregister_all(module_id)"]
-    end
+	subgraph 模块停止["各模块 stop()"]
+		S1["_rollback()：逆序撤销"]
+		S2["dispatcher.unregister(id)"]
+		S3["或 unregister_all(module_id)"]
+	end
 
-    SHUTDOWN["整体关闭<br/>clear() / 对象释放"]
+	SHUTDOWN["整体关闭<br/>clear() / 对象释放"]
 
-    INIT --> NEW
-    NEW --> BIND
-    BIND --> IDLE
-    IDLE --> M1
-    M1 --> M2
-    M2 --> M3
-    M3 -->|"重复注册同 ID"| REJECT["返回 false + 告警<br/>（不覆盖已有处理器）"]
-    M3 --> R1
-    M3 --> R2
-    R1 --> R3
-    R2 --> R3
-    R3 -->|"模块 stop"| S1
-    S1 --> S2
-    S1 --> S3
-    S2 --> IDLE
-    S3 --> IDLE
-    IDLE --> SHUTDOWN
+	INIT --> NEW
+	NEW --> BIND
+	BIND --> IDLE
+	IDLE --> M1
+	M1 --> M2
+	M2 --> M3
+	M3 -->|"重复注册同 ID"| REJECT["返回 false + 告警<br/>（不覆盖已有处理器）"]
+	M3 --> R1
+	M3 --> R2
+	R1 --> R3
+	R2 --> R3
+	R3 -->|"模块 stop"| S1
+	S1 --> S2
+	S1 --> S3
+	S2 --> IDLE
+	S3 --> IDLE
+	IDLE --> SHUTDOWN
 
-    style R1 fill:#cde,stroke:#369
-    style R2 fill:#cde,stroke:#369
-    style M2 fill:#dfd,stroke:#393
-    style REJECT fill:#fdd,stroke:#a33
+	style R1 fill:#cde,stroke:#369
+	style R2 fill:#cde,stroke:#369
+	style M2 fill:#dfd,stroke:#393
+	style REJECT fill:#fdd,stroke:#a33
 ```
