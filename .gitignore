@@ -48,3 +48,50 @@ addons/godot_mcp_toolkit/
 /_*.log
 /_*.log.err
 /_*.txt
+
+# Verilator 模型的测试产物（由 test/gdext/build_fake_model.ps1 生成）
+test/gdext/*.dll
+test/gdext/*.lib
+test/gdext/*.exp
+test/gdext/*.pdb
+test/gdext/*.obj
+
+# Verilator 模型的构建产物
+tools/verilator/*/obj_dir/
+
+# --- Verilator 在项目根留下的编译中间产物（obj_dir / V*.obj 那套）---
+/V*.obj
+/V*.o
+/V*.d
+/V*.mk
+/V*.h
+/V*.a
+/obj_dir/
+/_lint_out/
+/_lint/
+
+# --- 根目录临时调试脚本/探针/产物（用完即删，不入库）---
+/_*.py
+/_*.ps1
+/_*.bat
+/_*.gd
+/_*.gd.uid
+/_*.cs
+/_*.cpp
+/_*.json
+/*.obj
+/*.obj.import
+/*.pdb
+/sw_expr_eval.dll
+
+# --- 临时工作目录（草稿/快照/工具箱，不入库）---
+/.scratch/
+/_snap_clean/
+/_swap/
+/_tools/
+/_kt/
+/_dll_backup/
+/probe/
+
+# --- 测试 harness 在沙箱里生成的验证目录（每次跑测试重建）---
+/test/data/saves_sandbox/*_v/
