@@ -328,6 +328,12 @@ func _buildContent() -> void:
 	# 简化档下槽位表为空，patchBuilds 走 _slotsValid=false 退回整块重建
 	_slotsValid = lod < SWBuildComponentRenderable.LOD_SIMPLIFY_LEVEL
 	_upload(inst)
+	# LED 颜色纹理：颜色槽在上面 getInstanceBlock 里才懒分配并灌初始色（只改 CPU 镜像）。
+	# 机器人场景由实体层负责 flush；逻辑场景（电路界面）没有实体层，必须在这里提交一次，
+	# 否则灯珠一直采样纹理初始值（黑 × 图集色 = 黑）
+	var lctex := SWLedColorTexture.instance
+	if lctex != null:
+		lctex.flush()
 
 # 手持/阴影图层：建筑数极少，逐实例写入即可
 func _buildSparse() -> void:

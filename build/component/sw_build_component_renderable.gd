@@ -133,6 +133,18 @@ func _is_led_build() -> bool:
 	# 它不是帧建筑（图集帧恒 off），但 8 色同样交给颜色纹理
 	return buildRef.buildDefine != null and buildRef.buildDefine.buildName == "LED"
 
+# 电线A/电线B 自身线别的调色板；-1 = 跟随 net.paletteId（普通元件引脚 / 桥梁 / 隧道）。
+# 同一个 net 可以混接 A 和 B（桥梁/隧道把两段不同线别并成一根），net 只能记一个
+# wireGroup.wireName，若直接拿 net.paletteId 上色，后加入线组的线别会盖掉整根 net，
+# 于是出现“电线A 和 电线B 颜色一样”。线身必须各按自身线别取色。
+func _own_wire_palette() -> int:
+	if buildRef == null or not (buildRef is SWBuildWire) or buildRef.buildDefine == null:
+		return -1
+	var wire_name: String = str(buildRef.buildDefine.buildName)
+	if wire_name != "电线A" and wire_name != "电线B":
+		return -1
+	return SWSignalTexture.palette_id_for(wire_name)
+
 # LED 颜色槽（懒分配）。返回 -1 = 非 LED / 渲染单例未建 / 槽耗尽（调用方退回 tint 烘焙）。
 # slot_gen 失配说明槽表被全量重置过（清场/读档），旧槽号作废，重新分配。
 func getLedColorSlot() -> int:
@@ -283,6 +295,9 @@ func _bakeGeometry(baseX: float, baseY: float, gridX: float, gridY: float) -> vo
 	var halfY: float = gridY * 0.5
 	var inLoopNow: bool = buildRef.in_loop
 	var styleTex: SWStyleTexture = SWStyleTexture.instance
+	# 电线A/电线B 的线身按自身线别上色：同一 net 可能混接 A/B（桥梁/隧道把两段
+	# 不同线别并成一根），net 的 paletteId 只能记录其中一个，不能拿它盖掉每段线的本色
+	var own_pal: int = _own_wire_palette()
 	var i: int = 0
 	for partIdx in count:
 		var angle: float = deg_to_rad(float(_partRot[partIdx] * 90))
@@ -344,7 +359,7 @@ func _bakeGeometry(baseX: float, baseY: float, gridX: float, gridY: float) -> vo
 					# 环路警示部件不采样信号：net_id=-1 使 shader 跳过调色板，纯 tint 显示
 					if not (inLoopNow and _partLoopTint[partIdx] != 0):
 						netId = float(net.netId)
-						palId = float(net.paletteId)
+						palId = float(own_pal if own_pal >= 0 else net.paletteId)
 		_instanceBlock[i + 12] = float(styleId)
 		_instanceBlock[i + 13] = netId
 		_instanceBlock[i + 14] = palId
@@ -369,6 +384,8 @@ func writeInstances(target: PackedFloat32Array, startInstance: int, baseX: float
 	var styleTex: SWStyleTexture = SWStyleTexture.instance
 	var written: int = 0
 	var n: int = _partCount()
+	# 与 _bakeGeometry 同口径：电线A/B 按自身线别取色
+	var own_pal: int = _own_wire_palette()
 	for j in n:
 		if startInstance + written >= maxInstances:
 			break
@@ -389,6 +406,10 @@ func writeInstances(target: PackedFloat32Array, startInstance: int, baseX: float
 		var col: Color = color
 		if inLoop and _partLoopTint[j] != 0:
 			col = color * loopColor
+		#手持电线预览不挂电路、没有 net 可采样，palette 分支用不上：
+		#直接把线别低电平色乘进 tint，否则电线A/B 预览都是图集白，分不清手里拿的是哪种
+		if own_pal >= 0:
+			col *= SWCommon.GetWireColor(str(buildRef.buildDefine.buildName))[0]
 		target[idx + 8] = col.r
 		target[idx + 9] = col.g
 		target[idx + 10] = col.b
@@ -432,7 +453,7 @@ func writeInstances(target: PackedFloat32Array, startInstance: int, baseX: float
 				if net != null:
 					if not (inLoop and _partLoopTint[j] != 0):
 						netId = float(net.netId)
-						palId = float(net.paletteId)
+						palId = float(own_pal if own_pal >= 0 else net.paletteId)
 		target[idx + 12] = float(styleId)
 		target[idx + 13] = netId
 		target[idx + 14] = palId

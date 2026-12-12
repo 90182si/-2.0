@@ -54,6 +54,8 @@ var _bind_new_btn: Button = null
 func _ready() -> void:
 	#本场景自己带「电路场景」按钮，基类的「机器人场景」按钮在这里是多余的
 	scene_switch_enabled = false
+	#蓝图保存/列表只属于电路编辑界面；机器人场景只负责绑定与运行
+	blueprint_enabled = false
 	#必须先把工具按钮建出来并挂进 SelTool 组：父类 _ready 里要按组取工具列表刷图集
 	_build_toolbar()
 	super._ready()
@@ -620,6 +622,11 @@ var _tick_state_shown: int = -1
 #监测信号区：勾选菜单（多选，勾一项就一条轨）+ 清空
 #额外轨上限：与 sw_robot_entity.gd 的 TRACE_CAP 保持一致（实体侧也会截断，这里只用于提示/拦截）
 const TIMING_TRACE_CAP: int = 16
+#观测频率档位（Hz）：打开时序图时把实际 clk 临时限制在该频率以下。
+#为什么默认 60：物理帧 60Hz 时正好一拍一帧，波形一格一格走，变量每拍可读；
+#再高一帧多拍，波形会瞬间滚过去，人也读不出变量。
+const TIMING_OBSERVE_HZ: Array = [60.0, 30.0, 10.0, 5.0, 1.0]
+const TIMING_OBSERVE_TIP: String = "观测频率：打开时序图时把实际 clk 限制在该频率以下；关闭后恢复原速。性能面板里的 clk 设定不会被改写"
 var _timing_signal_menu: MenuButton = null
 var _timing_signal_popup: PopupMenu = null
 var _timing_clear_btn: Button = null
@@ -631,6 +638,10 @@ var _timing_tc_report_key: String = ""
 #上一次推给实体的信号清单 + 那台实体：换了观测对象 / 清单变了才重新推
 var _timing_signals_applied: Array = []
 var _timing_entity_applied = null
+#观测频率下拉（60/30/10/5/1Hz）：只改「观测时的实际 clk」，不动性能面板里的正式设定
+var _timing_observe_option: OptionButton = null
+#观测模式是否已生效（面板打开 + 有观测对象）：关闭时恢复原速与后台 runner
+var _timing_observing: bool = false
 
 func _build_timing_panel() -> void:
 	var panel := PanelContainer.new()
@@ -703,6 +714,19 @@ func _build_timing_panel() -> void:
 	ctrl.add_child(_timing_pause_btn)
 	_timing_step_btn = _make_ctrl_button("步进", "暂停状态下单拍前进：走一拍，波形追一格", request_step)
 	ctrl.add_child(_timing_step_btn)
+
+	#观测频率：打开时序图时按它限速，关闭后恢复性能面板里的正式 clk。
+	#放在同一行是为了不额外占面板高度（多一行会把波形挤矮）。
+	_timing_observe_option = OptionButton.new()
+	_timing_observe_option.name = "TimingObserveHz"
+	_timing_observe_option.add_theme_font_size_override("font_size", 14)
+	_timing_observe_option.tooltip_text = TIMING_OBSERVE_TIP
+	_timing_observe_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for hz in TIMING_OBSERVE_HZ:
+		_timing_observe_option.add_item("%dHz" % int(hz))
+	_timing_observe_option.selected = _timing_observe_index()
+	_timing_observe_option.item_selected.connect(_on_timing_observe_hz_selected)
+	ctrl.add_child(_timing_observe_option)
 
 	#TC 事件内核灰度开关：新内核（整数仿真时间 / 门传播延迟 / 两相寄存器）与旧逐拍内核并存，
 	#这里只切全局旗标，正在跑的 bundle 下一拍自动换心（见 SWCircuitBundle._tc_sync_flag）
@@ -888,6 +912,119 @@ func _apply_timing_signals(e) -> void:
 	if before != e.trace_names and _timing_scope != null:
 		_timing_scope.clear_samples()
 
+# ===== 观测模式：打开时序图时临时降速并逐拍采样 =====
+# 为什么要有这一层：高频 clk 下一帧跑几百拍，波形窗口一帧就滚完，变量也读不出来；
+# 更关键的是数据链物品默认由后台 runner 跑，主线程只能拿帧快照，做不到「每拍一条样本」。
+# 观测模式把实际 clk 限到 ≤60Hz（可选档位），并让数据链交回主线程逐拍推进；
+# 性能面板里的 period_sec 原样保留，关面板立即恢复原速与后台 runner。
+
+#当前观测频率对应的下拉下标（值不在档位里就回 60Hz 档）
+func _timing_observe_index() -> int:
+	for i in TIMING_OBSERVE_HZ.size():
+		if is_equal_approx(float(TIMING_OBSERVE_HZ[i]), SESSION.timing_observe_hz):
+			return i
+	return 0
+
+#下拉选择变化：观测中立即生效；没在观测时只记住选择（双屏共用同一份）
+func _on_timing_observe_hz_selected(idx: int) -> void:
+	if idx < 0 or idx >= TIMING_OBSERVE_HZ.size():
+		return
+	SESSION.timing_observe_hz = float(TIMING_OBSERVE_HZ[idx])
+	if not _timing_observing:
+		return
+	_apply_timing_observe_hz()
+	_refresh_observe_tooltip()
+	#标题里的观测标记跟着变：强制下一次 refresh 走「有变化」分支
+	_timing_seq_shown = -1
+	refresh_timing()
+
+#把当前观测频率写到节拍器（0 = 不限制）。重复调用由节拍器内部早退
+func _apply_timing_observe_hz() -> void:
+	var t = get_tick_node()
+	if t != null and t.has_method("set_observe_hz"):
+		t.call("set_observe_hz", SESSION.timing_observe_hz)
+
+#下拉提示：观测中把「原速」写进去，避免玩家以为性能面板的 clk 被改掉了
+func _refresh_observe_tooltip() -> void:
+	if _timing_observe_option == null:
+		return
+	if not _timing_observing:
+		_timing_observe_option.tooltip_text = TIMING_OBSERVE_TIP
+		return
+	var t = get_tick_node()
+	var orig_hz: float = 0.0
+	if t != null:
+		var raw = null
+		if t.has_method("get_period"):
+			raw = t.call("get_period")
+		elif "period_sec" in t:
+			raw = t.get("period_sec")
+		if raw != null and float(raw) > 0.0:
+			orig_hz = 1.0 / float(raw)
+	_timing_observe_option.tooltip_text = "观测中：实际 clk ≤%dHz（原 %s）。关闭时序图后自动恢复；性能面板里的设定不会被改写" % [
+			int(SESSION.timing_observe_hz), _format_clk_hz(orig_hz)]
+
+#频率文字：>=1kHz 用 kHz，其余用 Hz
+func _format_clk_hz(hz: float) -> String:
+	if hz <= 0.0:
+		return "-"
+	if hz >= 1000.0:
+		return "%.1fkHz" % (hz / 1000.0)
+	return "%.0fHz" % hz
+
+#观测对象的实体系统：优先从注入的 provider 对象取（不依赖 current_scene），
+#拿不到再退回场景根查找
+func _timing_system():
+	if _timing_provider.is_valid():
+		var obj = _timing_provider.get_object()
+		if obj != null:
+			return obj
+	return _find_entity_system()
+
+#按「面板打开 + 有观测对象」同步观测模式：
+#进入 = 限速 + 数据链交回主线程；退出 = 最后一个观测者才恢复原速 + 交还后台 runner
+func _sync_timing_observe(e) -> void:
+	#双屏也可能在观测：外部改了共享频率时，这里顺手把下拉对齐
+	if _timing_observe_option != null:
+		var idx_now: int = _timing_observe_index()
+		if _timing_observe_option.selected != idx_now:
+			_timing_observe_option.selected = idx_now
+	var want: bool = _timing_panel != null and _timing_panel.visible and e != null
+	if want == _timing_observing:
+		if want:
+			_apply_timing_observe_hz()
+			_refresh_observe_tooltip()
+		return
+	_timing_observing = want
+	var sys = _timing_system()
+	if want:
+		SESSION.observe_enter("timing")
+		_apply_timing_observe_hz()
+	else:
+		#最后一个观测者才恢复：双屏还开着时不能把它的限速/runner 也退掉
+		if SESSION.observe_exit("timing"):
+			var t = get_tick_node()
+			if t != null and t.has_method("set_observe_hz"):
+				t.call("set_observe_hz", 0.0)
+	if sys != null and sys.has_method("set_observe_hold"):
+		sys.call("set_observe_hold", want or int(SESSION.observe_owner_count()) > 0)
+	_refresh_observe_tooltip()
+	#进入/退出都要立刻刷新标题与波形窗口，别等下一拍
+	_timing_seq_shown = -1
+
+#观测模式是否生效（测试/排障用）
+func is_timing_observing() -> bool:
+	return _timing_observing
+
+#当前选的观测频率（Hz，时序图/双屏共用）
+func get_timing_observe_hz() -> float:
+	return SESSION.timing_observe_hz
+
+#观测频率下拉（测试模拟切换）
+func get_timing_observe_option() -> OptionButton:
+	return _timing_observe_option
+
+
 #场景根注入数据源；注入后立即刷一次，面板不用等下两拍
 func set_timing_provider(provider: Callable) -> void:
 	_timing_provider = provider
@@ -974,6 +1111,8 @@ func toggle_timing_panel() -> bool:
 		_sync_timing_signal_menu()
 		refresh_timing()
 	else:
+		#先退出观测模式：恢复性能面板里的正式 clk，并把数据链交还后台 runner
+		_sync_timing_observe(null)
 		#观测结束：把这台的采样关掉（上千台时只有被观测的那台在采样）
 		_stop_trace(_timing_entity)
 		_timing_entity = null
@@ -1062,6 +1201,8 @@ func refresh_timing() -> void:
 	if _timing_provider.is_valid():
 		e = _timing_provider.call()
 	if e == null:
+		#没有观测对象：不占用观测模式，立刻恢复原速/runner
+		_sync_timing_observe(null)
 		_timing_entity = null
 		_timing_entity_applied = null
 		_timing_seq_shown = -1
@@ -1083,6 +1224,8 @@ func refresh_timing() -> void:
 	_timing_entity = e
 	#观测对象就开采样：新对象可能在前 64 台之外（默认关着）
 	_start_trace(e)
+	#面板打开且确实在看某一台 → 进入观测模式（限速 + 数据链交回主线程逐拍）
+	_sync_timing_observe(e)
 	#监测清单先推给实体：清单一变实体就清波形，所以必须在取样本之前做完
 	_apply_timing_signals(e)
 	var frac: float = 1.0
@@ -1104,8 +1247,12 @@ func refresh_timing() -> void:
 	_timing_seq_shown = seq
 	var file_name: String = str(e.circuit_file)
 	if _timing_title != null:
-		_timing_title.text = "电路时序 %s · %s" % [
-				str(e.cell()), file_name if not file_name.is_empty() else "未绑定电路"]
+		#观测模式标记放文件名前面：文件名可能很长，标记被挤到末尾就看不见了
+		var obs_tag: String = ""
+		if _timing_observing:
+			obs_tag = " · 观测≤%dHz" % int(SESSION.timing_observe_hz)
+		_timing_title.text = "电路时序 %s%s · %s" % [
+				str(e.cell()), obs_tag, file_name if not file_name.is_empty() else "未绑定电路"]
 	if _timing_footer != null:
 		var q: String = e.bundle.reg_q_text() if e.has_bundle() else "-"
 		# clk 是**电路里真实的输入电平**（不是波形那条恒定的方波）：

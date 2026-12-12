@@ -34,16 +34,24 @@ static func read_clipboard() -> String:
 	return DisplayServer.clipboard_get()
 
 ## 选中建筑 → 结构化字符串。center 为选中中心，pos 存相对偏移。
-static func encode(builds: Array, center: Vector2i) -> String:
+## states（可选）用于覆盖建筑自身的 save_state()：手持预览克隆不建电路组件，
+## 接口名 / 开关 / 锁存状态只存在建筑层的 _clip_states 里，编码时要按克隆取回。
+static func encode(builds: Array, center: Vector2i, states: Dictionary = {}) -> String:
 	var arr: Array = []
 	for b in builds:
 		if b == null or b.buildDefine == null:
 			continue
 		var rel: Vector2i = b.buildAxisPos - center
-		# LED 的实时电平在 currentSignal()，其余元件用静态 signal_state（与存档同口径）
+		# LED 的实时电平在 currentSignal()，其余元件用静态 signal_state（与存档同口径）。
+		# 手持预览克隆不建电路组件，取实时电平会顺手把组件建出来，所以只信静态字段
 		var sig: int = int(b.signal_state)
-		if b.has_method("currentSignal"):
+		if not bool(b.is_preview) and b.has_method("currentSignal"):
 			sig = int(b.currentSignal())
+		var st: Dictionary
+		if states.has(b):
+			st = states[b]
+		else:
+			st = b.save_state()
 		arr.append({
 			"def": str(b.buildDefine.buildName),
 			"rot": int(b.rotation),
@@ -52,7 +60,7 @@ static func encode(builds: Array, center: Vector2i) -> String:
 			"circuit_on": bool(b.circuit_on),
 			"signal_state": sig,
 			"in_loop": bool(b.in_loop),
-			"state": b.save_state(),
+			"state": st,
 		})
 	return JSON.stringify({MARKER: VERSION, "scene": SCENE, "builds": arr})
 

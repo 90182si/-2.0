@@ -33,10 +33,19 @@ static var timing_signals: Array = []
 #电路结构被改过的存档名：改完不管有没有保存，退出电路场景时都要把当前结构导出成
 #同名 .swcir，机器人场景回来才能按最新电路重绑（玩家不用先点保存）
 static var edited_save: String = ""
+#结构修改序号：每改一次电路结构 +1。分屏壳轮询它来触发「立即同步到选中物品」，
+#不必在建筑系统里反向认识分屏壳（保持单向依赖：场景 → 系统）
+static var edited_serial: int = 0
 #当前是不是在「机器人 + 电路」并排调试的分屏壳里。
 #分屏时两个子场景同时在树里，渲染纹理单例与区块对象池必须只由壳持有一次，
 #子场景退出时也不能把共享的对象池清掉（否则先退出的那边会把另一边的池清空）
 static var split_mode: bool = false
+#联调观测频率（Hz）：时序图与双屏共用，默认 60Hz。
+#打开时序图/双屏时把实际 clk 限到该频率以下，关闭后恢复性能面板里的正式设定。
+static var timing_observe_hz: float = 60.0
+#观测模式占用者（"timing" / "split"）：引用计数，最后一个退出才恢复原速。
+#时序图与双屏可能同时开着，关掉一个不能把另一个也恢复掉。
+static var _observe_owners: Dictionary = {}
 #场景树内部搬迁中：HUD「修改电路」把正在跑的机器人场景从根视口搬进分屏壳的左视口。
 #搬迁会触发一次 _exit_tree，但节点并没有销毁、也不会再走 _ready，
 #所以图层管理器/图层/场景根在那次退出里都不能做「真退出」的清理
@@ -75,12 +84,30 @@ static func mark_circuit_edited(save_name: String = "") -> void:
 	var n: String = save_name if not save_name.is_empty() else current_save_name
 	if not n.is_empty():
 		edited_save = n
+		edited_serial += 1
 
 #取走「结构改过」标记（取完即清，避免下次退出又重导一遍）
 static func take_edited_save() -> String:
 	var s: String = edited_save
 	edited_save = ""
 	return s
+
+#进入观测模式（时序图 / 双屏各报一个 owner）。
+#返回当前是否已有其他观测者：调用方仍然要幂等地把限速写到节拍器，
+#因为两边可能先后进入，后进入的那次必须把共享频率重新应用一遍。
+static func observe_enter(owner: String) -> bool:
+	var had: bool = not _observe_owners.is_empty()
+	_observe_owners[owner] = true
+	return had
+
+#退出观测模式。返回 true = 自己是最后一个观测者，调用方负责恢复原速。
+static func observe_exit(owner: String) -> bool:
+	_observe_owners.erase(owner)
+	return _observe_owners.is_empty()
+
+#当前是否有任何观测者（测试/状态栏用）
+static func observe_owner_count() -> int:
+	return _observe_owners.size()
 
 #清空会话（测试 after_each 用；也是「新游戏」的语义）
 static func reset() -> void:
@@ -91,5 +118,8 @@ static func reset() -> void:
 	pending_edit_uid = 0
 	timing_signals = []
 	edited_save = ""
+	edited_serial = 0
 	split_mode = false
 	relocating_scene = false
+	timing_observe_hz = 60.0
+	_observe_owners = {}

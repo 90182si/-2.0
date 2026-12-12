@@ -110,7 +110,14 @@ func test_mixed_wire_palette_survives_patch() -> void:
 			if net_id != net.netId:
 				bad.append("%s@%s netId=%d want=%d" % [b.buildDefine.buildName, str(b.buildAxisPos), net_id, net.netId])
 				continue
-			var want_pal: int = SWSignalTexture.palette_id_for(net.wireGroup.wireName if net.wireGroup != null else "")
+			# 电线A/B 线身按自身线别取色（同一 net 混接 A/B 时也要各显各的色），
+			# 其余部件才跟随 net.wireGroup.wireName
+			var wire_name: String = str(b.buildDefine.buildName)
+			var want_pal: int
+			if wire_name == "电线A" or wire_name == "电线B":
+				want_pal = SWSignalTexture.palette_id_for(wire_name)
+			else:
+				want_pal = SWSignalTexture.palette_id_for(net.wireGroup.wireName if net.wireGroup != null else "")
 			if pal_id != want_pal:
 				bad.append("%s@%s palette=%d want=%d" % [b.buildDefine.buildName, str(b.buildAxisPos), pal_id, want_pal])
 			var lv: float = SWSignalTexture.instance.image.get_pixel(

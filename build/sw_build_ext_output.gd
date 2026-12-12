@@ -7,9 +7,10 @@ var io_name:String = "move"
 # 上一条写进自采样槽的电平（-1 = 还没写过）：本元件没任何视觉行为，
 # 靠「自采样槽」把读数显示在主体上，玩家才看得出这个口当前输出几
 var _display_level:int = -1
-# 外部镜像电平（-1 = 没镜过）：分屏时曾把机器人那份运行时的值镜到这里给玩家看。
-# 现在分屏改成「电路界面就是唯一仿真源」（实体直接用右侧这份电路求值），镜像不再是显示来源，
-# 只留作排障参考：面板里的「电平来源」一行会把它和本地值并排打出来对比
+# 外部实体镜像电平（-1 = 没镜过）：分屏时把这台物品运行时真正的输出写到这里。
+# 分屏下实体跑的是编译好的 bundle、右屏跑的是活电路，两套仿真会各算各的；
+# 显示必须认「实体那份」才和时序图一致。>=0 时 outputLevel() 直接返回它，
+# 本电路自己的求值不再参与这个口的显示（避免同一元件上写出两个值）
 var live_level:int = -1
 
 #外部输出接口使用专用组件（汇聚输入语义，不进 LED 分组）
@@ -24,28 +25,35 @@ func rotOnce() -> void:
 	#端子本身四面都能接线（不受旋转影响），旋转改的是名义朝向 + 名字
 	super()
 
-# 当前读到的电平（0/1）：只读**本电路自己**算出来的值。
+# 当前读到的电平（0/1）：分屏接管时认实体镜进来的值，否则只读本电路自己算出来的值。
 #
-# 早先这里优先返回 live_level（机器人运行时镜过来的那份）。两份仿真各算各的，
-# 镜过来的值一旦和本地 net 对不上，同一个元件框里就会自相矛盾：上面写着
-# 「端子 左 线: net 62 (高)」，下面却写「信号: 输入低电平」，而旁边接在同一根线上的
-# 灯泡是亮的（玩家看到的就是这个）。现在电路界面是唯一仿真源，显示只认本地 net
+# 分屏下左屏实体跑编译 bundle、右屏活电路各算各的，同一个输出口会出现两个值；
+# 时序图看的是实体那份，因此显示也以镜像为准（live_level >= 0 时优先）
 func outputLevel() -> int:
+	if live_level >= 0:
+		return live_level
 	var comp := getCircuitCompoent()
 	if comp != null and comp.has_method("readLevel"):
 		return int(comp.readLevel())
 	return 0
 
 
-# 分屏调试：由机器人界面把本拍的电平镜进来。**只做记录**，不参与显示与求值 ——
-# 参与显示就会回到「同一元件两套值」的老问题（见 outputLevel 的注释）。
-# 面板里的「电平来源」一行读它，用来对比本地值与镜像值是不是还岔着
+# 分屏调试：由机器人界面把这台物品本拍的真实输出电平镜进来（显示用，不参与求值）。
+# 顺手把 signal_state / 主体颜色一起改掉：面板里的「信号」一行与灯泡颜色才不会和这里打架
 func set_live_level(lv:int) -> void:
-	live_level = 1 if lv != 0 else 0
+	var v:int = 1 if lv != 0 else 0
+	if live_level == v and _display_level == v:
+		return
+	live_level = v
+	_display_level = v
+	buildStateChanged(SWDefine.CircuitSignal.HIGH if v == 1 else SWDefine.CircuitSignal.LOW)
+	getRenderableCompoent().setSelfTintLevel(v == 1)
 
 
-# 解除镜像（切走观测对象 / 离开分屏）
+# 解除镜像（切走观测对象 / 离开分屏）：显示回到本电路自己的求值结果
 func clear_live_level() -> void:
+	if live_level < 0:
+		return
 	live_level = -1
 
 # 当前读到几就显示几：把电平写进自采样槽（主体按调色板变色）。

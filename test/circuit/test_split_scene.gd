@@ -48,6 +48,13 @@ func after_each() -> void:
 	#先拆场景树再删状态文件：场景 _exit_tree 里会把机器人摆位写回 STATE_PATH，
 	#顺序反了就会在"删完"之后又被写回一份，污染后续所有读状态文件的用例
 	if _shell != null and is_instance_valid(_shell):
+		#先清实体：机器人/灯珠的视觉节点还挂着共享贴图，直接随场景释放会在
+		#headless 里刷一批「Parameter "t" is null」被 GUT 记成用例错误
+		var left = _shell.get("left_scene")
+		if left != null and is_instance_valid(left):
+			var esys = left.call("get_entity_system") if left.has_method("get_entity_system") else null
+			if esys != null and esys.has_method("clear_entities"):
+				esys.call("clear_entities")
 		_shell.queue_free()
 		await wait_frames(2)
 	_shell = null
@@ -302,13 +309,20 @@ func test_topbar_sits_in_right_pane_top_right() -> void:
 	if expr_panel != null:
 		assert_almost_eq(expr_panel.offset_top, 12.0, 0.5,
 				"顶栏在右半屏时左侧表达式面板应恢复 12px 贴边：top=%f" % expr_panel.offset_top)
-	#右半屏的性能面板要让开顶栏那一条（顶栏压在它上方）
+	#右半屏窄时顶栏压在面板上方，面板要让开顶栏那一条
 	var rperf = shell.right_scene.get_node_or_null("SWPerformanceMonitor")
 	var rstats: Control = rperf.get("stats_container") if rperf != null else null
 	if rstats != null:
 		assert_true(rstats.offset_top >= bar.position.y + bar.size.y,
 				"右侧性能面板没让开顶栏：top=%f，顶栏底边=%f" % [
 					rstats.offset_top, bar.position.y + bar.size.y])
+	#右半屏够宽时顶栏贴右上角、面板在左上角，两者左右分开：面板应当贴着上边缘
+	pane_root.size = Vector2(1920.0, 720.0)
+	shell.set("ratio", 0.2)
+	shell.call("_layout")
+	if rstats != null:
+		assert_almost_eq(rstats.offset_top, 0.0, 0.5,
+				"宽右半屏时右侧性能面板应当贴着上边缘：top=%f" % rstats.offset_top)
 
 
 # 右半屏被拖得很窄、放不下整条顶栏时：退回左半屏右上角，左侧面板纵向下移让开
@@ -377,9 +391,9 @@ func test_split_keeps_hover_tips_visible() -> void:
 		var clk_row: Control = perf.get("_clock_hz_slider").get_parent()
 		assert_not_null(clk_row, "没建出 clk 滑条行")
 		if clk_row != null:
-			# 分屏里电路这半边由机器人节拍驱动推进，没有自己的 clk 可调：
-			# 这条滑条要在右侧收起（用户口径 m04891 第 2 条）；单独打开电路界面时才显示
-			assert_false(clk_row.visible, "分屏的电路半边不该有 clk 滑条（由机器人节拍驱动）")
+			# 分屏右屏是调试界面：clk 滑条 = 调试刷新率（live_debug_hz），要保留 ——
+			# 调低它，元件状态才跟得上帧刷新（用户口径：双屏电路界面当调试界面用）
+			assert_true(clk_row.visible, "分屏的电路半边应保留 clk 滑条（调调试刷新率）")
 		#与场景通用的条目仍要在：FPS / LOD / TC 内核
 		var fps: Control = perf.get("fps_label")
 		assert_true(fps != null and (fps as Control).visible, "电路场景里 FPS 行应当保留")
@@ -505,13 +519,13 @@ func test_render_singletons_created_once() -> void:
 	assert_same(SWSignalTexture.instance, signal_tex, "子场景把信号纹理单例换掉了")
 
 
-# ===== 4. 时钟相位锁：右侧 clk 跟着机器人节拍翻 =====
+# ===== 4. 分屏调试：手动步进时右侧 clk 跟着机器人相位翻 =====
 
 func test_clock_phase_lock_follows_robot_tick() -> void:
 	var shell: Node = await _boot()
 	if shell == null:
 		return
-	#先停掉自动节拍，下面手动发相位
+	#先停掉自动节拍：暂停时右屏进入单步模式，相位事件才按相位真推（调试语义）
 	shell.left_tick.call("pause")
 	_load_right(shell, [
 		[Vector2i(0, 7), IN_DEF, "clk"],
@@ -556,24 +570,184 @@ func test_step_once_evaluates_right_circuit_per_phase() -> void:
 	assert_not_null(out, "右侧没有输出接口")
 	if clk == null or out == null:
 		return
-	#先停掉自动节拍：下面模拟玩家点「步进」
+	#先停掉自动节拍：下面模拟玩家点「步进」（右屏进单步模式，只有相位事件才推）
 	shell.left_tick.call("pause")
 	var before: int = int(shell.right_build.get("phase_steps_total"))
-	#一拍 = 高相位 + 低相位，两个相位都必须在右侧当场算一次。
+	#一步 = 暂停补发的低相位 + 高相位 + 低相位：每次相位都要当场求值。
 	#旧实现把两相位攒着等右侧自己的帧 tick，那时 clk 已经被低相位覆写，
 	#上升沿那次求值被吃掉——右边一步都不走
 	shell.left_tick.call("step_once")
 	var after: int = int(shell.right_build.get("phase_steps_total"))
-	assert_eq(after - before, 2,
-			"机器人步进一拍，右侧应当各算高/低两个相位（实际 %d 个）" % (after - before))
+	assert_eq(after - before, 3,
+			"步进一拍：暂停补低相位 + 步进高/低两相位，右侧应当各算一次（实际 %d 次）" % (after - before))
 	assert_eq(int(clk.level), 0, "步进结束 clk 应当停在低电平")
 	assert_eq(int(out.get("_display_level")), 0,
 			"低相位求值结果要回填到输出口显示")
 	#同一帧内再步进一次：右侧不能被帧 tick 的「一帧只算一次」卡住
 	shell.left_tick.call("step_once")
-	assert_eq(int(shell.right_build.get("phase_steps_total")) - after, 2,
-			"同一帧内再步进，右侧仍要各算两个相位（不能被帧 tick 兜死）")
+	assert_eq(int(shell.right_build.get("phase_steps_total")) - after, 3,
+			"同一帧内再步进，右侧仍要按相位各算一次（不能被帧 tick 兜死）")
 
+
+# ===== 4b2. 自动推进：左侧在跑时右屏按自己的调试频率自走 =====
+# 高 clk 时左相位每秒上万次：右屏绝不能再靠相位事件逐次求值，
+# 而是每帧一次帧同步（_live_frame_sync）按 live_debug_hz 推进
+
+func test_live_debug_auto_advances_on_its_own() -> void:
+	var shell: Node = await _boot()
+	if shell == null:
+		return
+	_load_right(shell, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+	])
+	await wait_frames(1)
+	assert_true(bool(shell.right_build.get("live_debug_mode")),
+			"分屏右屏没进调试模式")
+	assert_true(bool(shell.left_tick.call("is_running")),
+			"前置条件：左侧节拍应当默认在跑")
+	# 左侧照常在跑：相位事件不再逐次推右屏，右屏的拍数只能来自帧同步
+	var before: int = int(shell.right_build.get("phase_steps_total"))
+	await wait_frames(10)
+	var after: int = int(shell.right_build.get("phase_steps_total"))
+	assert_gt(after, before,
+			"左侧在跑时右屏没按调试频率自动推进（phase_steps_total 没涨）")
+
+
+# ===== 联调观测：打开双屏默认限速，右屏电路真实自走 =====
+# 用户口径：一开双屏电路就不跑。根因是右屏兜底路径每帧只求值一次、不翻 clk 沿；
+# 观测模式改成确定性逐相位推进，寄存器一定能等到时钟沿。
+func test_observe_mode_runs_register_with_real_clock() -> void:
+	var shell: Node = await _boot()
+	assert_not_null(shell, "分屏壳没起来")
+	if shell == null:
+		return
+	assert_true(bool(shell.get("_observe_active")), "打开双屏没进联调观测")
+	assert_almost_eq(float(shell.left_tick.call("get_observe_hz")), 60.0, 0.001,
+			"观测频率没落到左侧节拍器")
+	#正式 clk 调到 3kHz：观测只限实际推进，正式设定不能被改写
+	shell.left_tick.call("set_period", 1.0 / 3000.0)
+	await wait_frames(1)
+	assert_almost_eq(float(shell.left_tick.call("get_effective_period")), 1.0 / 60.0, 0.001,
+			"双屏观测没把实际节拍限制到 60Hz")
+	_load_right(shell, [
+		[Vector2i(1, 4), IN_DEF, "clk", 2],
+		[Vector2i(1, 5), WIRE_DEF],
+		[Vector2i(1, 6), REG_DEF],
+		[Vector2i(0, 6), SWITCH_DEF, "", 1],
+		[Vector2i(2, 6), LED_DEF],
+	])
+	await wait_frames(4)
+	var reg: SWBuildItemDefine = shell.right_build.build_manager.getBuild(Vector2i(1, 6) * GRID)
+	assert_not_null(reg, "右屏寄存器没放上")
+	if reg == null:
+		return
+	var comp: Variant = reg.getCircuitCompoent()
+	#d=1：若时钟真的在跑，下一个上升沿 Q 必然锁存 1
+	assert_true(bool(shell.right_build.call("click_build_at", Vector2i(0, 6) * GRID)), "没点中 d 开关")
+	var seen_high: bool = false
+	for i in 20:
+		await wait_frames(1)
+		if int(comp.qState) == int(SWDefine.CircuitSignal.HIGH):
+			seen_high = true
+			break
+	assert_true(seen_high, "观测模式下右屏电路没自走（寄存器等不到时钟沿）")
+	shell.left_tick.call("set_period", 0.02)
+
+
+# 在分屏里改观测档位（尤其 60Hz → 1Hz）不能把右屏冻住。
+# 曾经的 bug：_apply_observe_hz 按「有没有接管实体」把 entity_phase_drive 置回 true，
+# 而分屏里右屏是 live_debug_mode，_on_phase_changed 直接早退 —— 没有任何人逐相位推它，
+# 于是 60Hz 时还在跳、下拉改 1Hz 后电路一动不动（改动档位才会走到那段代码）
+func test_observe_hz_switch_keeps_right_circuit_running() -> void:
+	assert_true(_export_and_save(FILE_SPLIT, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+	]), "起点电路没造出来")
+	var shell: Node = await _boot()
+	if shell == null:
+		return
+	var e = _spawn_left_robot(shell, Vector2i(5, 5))
+	assert_not_null(e, "左侧机器人没放上")
+	if e == null:
+		return
+	assert_true(shell.left_scene.call("get_entity_system").bind_circuit(e, FILE_SPLIT),
+			"左侧机器人绑电路失败")
+	#真实路径：点物品 → 修改电路，这台被接管
+	shell.call("show_circuit", FILE_SPLIT, e)
+	await wait_frames(2)
+	assert_eq(shell.get("_adopted_entity"), e, "前置条件：选中物品应被接管")
+
+	var opt: OptionButton = shell.get_node_or_null("TopBar/Bar/HBox/ObserveHz")
+	assert_not_null(opt, "顶栏没有观测频率下拉")
+	if opt == null:
+		return
+	var idx: int = -1
+	for i in opt.item_count:
+		if opt.get_item_text(i) == "1Hz":
+			idx = i
+	assert_gt(idx, -1, "观测下拉里没有 1Hz 档")
+	shell.call("_on_observe_hz_selected", idx)
+
+	assert_almost_eq(float(shell.right_build.get("live_debug_hz")), 1.0, 0.001,
+			"1Hz 没落到右屏调试频率")
+	assert_almost_eq(float(shell.left_tick.call("get_observe_hz")), 1.0, 0.001,
+			"1Hz 没落到左侧节拍器")
+	assert_false(bool(shell.right_build.get("entity_phase_drive")),
+			"改档位后右屏被交回实体相位驱动：分屏里没人逐相位推它，右屏会彻底冻住")
+
+	#把观测节拍累计清零：下一帧必然到点，右屏应当再推一个完整周期
+	shell.right_build.set("_observe_last_usec", 0)
+	var before: int = int(shell.right_build.get("phase_steps_total"))
+	await wait_frames(2)
+	var after: int = int(shell.right_build.get("phase_steps_total"))
+	assert_gt(after, before, "1Hz 观测下右屏电路不再推进（phase_steps_total 没涨）")
+
+
+# clk 直接接输出接口：分屏观测下必须能看到高/低两种颜色。
+# 曾经的 bug：一个观测节拍在同一帧里连跑「高 + 低」两个相位，而界面每帧只画一次，
+# 画面上永远只剩最后那个低相位 —— 玩家看到的就是「LED/接口颜色从不变化」
+func test_observe_shows_both_clock_phases() -> void:
+	var shell: Node = await _boot()
+	if shell == null:
+		return
+	# clk 接口端子朝下 -> 线 -> 输出接口(端子朝上)
+	_load_right(shell, [
+		[Vector2i(1, 4), IN_DEF, "clk", 2],
+		[Vector2i(1, 5), WIRE_DEF],
+		[Vector2i(1, 6), OUT_DEF, "led_out_0"],
+	])
+	await wait_frames(2)
+	var out: SWBuildItemDefine = _out_build(shell)
+	assert_not_null(out, "右屏没有输出接口")
+	if out == null:
+		return
+	#1Hz：半周期 0.5 秒，观察 3 秒必然采到高、低各一次
+	SESSION.timing_observe_hz = 1.0
+	shell.call("_apply_observe_hz")
+	var seen: Dictionary = {}
+	for i in 12:
+		await wait_seconds(0.25)
+		seen[int(out.get("_display_level"))] = true
+	assert_true(seen.has(0) and seen.has(1),
+			"1Hz 观测下输出口只出现过 %s 一种电平（clk 直接驱动的元件看不到变化）" % str(seen.keys()))
+
+
+# 进双屏前电路有未应用修改（edited_save 非空）：旧逻辑会立刻暂停左侧，
+# 玩家什么都没按就两边都不跑。联调观测不应继承这次暂停。
+func test_observe_does_not_inherit_edited_pause() -> void:
+	SESSION.edited_save = "some_circuit"
+	var shell: Node = await _boot()
+	assert_not_null(shell, "分屏壳没起来")
+	if shell == null:
+		return
+	await wait_frames(4)
+	assert_false(bool(shell.get("_paused")), "进双屏继承了编辑暂停")
+	assert_true(bool(shell.left_tick.call("is_running")), "进双屏后左侧节拍没在跑")
 
 # ===== 4c. 数据位镜像：机器人的 detect_res_* 要写到右侧同名输入接口 =====
 
@@ -624,10 +798,15 @@ func test_detect_bits_are_mirrored_to_right_circuit() -> void:
 	assert_eq(int(out.get("_display_level")), 0, "右侧输出没跟着落回低")
 
 
-# ===== 5. 暂停-应用闭环 =====
+# ===== 5. 改结构：立即同步到选中物品并继续运行；应用后广播到同电路的所有物品 =====
 
-func test_edit_pauses_left_and_apply_rebinds() -> void:
-	assert_true(_make_move_circuit(FILE_SPLIT), "起点电路 clk->move 没造出来")
+func test_edit_structure_syncs_to_selected_while_running() -> void:
+	assert_true(_export_and_save(FILE_SPLIT, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+	]), "起点电路 clk->move 没造出来")
 	var shell: Node = await _boot()
 	if shell == null:
 		return
@@ -636,8 +815,12 @@ func test_edit_pauses_left_and_apply_rebinds() -> void:
 	assert_true(shell.left_scene.call("get_entity_system").bind_circuit(e, FILE_SPLIT),
 			"左侧机器人绑电路失败")
 	assert_true((e.bundle.output_names() as Array).has("move"), "前置条件：现在是 clk->move")
+	#进分屏（真实路径：点物品 → 修改电路），这台被接管
+	shell.call("show_circuit", FILE_SPLIT, e)
+	await wait_frames(2)
+	assert_eq(shell.get("_adopted_entity"), e, "前置条件：选中物品应被接管")
 
-	#玩家在右侧把这条电路改成 clk->rotation（改结构即暂停）
+	#玩家在右侧把这条电路改成 clk->rotation（改结构不再停拍）
 	_load_right(shell, [
 		[Vector2i(0, 7), IN_DEF, "clk"],
 		[Vector2i(0, 6), WIRE_DEF],
@@ -648,21 +831,27 @@ func test_edit_pauses_left_and_apply_rebinds() -> void:
 	SESSION.mark_circuit_edited(FILE_SPLIT)
 	#壳的 _process 每帧轮询这个标记；headless 用例直接调同一个方法（同一段逻辑）
 	assert_true(bool(shell.call("check_circuit_edited")), "壳没认出「电路结构改过」")
-	assert_false(bool(shell.call("check_circuit_edited")), "已经暂停了不该重复动作")
-	assert_false(bool(shell.left_tick.get("enabled")), "右侧改了结构，左侧应当立刻停拍")
+	assert_true(bool(shell.call("check_circuit_edited")), "未保存标记应当还在")
+	assert_true(bool(shell.left_tick.get("enabled")), "改结构不该把机器人停拍")
+	#改完立即同步：被接管的这台已经按新结构编译并接着跑（不用点应用）
+	var names_now: Array = e.bundle.output_names()
+	assert_true(names_now.has("rotation"), "改完结构没有立即同步到选中物品：" + str(names_now))
+	assert_false(names_now.has("move"), "同步后还挂着旧接口")
 	var apply_btn: Button = shell.get_node("TopBar/Bar/HBox/ApplyBtn")
 	var status: Label = shell.get_node("TopBar/Bar/HBox/Status")
 	assert_false(apply_btn.disabled, "改结构后「应用到机器人」应当可点")
-	assert_true(status.text.contains("暂停"), "顶栏没提示机器人已暂停：" + status.text)
+	assert_false(status.text.contains("暂停"), "改结构不该提示暂停：" + status.text)
 
 	#点「应用到机器人」会先存盘（默认名 = 打开电路时那个），所以先把当前存档名摆好，
-	#否则会弹保存框（无界面环境下没人点确认）
+	#否则会弹保存框（无界面环境下没人点确认）。
+	#直接调回调本身：headless 里抓缩略图那一步（save_builds 传 viewport）会刷引擎告警，
+	#而这条用例要验的是「导出 + 重绑 + 恢复节拍」这条链
 	SESSION.current_save_name = FILE_SPLIT
-	apply_btn.pressed.emit()
+	shell.call("_apply_after_save", FILE_SPLIT)
 	var names: Array = e.bundle.output_names()
 	assert_true(names.has("rotation"), "应用到机器人后没按最新电路重绑")
 	assert_false(names.has("move"), "应用后还挂着旧电路的接口")
-	assert_true(bool(shell.left_tick.get("enabled")), "应用后节拍应当恢复运行")
+	assert_true(bool(shell.left_tick.get("enabled")), "应用后节拍应当继续运行")
 	assert_true(apply_btn.disabled, "应用完成后按钮该置灰")
 	assert_eq(SESSION.edited_save, "", "应用后「结构改过」标记要被取走")
 	#同名文件确实被重新导出成新结构
@@ -671,10 +860,178 @@ func test_edit_pauses_left_and_apply_rebinds() -> void:
 			"应用后 .swcir 里还是旧结构")
 
 
+#申请保存后：绑着**同一条电路**的其它物品也要同步生效（各自状态保留）
+func test_apply_broadcasts_to_all_entities_of_same_circuit() -> void:
+	assert_true(_export_and_save(FILE_SPLIT, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+	]), "起点电路没造出来")
+	var shell: Node = await _boot()
+	if shell == null:
+		return
+	var esys = shell.left_scene.call("get_entity_system")
+	var a = _spawn_left_robot(shell, Vector2i(5, 5))
+	var b = _spawn_left_robot(shell, Vector2i(9, 9))
+	assert_not_null(a, "A 没放上")
+	assert_not_null(b, "B 没放上")
+	assert_true(esys.bind_circuit(a, FILE_SPLIT), "A 绑不上")
+	assert_true(esys.bind_circuit(b, FILE_SPLIT), "B 绑不上")
+	shell.left_tick.call("pause")
+	shell.call("show_circuit", FILE_SPLIT, a)
+	await wait_frames(2)
+	#只改结构、不应用：没被接管的 B 仍是旧接口
+	_load_right(shell, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "rotation", 2],
+	])
+	SESSION.mark_circuit_edited(FILE_SPLIT)
+	shell.call("check_circuit_edited")
+	assert_true((a.bundle.output_names() as Array).has("rotation"), "选中物品应当立刻跟上")
+	assert_true((b.bundle.output_names() as Array).has("move"), "没选中的物品在保存前仍是旧电路")
+	#应用到机器人：全部绑同一条电路的物品一起换到新结构
+	#（直接调回调，跳过 headless 下抓缩略图那一步的引擎告警，见上一条用例说明）
+	SESSION.current_save_name = FILE_SPLIT
+	shell.call("_apply_after_save", FILE_SPLIT)
+	assert_true((a.bundle.output_names() as Array).has("rotation"), "应用后 A 没换到新电路")
+	assert_true((b.bundle.output_names() as Array).has("rotation"), "应用后 B 没换到新电路")
+
+
+#不保存返回：右屏这次的结构改动丢弃，选中物品恢复成接管前的电路
+func test_back_without_save_rolls_back() -> void:
+	assert_true(_export_and_save(FILE_SPLIT, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "move", 2],
+	]), "起点电路没造出来")
+	var shell: Node = await _boot()
+	if shell == null:
+		return
+	shell.set("anim_sec", 0.0)
+	var e = _spawn_left_robot(shell, Vector2i(5, 5))
+	assert_true(shell.left_scene.call("get_entity_system").bind_circuit(e, FILE_SPLIT))
+	shell.call("show_circuit", FILE_SPLIT, e)
+	await wait_frames(2)
+	_load_right(shell, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "rotation", 2],
+	])
+	SESSION.mark_circuit_edited(FILE_SPLIT)
+	shell.call("check_circuit_edited")
+	assert_true((e.bundle.output_names() as Array).has("rotation"), "改完应立即同步")
+	#点返回（走真实返回路径）
+	shell.call("_on_back_pressed")
+	await wait_frames(2)
+	#回滚：这台恢复成接管前的 clk->move；.swcir 没有被导出成新结构
+	assert_true((e.bundle.output_names() as Array).has("move"), "不保存返回后没回滚到旧电路")
+	assert_false((e.bundle.output_names() as Array).has("rotation"), "不保存返回后还挂着新接口")
+	assert_eq(SESSION.edited_save, "", "返回后不该留下未保存标记")
+	var info: Dictionary = CIR_MANAGER.summarize(FILE_SPLIT)
+	assert_false((info.get("outputs", []) as Array).has("rotation"),
+			"不保存返回不应该把新结构写进 .swcir")
+
+
+# 什么都没改就返回：不能换回接管前那份 bundle、也不能回灌接管那一刻的寄存器。
+# 以前无条件还原 = 把电路倒回进分屏的瞬间，长周期信号会出现「分屏里在跳、返回后不跳」
+func test_back_without_edit_keeps_running_bundle() -> void:
+	assert_true(_make_move_circuit(FILE_SPLIT), "起点电路 clk->move 没造出来")
+	var shell: Node = await _boot()
+	if shell == null:
+		return
+	var e = _spawn_left_robot(shell, Vector2i(5, 5))
+	assert_true(shell.left_scene.call("get_entity_system").bind_circuit(e, FILE_SPLIT))
+	shell.call("show_circuit", FILE_SPLIT, e)
+	await wait_frames(2)
+	var adopted = e.get("bundle")
+	assert_not_null(adopted, "进分屏后没有接管到编译 bundle")
+	var serial0: int = SESSION.edited_serial
+	shell.call("_on_back_pressed")
+	await wait_frames(2)
+	assert_same(e.get("bundle"), adopted, "没改过电路，返回后不该换回接管前那份（应当同一份仿真续跑）")
+	assert_eq(SESSION.edited_serial, serial0, "没改动却产生了修改序号")
+	assert_eq(SESSION.edited_save, "", "没改动返回后不该留下未保存标记")
+
+
+# ===== 分屏前后时序一致：被接管的那台与没接管的孪生台逐拍相同 =====
+# 以前接管时实体跑「活电路适配器」、不分屏时跑编译出来的 bundle，两套仿真在
+# 方向链/寄存器上会差半拍 —— 用户看到的就是「开一下修改电路，时序图跟之前不一样」。
+# 现在接管换的也是当场编译的 bundle，本用例把「两条链同拍轨迹逐样本相等」钉死。
+func _timing_snap(e) -> Array:
+	var out: Array = []
+	for i in e.timing.size():
+		out.append([int(e.timing[i].x), int(e.timing[i].y), int(e.timing[i].z),
+				int(e.timing[i].w), int(e.trace_masks[i])])
+	return out
+
+
+func test_adopted_entity_timing_matches_plain() -> void:
+	assert_true(_export_and_save(FILE_MCU_TICK, [
+		[Vector2i(2, 4), IN_DEF, "clk", 2],
+		[Vector2i(2, 5), WIRE_DEF],
+		[Vector2i(2, 6), REG_DEF],
+		[Vector2i(3, 6), WIRE_DEF],
+		[Vector2i(3, 5), NOT_DEF],
+		[Vector2i(3, 4), WIRE_DEF],
+		[Vector2i(3, 3), WIRE_DEF],
+		[Vector2i(2, 3), WIRE_DEF],
+		[Vector2i(1, 3), WIRE_DEF],
+		[Vector2i(1, 4), WIRE_DEF],
+		[Vector2i(0, 4), WIRE_DEF],
+		[Vector2i(0, 5), WIRE_DEF],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(4, 4), OUT_DEF, "output_east_0", 3],
+	]), "发送方电路没造出来")
+	assert_true(_export_and_save(FILE_LED_LAMP, [
+		[Vector2i(0, 0), IN_DEF, "input_west_0", 1],
+		[Vector2i(1, 0), LED_DEF],
+	]), "接收方电路没造出来")
+	var shell: Node = await _boot()
+	if shell == null:
+		return
+	var sys = shell.left_scene.call("get_entity_system")
+	#两条一模一样的 MCU→LED 链，从同一时刻起跑
+	var mcu_a = sys.spawn_mcu(Vector2i(20, 20) * GRID)
+	var led_a = sys.spawn_led(Vector2i(21, 20) * GRID)
+	var mcu_b = sys.spawn_mcu(Vector2i(30, 30) * GRID)
+	var led_b = sys.spawn_led(Vector2i(31, 30) * GRID)
+	assert_not_null(led_a, "A 灯珠没摆上")
+	assert_not_null(led_b, "B 灯珠没摆上")
+	assert_true(sys.bind_circuit(mcu_a, FILE_MCU_TICK), "A 主控绑不上")
+	assert_true(sys.bind_circuit(led_a, FILE_LED_LAMP), "A 灯珠绑不上")
+	assert_true(sys.bind_circuit(mcu_b, FILE_MCU_TICK), "B 主控绑不上")
+	assert_true(sys.bind_circuit(led_b, FILE_LED_LAMP), "B 灯珠绑不上")
+	shell.left_tick.call("pause")
+	sys.set_observe_hold(true)
+	shell.left_tick.call("set_observe_hz", 60.0)
+	#热身 24 拍，两条链状态一致
+	for i in 24:
+		shell.left_tick.call("tick_once")
+	for e in [led_a, led_b]:
+		e.trace_active = true
+		e.clear_timing()
+	#B 的灯珠进分屏被接管（换的是右屏建筑表当场编译出的 bundle）
+	shell.call("show_circuit", FILE_LED_LAMP, led_b)
+	await wait_frames(2)
+	assert_eq(shell.get("_adopted_entity"), led_b, "B 灯珠没有被接管")
+	assert_false(shell.left_tick.call("is_running"), "接管期间不该自动走拍")
+	#同一段时间：A 一直跑自己的 bundle，B 跑接管后的编译 bundle
+	for i in 24:
+		shell.left_tick.call("tick_once")
+	assert_eq(_timing_snap(led_a), _timing_snap(led_b),
+			"分屏接管后时序轨迹与不分屏不一致（时序图会「打开就变」）")
+
+
 # 只拨开关 / 按按钮（一格结构都没动）**不停拍**：右侧那份电路就是当前电路，
 # 电平当场生效；改结构才停拍。但返回/应用时要把新的源电平重导进 .swcir，
 # 否则机器人回到全屏后拿到的还是旧电平
-func test_toggle_switch_does_not_pause_but_reexports() -> void:
+func test_toggle_switch_does_not_pause_and_exports_on_apply() -> void:
 	assert_true(_make_move_circuit(FILE_SPLIT), "起点电路没造出来")
 	var shell: Node = await _boot()
 	assert_not_null(shell, "分屏壳没起来")
@@ -703,18 +1060,20 @@ func test_toggle_switch_does_not_pause_but_reexports() -> void:
 	#玩家在右侧拨一下开关：结构一格没动，只是源电平变了
 	assert_true(bool(shell.right_build.call("click_build_at", Vector2i(0, 8) * GRID)),
 			"右侧没点中开关")
-	assert_eq(SESSION.edited_save, "", "拨开关不该打「结构改过」标记（那会触发停拍）")
+	assert_eq(SESSION.edited_save, "", "拨开关不该打「结构改过」标记（那会触发同步）")
 	assert_true(bool(shell.left_tick.get("enabled")), "拨开关不该把机器人停拍")
-	assert_true(apply_btn.disabled, "拨开关不是改结构，应用按钮保持灰的")
-	assert_true(bool(shell.get("_sources_dirty")), "要记一笔「源电平变过」，返回时重导")
+	assert_false(apply_btn.disabled, "开关电平变过，应用按钮应当可点")
+	assert_true(bool(shell.get("_sources_dirty")), "要记一笔「源电平变过」")
 	var status: Label = shell.get_node("TopBar/Bar/HBox/Status")
 	assert_true(status.text.contains("开关"), "顶栏该说明是开关切换、仍在运行：" + status.text)
 
-	#返回（不点应用）：这时才把新的源电平写进 .swcir —— 机器人回去要按它重绑
+	#应用（= 导出当前结构）：这时把新的源电平写进 .swcir（不保存返回则回滚，不写文件）。
+	#直接导出，跳过 headless 下存盘抓缩略图的引擎告警
+	SESSION.current_save_name = FILE_SPLIT
 	var path: String = str(shell.call("_export_current_circuit"))
-	assert_false(path.is_empty(), "拨过开关，返回时应当导出 .swcir")
+	assert_false(path.is_empty(), "拨过开关，应用时应当导出 .swcir")
 	var data: Dictionary = CIR_MANAGER.load_file(FILE_SPLIT)
-	assert_false(data.is_empty(), "返回后没导出 .swcir")
+	assert_false(data.is_empty(), "应用后没导出 .swcir")
 	var circuits: Array = data.get("circuits", [])
 	assert_gt(circuits.size(), 0, ".swcir 里没有电路")
 	if circuits.is_empty():
@@ -948,7 +1307,7 @@ func test_register_state_is_stored_per_entity() -> void:
 
 
 # 没有可导出的接口电路时不能恢复运行（否则机器人会拿着旧电路继续跑）
-func test_apply_without_exportable_circuit_keeps_paused() -> void:
+func test_apply_without_exportable_circuit_keeps_running() -> void:
 	assert_true(_make_move_circuit(FILE_SPLIT), "起点电路没造出来")
 	var shell: Node = await _boot()
 	if shell == null:
@@ -960,16 +1319,17 @@ func test_apply_without_exportable_circuit_keeps_paused() -> void:
 	_load_right(shell, [])
 	SESSION.mark_circuit_edited(FILE_SPLIT)
 	shell.call("check_circuit_edited")
+	assert_true(bool(shell.left_tick.get("enabled")), "改结构后本来就该继续跑")
 	var apply_btn: Button = shell.get_node("TopBar/Bar/HBox/ApplyBtn")
 	apply_btn.pressed.emit()
-	assert_false(bool(shell.left_tick.get("enabled")), "导不出电路时不该把节拍恢复")
+	assert_true(bool(shell.left_tick.get("enabled")), "导不出电路时也不该把节拍停掉")
 	var status: Label = shell.get_node("TopBar/Bar/HBox/Status")
 	assert_true(status.text.contains("接口"), "顶栏没说明为什么应用失败：" + status.text)
 
 
-# ===== 6. 退出兜底：不点应用直接返回，也要按最新结构导出 =====
+# ===== 6. 退出兜底：不点应用直接退出 = 不保存，新结构必须丢弃 =====
 
-func test_exit_without_apply_exports_latest_structure() -> void:
+func test_exit_without_apply_rolls_back() -> void:
 	assert_true(_make_move_circuit(FILE_SPLIT), "起点电路 clk->move 没造出来")
 	var packed: PackedScene = load(SPLIT_SCENE_PATH)
 	if packed == null:
@@ -987,13 +1347,15 @@ func test_exit_without_apply_exports_latest_structure() -> void:
 	])
 	SESSION.mark_circuit_edited(FILE_SPLIT)
 	await wait_frames(2)
-	#不点「应用到机器人」，直接返回机器人场景（整棵分屏壳被释放）
+	#不点「应用到机器人」，直接退出（整棵分屏壳被释放）
 	shell.free()
 	await wait_frames(1)
 
 	var info: Dictionary = CIR_MANAGER.summarize(FILE_SPLIT)
-	assert_true((info.get("outputs", []) as Array).has("rotation"),
-			"退出分屏时没按最新结构导出 .swcir")
+	assert_false((info.get("outputs", []) as Array).has("rotation"),
+			"不保存退出时不该把新结构写进 .swcir")
+	assert_true((info.get("outputs", []) as Array).has("move"),
+			"不保存退出后 .swcir 应当还是旧结构")
 	assert_eq(SESSION.split_mode, false, "退出后 split_mode 没复位")
 	assert_eq(SESSION.edited_save, "", "退出后「结构改过」标记没清")
 	#左侧退出时会把机器人状态落盘，回机器人场景才能把机器人摆回原位
@@ -1127,6 +1489,39 @@ func test_back_returns_same_robot_scene() -> void:
 		assert_almost_eq((stats as Control).offset_top, 0.0, 0.5,
 				"返回全屏后性能面板还让着分屏顶栏那一条")
 	assert_false(is_instance_valid(shell) and shell.is_inside_tree(), "分屏壳返回后没释放")
+
+
+# 分屏接管是「搬父节点」，会触发一次 _exit_tree：图层的信号→总线转发钩子不能被拆，
+# 否则选中信号到不了总线，进出分屏后点物品都不再弹绑定面板
+func test_entity_select_still_opens_bind_panel_after_split_roundtrip() -> void:
+	var robot: Node = await _boot_robot()
+	if robot == null:
+		return
+	var e = _spawn_in(robot, Vector2i(9, 9))
+	assert_not_null(e, "机器人没摆上")
+	var shell: Node = await _enter_split(robot)
+	if shell == null:
+		return
+	var hud = robot.get("sw_layer_manager").get("hudLayer")
+	assert_not_null(hud, "机器人 HUD 不见了")
+	var sys = robot.call("get_entity_system")
+	assert_not_null(hud)
+	assert_not_null(sys)
+	if hud == null or sys == null:
+		return
+	#分屏中：点物品仍要弹面板（左侧 HUD）
+	hud.call("hide_bind_panel")
+	sys.call("set_selected", e)
+	assert_true(bool(hud.call("is_bind_panel_visible")),
+			"进分屏后点物品不再弹绑定面板（转发钩子被搬迁拆掉了）")
+	#返回全屏后再点一次：钩子必须还在
+	var back: Button = shell.get_node("TopBar/Bar/HBox/BackBtn")
+	back.pressed.emit()
+	await wait_frames(3)
+	hud.call("hide_bind_panel")
+	sys.call("set_selected", e)
+	assert_true(bool(hud.call("is_bind_panel_visible")),
+			"返回全屏后点物品不再弹绑定面板（转发钩子没接回来）")
 
 
 # 「新建电路」整条链路：面板起名 → 进分屏空白场景 → 画一条 → 应用 → 绑回进来的那台。

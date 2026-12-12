@@ -138,8 +138,13 @@ func _load_pending_save() -> void:
 	_view_from_save = true
 
 func _exit_tree() -> void:
-	#先导出再掉单例：导出要读建筑表的当前结构
-	_export_edited_circuit()
+	#分屏期间退出：保存由分屏壳的「应用到机器人」负责。壳没保存就说明是「不保存返回」，
+	#这里不能自己把改动偷偷导出（正常返回时壳已清空标记，这里只是兜底兜住异常释放顺序）
+	if SESSION.split_mode:
+		SESSION.edited_save = ""
+	else:
+		#先导出再掉单例：导出要读建筑表的当前结构（单独电路场景仍按退出即保存的旧口径）
+		_export_edited_circuit()
 	#分屏时对象池是与机器人场景共用的，清池交给壳做，
 	#这里清掉会把还在跑的那一边的区块数据全抽走
 	if not SESSION.split_mode:

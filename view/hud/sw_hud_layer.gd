@@ -44,6 +44,7 @@ func _ready() -> void:
 		_build_scene_switch()
 	_build_job_panel()
 	_build_expr_panel()
+	_build_blueprint_ui()
 	_build_io_panel()
 	_build_verilog_panel()
 	#托管模式下把系统的事件信号转成总线事件（详见下方 region 注释）
@@ -97,7 +98,9 @@ func _forward_publish(key: StringName, a = null, b = null, c = null) -> void:
 		module.call("_publish_signal", key, a, b, c)
 
 func _exit_tree() -> void:
-	_remove_module_hooks()
+	#场景树内部搬迁（分屏接管/返回全屏）：钩子不能拆，重入树不会再走 _ready
+	if not SW_SESSION.relocating_scene:
+		_remove_module_hooks()
 	super._exit_tree()
 
 
@@ -109,13 +112,13 @@ func _exit_tree() -> void:
 var _verilog_attach_checked: bool = false
 
 func _process(_delta: float) -> void:
+	_update_blueprint_button_state()
 	if _verilog_attach_checked:
 		return
 	if layer_system == null:
 		return
 	_verilog_attach_checked = true
 	_refresh_verilog_now()
-	set_process(false)
 
 # ========== 左下角场景切换（只给电路场景用，机器人场景开关见下） ==========
 var scene_switch_enabled: bool = true
@@ -154,6 +157,294 @@ func get_scene_switch_button() -> Button:
 func set_split_mode(on: bool) -> void:
 	if _robot_scene_btn != null:
 		_robot_scene_btn.visible = not on
+
+# ========== 蓝图保存 / 蓝图列表（.cbp 结构化复制字符串） ==========
+const BLUEPRINT_DIR: String = "user://blueprint"
+const BLUEPRINT_EXT: String = ".cbp"
+
+# 机器人场景不显示电路蓝图功能；分屏右侧的电路 HUD 仍使用基类实现
+var blueprint_enabled: bool = true
+var _blueprint_save_btn: Button = null
+var _blueprint_panel: PanelContainer = null
+var _blueprint_toggle_btn: Button = null
+var _blueprint_list: ItemList = null
+var _blueprint_dialog: Window = null
+var _blueprint_name_edit: LineEdit = null
+var _blueprint_dialog_msg: Label = null
+var _blueprint_expanded: bool = true
+
+
+func _build_blueprint_ui() -> void:
+	if not blueprint_enabled:
+		return
+
+	_blueprint_save_btn = Button.new()
+	_blueprint_save_btn.name = "保存为蓝图"
+	_blueprint_save_btn.text = "保存为蓝图"
+	_blueprint_save_btn.tooltip_text = "把当前选中的元件按复制格式保存为 .cbp 蓝图"
+	_blueprint_save_btn.focus_mode = Control.FOCUS_NONE
+	_blueprint_save_btn.custom_minimum_size = Vector2(96, 48)
+	_blueprint_save_btn.add_theme_font_size_override("font_size", 16)
+	_blueprint_save_btn.disabled = true
+	_blueprint_save_btn.visible = false
+	_blueprint_save_btn.pressed.connect(_open_blueprint_dialog)
+
+	#放进底部原有 HUD 工具栏，紧跟“加载”按钮；不要悬浮在左上角
+	var hud_bar := get_node_or_null("HBoxContainer/MarginContainer/MarginContainer/HBoxContainer")
+	if hud_bar != null:
+		hud_bar.add_child(_blueprint_save_btn)
+	else:
+		add_child(_blueprint_save_btn)
+
+	_blueprint_panel = PanelContainer.new()
+	_blueprint_panel.name = "蓝图列表"
+	_blueprint_panel.anchor_left = 1.0
+	_blueprint_panel.anchor_right = 1.0
+	_blueprint_panel.anchor_top = 0.0
+	_blueprint_panel.anchor_bottom = 0.0
+	_blueprint_panel.offset_left = -252
+	_blueprint_panel.offset_right = -12
+	_blueprint_panel.offset_top = 12
+	_blueprint_panel.add_theme_constant_override("margin_left", 8)
+	_blueprint_panel.add_theme_constant_override("margin_right", 8)
+	_blueprint_panel.add_theme_constant_override("margin_top", 8)
+	_blueprint_panel.add_theme_constant_override("margin_bottom", 8)
+	_blueprint_panel.visible = false
+	add_child(_blueprint_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	_blueprint_panel.add_child(vbox)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	vbox.add_child(header)
+
+	_blueprint_toggle_btn = Button.new()
+	_blueprint_toggle_btn.text = "蓝图列表 ▾"
+	_blueprint_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_blueprint_toggle_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_blueprint_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_blueprint_toggle_btn.pressed.connect(_toggle_blueprint_list)
+	header.add_child(_blueprint_toggle_btn)
+
+	_blueprint_list = ItemList.new()
+	_blueprint_list.custom_minimum_size = Vector2(220, 176)
+	_blueprint_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_blueprint_list.tooltip_text = "单击蓝图名称，把蓝图内容粘贴到手持元件上"
+	_blueprint_list.item_clicked.connect(_on_blueprint_item_clicked)
+	vbox.add_child(_blueprint_list)
+
+	_refresh_blueprint_list()
+	_ensure_blueprint_dialog()
+
+
+func _toggle_blueprint_list() -> void:
+	_blueprint_expanded = not _blueprint_expanded
+	if _blueprint_list != null:
+		_blueprint_list.visible = _blueprint_expanded
+	if _blueprint_toggle_btn != null:
+		_blueprint_toggle_btn.text = "蓝图列表 ▾" if _blueprint_expanded else "蓝图列表 ▸"
+	if _blueprint_expanded:
+		_refresh_blueprint_list()
+	_layout_top_right_panels()
+
+
+func _refresh_blueprint_list() -> void:
+	if _blueprint_list == null:
+		return
+	_blueprint_list.clear()
+	DirAccess.make_dir_recursive_absolute(BLUEPRINT_DIR)
+	var dir := DirAccess.open(BLUEPRINT_DIR)
+	if dir == null:
+		return
+
+	var names: Array[String] = []
+	dir.list_dir_begin()
+	var file_name := dir.get_next()
+	while file_name != "":
+		if not dir.current_is_dir() and file_name.to_lower().ends_with(BLUEPRINT_EXT):
+			names.append(file_name)
+		file_name = dir.get_next()
+	names.sort()
+
+	if names.is_empty():
+		var index := _blueprint_list.add_item("暂无蓝图")
+		_blueprint_list.set_item_disabled(index, true)
+		return
+
+	for blueprint_file in names:
+		var display_name := blueprint_file.trim_suffix(BLUEPRINT_EXT)
+		var index := _blueprint_list.add_item(display_name)
+		_blueprint_list.set_item_metadata(index, BLUEPRINT_DIR.path_join(blueprint_file))
+
+
+func _ensure_blueprint_dialog() -> void:
+	if _blueprint_dialog != null:
+		return
+
+	_blueprint_dialog = Window.new()
+	#Window 默认是可见的，直接 add_child 会立刻在左上角冒出来；
+	#只允许点 HUD 的「保存为蓝图」按钮再 popup
+	_blueprint_dialog.visible = false
+	_blueprint_dialog.title = "保存为蓝图"
+	_blueprint_dialog.size = Vector2i(380, 178)
+	_blueprint_dialog.unresizable = true
+	_blueprint_dialog.close_requested.connect(_close_blueprint_dialog)
+
+	var root := MarginContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("margin_left", 14)
+	root.add_theme_constant_override("margin_right", 14)
+	root.add_theme_constant_override("margin_top", 14)
+	root.add_theme_constant_override("margin_bottom", 14)
+	_blueprint_dialog.add_child(root)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	root.add_child(vbox)
+
+	var label := Label.new()
+	label.text = "蓝图名称"
+	vbox.add_child(label)
+
+	_blueprint_name_edit = LineEdit.new()
+	_blueprint_name_edit.placeholder_text = "例如：时钟+计数器"
+	_blueprint_name_edit.custom_minimum_size = Vector2(320, 32)
+	_blueprint_name_edit.text_submitted.connect(func(_text: String) -> void: _confirm_blueprint_save())
+	vbox.add_child(_blueprint_name_edit)
+
+	_blueprint_dialog_msg = Label.new()
+	_blueprint_dialog_msg.text = ""
+	_blueprint_dialog_msg.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38))
+	_blueprint_dialog_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_blueprint_dialog_msg)
+
+	var button_row := HBoxContainer.new()
+	button_row.alignment = BoxContainer.ALIGNMENT_END
+	button_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(button_row)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "取消"
+	cancel_btn.custom_minimum_size = Vector2(82, 32)
+	cancel_btn.pressed.connect(_close_blueprint_dialog)
+	button_row.add_child(cancel_btn)
+
+	var save_btn := Button.new()
+	save_btn.text = "保存"
+	save_btn.custom_minimum_size = Vector2(82, 32)
+	save_btn.pressed.connect(_confirm_blueprint_save)
+	button_row.add_child(save_btn)
+
+	add_child(_blueprint_dialog)
+
+
+func _open_blueprint_dialog() -> void:
+	if _blueprint_dialog == null or _blueprint_name_edit == null:
+		return
+	var build_system: SWBuildLayerSystem = _get_build_system()
+	if build_system == null or build_system.get_selected_build_count() <= 0:
+		return
+	_blueprint_name_edit.text = ""
+	_blueprint_dialog_msg.text = ""
+	_blueprint_dialog.popup_centered(Vector2i(380, 178))
+	_blueprint_name_edit.grab_focus()
+
+
+func _close_blueprint_dialog() -> void:
+	if _blueprint_dialog != null:
+		_blueprint_dialog.hide()
+
+
+func _confirm_blueprint_save() -> void:
+	if _blueprint_name_edit == null or _blueprint_dialog_msg == null:
+		return
+	var raw_name := _blueprint_name_edit.text.strip_edges()
+	var blueprint_name := _sanitize_blueprint_name(raw_name)
+	if blueprint_name.is_empty():
+		_blueprint_dialog_msg.text = "请输入有效的蓝图名称"
+		return
+
+	var build_system: SWBuildLayerSystem = _get_build_system()
+	if build_system == null:
+		_blueprint_dialog_msg.text = "当前没有可用的电路建造系统"
+		return
+	var blueprint_text: String = build_system.encode_selected_blueprint()
+	if blueprint_text.is_empty():
+		_blueprint_dialog_msg.text = "请先选择至少一个元件"
+		return
+
+	DirAccess.make_dir_recursive_absolute(BLUEPRINT_DIR)
+	var file_path := BLUEPRINT_DIR.path_join(blueprint_name + BLUEPRINT_EXT)
+	var file := FileAccess.open(file_path, FileAccess.WRITE)
+	if file == null:
+		_blueprint_dialog_msg.text = "无法写入蓝图文件：%s" % file_path
+		return
+	file.store_string(blueprint_text)
+	file.close()
+
+	_close_blueprint_dialog()
+	_refresh_blueprint_list()
+	print("[Blueprint] 已保存：%s（%d 个元件）" % [file_path, build_system.get_selected_build_count()])
+
+
+func _sanitize_blueprint_name(name: String) -> String:
+	var result := name.strip_edges()
+	for invalid_char in ["\\", "/", ":", "*", "?", "\"", "<", ">", "|"]:
+		result = result.replace(invalid_char, "_")
+	while result.ends_with("."):
+		result = result.trim_suffix(".")
+	return result.strip_edges()
+
+
+func _on_blueprint_item_clicked(index: int, _at_position: Vector2, mouse_button_index: int) -> void:
+	if mouse_button_index != MOUSE_BUTTON_LEFT or _blueprint_list == null:
+		return
+	var file_path := str(_blueprint_list.get_item_metadata(index))
+	if file_path.is_empty() or not FileAccess.file_exists(file_path):
+		return
+	var blueprint_text := FileAccess.get_file_as_string(file_path)
+	if blueprint_text.is_empty():
+		return
+	var build_system: SWBuildLayerSystem = _get_build_system()
+	if build_system == null or not build_system.has_method("paste_blueprint_text"):
+		return
+	var ok: bool = build_system.paste_blueprint_text(blueprint_text)
+	if not ok:
+		print("[Blueprint] 当前正在处理复制/放置任务，暂时不能加载蓝图")
+	_blueprint_list.deselect_all()
+
+
+func _update_blueprint_button_state() -> void:
+	if _blueprint_save_btn == null:
+		return
+	var build_system: SWBuildLayerSystem = _get_build_system()
+	var has_build_system := build_system != null and build_system.has_method("get_selected_build_count")
+	_blueprint_save_btn.visible = has_build_system
+	if _blueprint_panel != null:
+		#收起时只隐藏元件列表，头部的展开按钮必须保留
+		_blueprint_panel.visible = has_build_system
+		if _blueprint_list != null:
+			_blueprint_list.visible = _blueprint_expanded
+	_layout_top_right_panels()
+	if not has_build_system:
+		return
+	var count := int(build_system.get_selected_build_count())
+	_blueprint_save_btn.disabled = count <= 0
+	_blueprint_save_btn.tooltip_text = "可保存 %d 个元件（选中或手持内容）；点击保存为 .cbp 蓝图" % count
+
+
+func _get_build_system() -> SWBuildLayerSystem:
+	var layer_manager: Node = _find_layer_manager()
+	if layer_manager == null:
+		return null
+	var systems: Dictionary = layer_manager.get("systems_by_view")
+	for system in systems.values():
+		if system is SWBuildLayerSystem:
+			return system
+	return null
+
 
 # ========== 左下角任务进度条（复制/剪切准备、放置队列） ==========
 # 位置在「机器人场景」切换按钮上方：两者都在左下角，不能让它们叠在一起
@@ -272,11 +563,24 @@ func set_expr_enabled(enabled:bool) -> void:
 #分屏时右上角被分屏壳的「返回 / 应用」顶栏占住了：表达式面板整体下移让开这一段高度。
 #（只在分屏壳里调；普通场景右上角只有面板自己，保持 12px 贴边）
 func set_top_right_inset(px:float) -> void:
+	var top:float = 12.0 + maxf(0.0, px)
+	if _expr_panel != null:
+		_expr_panel.offset_top = top
+		_expr_panel.offset_bottom = top
+	if _blueprint_panel != null:
+		_blueprint_panel.offset_top = top
+	_layout_top_right_panels()
+
+
+# 蓝图列表常驻右上角时，悬停表达式面板向左让开，避免两块面板重叠。
+func _layout_top_right_panels() -> void:
 	if _expr_panel == null:
 		return
-	var top:float = 12.0 + maxf(0.0, px)
-	_expr_panel.offset_top = top
-	_expr_panel.offset_bottom = top
+	var reserve := 0.0
+	if _blueprint_panel != null and _blueprint_panel.visible:
+		reserve = 264.0 if _blueprint_expanded else 142.0
+	_expr_panel.offset_right = -reserve
+	_expr_panel.offset_left = -(352.0 + reserve)
 
 # 悬浮到某个元件就显示它的表达式；build 为 null 表示鼠标离开，收面板
 func show_build_expr(build: SWBuildItemDefine) -> void:
@@ -684,7 +988,8 @@ func create_layer_system() -> SWLayerSystem:
 const VERILOG_PANEL := preload("res://view/hud/sw_verilog_panel.gd")
 var _verilog_panel: Control = null
 # 代码框是否启用（与表达式面板同一个思路：可关，关掉不占屏幕）
-var verilog_panel_enabled: bool = true
+# 暂时隐藏 Verilog 界面：关闭后面板与巡检定时器都不会创建
+var verilog_panel_enabled: bool = false
 var _verilog_watch_timer: Timer = null
 
 
@@ -833,7 +1138,7 @@ func _get_build_manager():
 	return null
 
 
-func _find_layer_manager():
+func _find_layer_manager() -> Node:
 	# 本图层所属的父节点就是装配层
 	var node := get_parent()
 	while node != null:

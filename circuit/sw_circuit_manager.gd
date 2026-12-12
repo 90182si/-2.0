@@ -55,6 +55,40 @@ static func _ensure_dir() -> void:
 		DirAccess.make_dir_recursive_absolute(DIR_PATH)
 
 
+#把建筑表编译成 .swcir 里的电路记录（**不落盘**）。
+#分屏「改完结构立即同步到选中物品」用它当场编一份 bundle：写文件会破坏「不保存返回就回滚」。
+static func build_records(save_name: String, builds: Array) -> Array:
+	var records: Array = []
+	var index: int = 0
+	for group: Dictionary in _group_by_circuit(builds):
+		var rec: Dictionary = _export_circuit(group["builds"], index, save_name)
+		if rec.is_empty():
+			continue
+		records.append(rec)
+		index += 1
+	return records
+
+
+#电路记录 → 可运行 bundle（单条 = SWCircuitBundle，多条 = SWCircuitSet，与 load_bundle 同口径）
+static func bundle_from_records(records: Array):
+	if records.is_empty():
+		return null
+	if records.size() == 1:
+		return build_bundle(records[0])
+	var pack = CIRCUIT_SET.new()
+	for c: Dictionary in records:
+		var b = build_bundle(c)
+		if b != null:
+			pack.add_bundle(b)
+	return pack if not pack.is_empty() else null
+
+
+#内存里按建筑表编译一份 bundle（不读写任何文件）。
+#右侧活电路与左侧实体由此跑**同一种仿真**（都是编译出来的 bundle），时序样本才逐拍一致。
+static func compile_from_builds(save_name: String, builds: Array):
+	return bundle_from_records(build_records(save_name, builds))
+
+
 # ===== 导出 =====
 # 把存档里所有含接口元件的电路写成同名 .swcir。
 # 返回写入的文件路径；空串表示「没有可导出的电路」（此时顺带清掉旧文件）。
@@ -65,14 +99,7 @@ static func _ensure_dir() -> void:
 # 游戏里跑的电路和代码框里看到的就是两份东西了）。
 static func export_all(save_name: String, builds: Array) -> String:
 	var path: String = file_path(save_name)
-	var records: Array = []
-	var index: int = 0
-	for group: Dictionary in _group_by_circuit(builds):
-		var rec: Dictionary = _export_circuit(group["builds"], index, save_name)
-		if rec.is_empty():
-			continue
-		records.append(rec)
-		index += 1
+	var records: Array = build_records(save_name, builds)
 	if records.is_empty():
 		# 这里可能是「曾经有接口电路、现在删掉了」：旧文件必须一起消失
 		if FileAccess.file_exists(path):

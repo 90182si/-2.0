@@ -483,9 +483,31 @@ func _ensure_beat_names() -> bool:
 	return _beat_pairs.size() > 0
 
 
-# 能否走 tick_beat：原生胶水已建 + 名字平面表非空。
+# 本组有没有「每相位要把状态推到不动点」的子电路：纹波级联（寄存器时钟来自别的
+# 寄存器 Q）或组合环。这类电路 tick() 里要靠 CASCADE_CAP / SETTLE_CAP 那两段反复
+# 求值才能收敛，一次求值只算半成品。
+func needs_settle() -> bool:
+	for i in _cascade.size():
+		if _cascade[i] != 0:
+			return true
+	for i in _loop.size():
+		if _loop[i] != 0:
+			return true
+	return false
+
+
+# 能否走 tick_beat（P5 原生整拍 / P6 SWBeatGlue / P7 runner）：原生胶水已建 + 名字平面表非空。
 # 调用方（实体层）按占格代次缓存这个结果，不要每拍调。
+#
+# ⚠ 纹波级联 / 组合环的子电路一律返回 false，退回「组 tick()」逐相位推：
+# 整拍路径（tick_beat / SWBeatGlue::_beat_core）每相位只写 clk + 求值一次就读输出，
+# 寄存器在首拍对齐后不再往前推 —— 现象是「刚打开游戏时，绑这条电路的物品时序图
+# 额外轨全是平线（clk 基础轨照跳），进分屏被接管（实体转散台走逐台 tick）才恢复」，
+# 而物品本身在画面上也僵在那里。机器人那边的 prepare_beat 早就是这个口径
+#（「含组合环路/纹波寄存器，整拍不做收敛补算」），这里补齐同一条约束。
 func beat_ready() -> bool:
+	if needs_settle():
+		return false
 	return _ensure_glue(true) != null and _ensure_beat_names()
 
 

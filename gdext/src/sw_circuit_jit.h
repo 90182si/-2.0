@@ -103,7 +103,6 @@ public:
 	int64_t debug_timeimg(int64_t p_mem, int32_t p_n, int64_t p_entry); // 调试（收尾删）
 	int64_t debug_imgptr() const; // 调试（收尾删）
 	void debug_write(int64_t p_dst, const PackedByteArray &p_src); // 调试（收尾删）
-	Variant call(const String &p_name, const Array &p_args) const; // 调试（收尾删）
 	int64_t debug_imagemalloc(int64_t p_src, int64_t p_n); // 调试（收尾删）
 	int64_t debug_movecode(int64_t p_src, int64_t p_n, int64_t p_dst, int32_t p_shift); // 调试（收尾删）
 	void debug_set_field(int32_t p_which, int64_t p_val); // 调试（收尾删）

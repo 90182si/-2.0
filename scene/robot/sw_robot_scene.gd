@@ -201,7 +201,6 @@ func _wire_box_select_gate() -> void:
 #框选闸门的事件订阅句柄（_exit_tree 里统一退订）
 var _gate_handles: Array = []
 
-
 #单击机器人 -> HUD 电路绑定面板；面板选中文件 -> 回来绑到这台机器人。
 #Ctrl+框选 -> 同一个面板，但对着整批台：选一项就整批绑上。
 #场景根**不再直连实体系统的选中信号**：实体层模块已经把
@@ -249,11 +248,33 @@ func _on_selection_multi_event(payload: Dictionary, hud) -> void:
 func _on_circuit_bind_requested(entity, file_name: String, target_system) -> void:
 	if target_system == null:
 		return
-	target_system.bind_circuit(entity, file_name)
+	if bool(target_system.bind_circuit(entity, file_name)):
+		_ensure_clock_running()
 
 
-# 单击某台：先弹绑定面板（保持原行为），分屏时再让右半屏切到它绑的电路。
-# 没绑电路就不切 —— 右屏保持原样，玩家在面板上用「新建电路」开一张新的
+#框选批量绑定：逐台绑（同一个文件走同一套共享网表，第二台起只是分配一个 bit）
+func _on_circuit_bind_multi_requested(entities: Array, file_name: String, target_system) -> void:
+	if target_system == null or entities.is_empty():
+		return
+	var any_ok: bool = false
+	for e in entities:
+		if bool(target_system.bind_circuit(e, file_name)):
+			any_ok = true
+	if any_ok:
+		_ensure_clock_running()
+
+
+#「绑定电路以后立即运行」：绑定只换数据源，不应该让机器人继续停着。
+#玩家可能在之前用暂停看过波形，绑完理应直接接着跑（应用/绑定都是「我要它动」的动作）
+func _ensure_clock_running() -> void:
+	if sw_robot_tick == null or not is_instance_valid(sw_robot_tick):
+		return
+	if sw_robot_tick.has_method("resume") and not bool(sw_robot_tick.call("is_running")):
+		sw_robot_tick.call("resume")
+
+
+#单击某台：先弹绑定面板（保持原行为），分屏时再让右半屏切到它绑的电路。
+#没绑电路就不切 —— 右屏保持原样，玩家在面板上用「新建电路」开一张新的
 func _on_entity_selected(e, hud) -> void:
 	if hud != null and hud.has_method("show_bind_panel"):
 		hud.call("show_bind_panel", e)
@@ -265,13 +286,6 @@ func _on_entity_selected(e, hud) -> void:
 		return
 	#把实体一起传过去：右侧相位锁要按**这台**的电路输入口镜像电平
 	_split_shell.call("show_circuit", str(e.circuit_file), e)
-
-#框选批量绑定：逐台绑（同一个文件走同一套共享网表，第二台起只是分配一个 bit）
-func _on_circuit_bind_multi_requested(entities: Array, file_name: String, target_system) -> void:
-	if target_system == null or entities.is_empty():
-		return
-	for e in entities:
-		target_system.bind_circuit(e, file_name)
 
 #时序图看哪台：实体系统自己挑（优先选中的，其次第一台绑了电路的）。
 #HUD 不持有实体系统，只拿一个取实体的 Callable（与绑定面板同一套信号隔离做法）

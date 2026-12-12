@@ -227,6 +227,26 @@ func get_data_link_hz() -> float:
 func set_period(sec: float) -> void:
 	_core.set_period(sec)
 
+## 正式 clk 设定（秒）：观测模式下它保持不变，面板显示「原速」用。
+func get_period() -> float:
+	return _core.period_sec
+
+## 观测模式：把实际 clk 限制在 hz 以下（0 = 关闭）。时序面板打开/关闭时设置。
+## 只改实际推进速度，period_sec 仍是性能面板里的用户设定。
+func set_observe_hz(hz: float) -> void:
+	_core.set_observe_hz(hz)
+
+func get_observe_hz() -> float:
+	return _core.observe_hz
+
+## 当前实际 clk 频率（含观测上限）：面板/测试读数用。
+func get_effective_clk_hz() -> float:
+	return _core.get_effective_clk_hz()
+
+## 有效拍间隔（秒，含观测上限与降频系数）：动画/面板/测试读数用。
+func get_effective_period() -> float:
+	return _core.get_effective_period()
+
 ## 测试/性能自适应钩子：保留原名以便既有测试直接调用。
 func _adapt_speed(dt_us: int, n_half: int = 0) -> void:
 	_core._adapt_speed(dt_us, n_half)

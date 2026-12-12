@@ -4677,9 +4677,9 @@
 				],
 				"name_table": [
 					"clk",
-					"data_out_1",
-					"data_out",
-					"data_out_2"
+					"output_east_1",
+					"output_east_0",
+					"output_east_2"
 				],
 				"net_driver_flat": [
 					9,
@@ -6212,7 +6212,7 @@
 			"outputs": [
 				{
 					"dev": 385,
-					"name": "data_out",
+					"name": "output_east_0",
 					"net_id": 0,
 					"nets": [
 						0
@@ -6220,7 +6220,7 @@
 				},
 				{
 					"dev": 384,
-					"name": "data_out_1",
+					"name": "output_east_1",
 					"net_id": 8,
 					"nets": [
 						8
@@ -6228,7 +6228,7 @@
 				},
 				{
 					"dev": 386,
-					"name": "data_out_2",
+					"name": "output_east_2",
 					"net_id": 16,
 					"nets": [
 						16
@@ -6237,149 +6237,149 @@
 			],
 			"regs": [
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 5,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 2,
 					"dev": 7,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 8,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 2,
 					"dev": 21,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 38,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 109,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 123,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 134,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 137,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 159,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 170,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 179,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 187,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 215,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 228,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 232,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 238,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 244,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 254,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 270,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 280,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 299,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 310,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 320,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 330,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 341,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 351,
-					"q": 1
+					"q": 2
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 360,
 					"q": 1
 				},
 				{
-					"clk": 0,
+					"clk": 1,
 					"dev": 370,
-					"q": 1
+					"q": 2
 				}
 			],
 			"sources": [
@@ -6409,7 +6409,7 @@
 				},
 				{
 					"dev": 171,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 180,
@@ -6417,11 +6417,11 @@
 				},
 				{
 					"dev": 188,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 216,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 229,
@@ -6429,7 +6429,7 @@
 				},
 				{
 					"dev": 233,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 239,
@@ -6437,19 +6437,19 @@
 				},
 				{
 					"dev": 245,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 255,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 271,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 281,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 285,
@@ -6465,7 +6465,7 @@
 				},
 				{
 					"dev": 311,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 321,
@@ -6473,7 +6473,7 @@
 				},
 				{
 					"dev": 331,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 342,
@@ -6481,7 +6481,7 @@
 				},
 				{
 					"dev": 352,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 361,
@@ -6489,7 +6489,7 @@
 				},
 				{
 					"dev": 371,
-					"level": 0
+					"level": 1
 				},
 				{
 					"dev": 373,

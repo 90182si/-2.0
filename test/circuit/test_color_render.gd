@@ -16,6 +16,7 @@ extends GutTest
 # 依赖 user://saves 的真实 led/mcu 电路：没有就跳过。
 
 const SYS := preload("res://entity/sw_entity_layer_system.gd")
+const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 const BEATS: int = 24
 
 
@@ -168,3 +169,68 @@ func test_render_counter() -> void:
 		_beat_render(on[0])
 	assert_eq(int(off[0].perf_led_color_render), 0, "关闭时不应有渲染帧刷色")
 	assert_gt(int(on[0].perf_led_color_render), 0, "开启时渲染帧应刷色（perf_led_color_render>0）")
+
+
+# 颜色纹理是**进程级共享**单例：电路场景 clear/load 会调 SWLedColorTexture.reset_slots()
+# （整张纹理归零、槽号从 0 重发）。分屏里机器人场景还活着，它已烘焙实例里的 palId 会指到
+# 别人的槽上 —— 实机表现就是「点 LED 修改电路再回来，机器人里所有灯珠一直黑」。
+# 守卫：代次一变，实体层必须重取槽号 + 把当前色补回新槽 + 重烘 palId。
+func test_slot_reset_self_heal() -> void:
+	if not _has_saves():
+		pass_test("没有 user://saves 的 led/mcu，跳过")
+		return
+	# 烘焙要图集样式表；headless 下没有场景就不会有人建，这里补上（幂等）
+	if SWStyleTexture.instance == null:
+		SWStyleTexture.instance = SWStyleTexture.new()
+	if SWSignalTexture.instance == null:
+		SWSignalTexture.instance = SWSignalTexture.create_backend()
+		SWSignalTexture.instance.init()
+	if SWLedColorTexture.instance == null:
+		SWLedColorTexture.instance = SWLedColorTexture.new()
+	var lctex = SWLedColorTexture.instance
+	var t := _setup(true, true)
+	var sys = t[0]
+	var leds: Array = t[2]
+	# 先跑到某台 LED 真的亮（色下标非 0），才有「颜色被重置弄丢」可观测
+	var lit = null
+	for i in BEATS:
+		_beat_render(sys)
+		for l in leds:
+			if int(sys.call("_led_color_index_now", l)) != 0:
+				lit = l
+		if lit != null:
+			break
+	assert_not_null(lit, "led 电路应当能亮（否则本用例没有可观测的色）")
+	if lit == null:
+		return
+	var comp = lit.draw_item.getRenderableCompoent()
+	assert_not_null(comp, "LED 没有渲染组件")
+	if comp == null:
+		return
+	var old_slot: int = int(comp.getLedColorSlot())
+	assert_true(old_slot >= 0, "LED 应已分到颜色槽")
+	# ==== 模拟进「修改电路」：右屏清场/读档 -> reset_slots()，右屏灯珠先占几槽 ====
+	# 占掉 old_slot+1 个槽：机器人这边重新 alloc 必然拿到与旧槽号不同的号，
+	# 「palId 还指旧槽」才会被下面的断言抓出来（否则号撞上就等于没测）
+	lctex.reset_slots()
+	for k in old_slot + 1:
+		lctex.set_color(int(lctex.alloc_slot()), Color(0.0, 0.0, 1.0, 1.0))
+	_beat_render(sys)
+	var new_slot: int = int(comp.getLedColorSlot())
+	assert_ne(new_slot, old_slot, "重置后槽号应当重发到别的号（本用例前提）")
+	var expect: Color = ACTIONS.led_color(int(sys.call("_led_color_index_now", lit)))
+	assert_true(_col_close(lctex.get_color(new_slot), expect),
+			"重置后新槽要补回当前色，实际 %s 期望 %s" % [str(lctex.get_color(new_slot)), str(expect)])
+	# 实例块（烘焙层）里的 palId 必须重烘到新槽号，否则 shader 还按旧槽号采样
+	var stride: int = SWBuildComponentRenderable.INSTANCE_STRIDE
+	var block: PackedFloat32Array = comp.getInstanceBlock(
+			float(lit.draw_item.buildAxisPos.x), float(lit.draw_item.buildAxisPos.y),
+			float(SWDefine.GRID_SIZE.x), float(SWDefine.GRID_SIZE.y), Color(1, 1, 1, 1), true, 0)
+	var ai: int = int(comp._atlasPartIndex)
+	assert_true(block.size() >= (ai + 1) * stride, "主体实例块没烘出来")
+	if block.size() >= (ai + 1) * stride:
+		assert_eq(int(block[ai * stride + 14]), new_slot, "实例块 palId 必须重烘到新槽号")
+
+
+func _col_close(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) < 0.01 and absf(a.g - b.g) < 0.01 and absf(a.b - b.b) < 0.01

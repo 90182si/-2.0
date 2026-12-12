@@ -363,11 +363,13 @@ func _cat_tag_of(node: Control) -> String:
 			return _scene_only_tag(m)
 	# 再认「本场景自己的时钟」：clk 滑条行 + 实际刷新率行。
 	#   单场景（机器人界面 / 单独打开的电路界面）都显示，读写的就是这个场景自己的时钟；
-	#   分屏里的**电路那半边不显示** —— 分屏时电路由左边的机器人节拍驱动推进，
-	#   右屏没有自己的 clk 可调，摆一条拖了也没用的滑条只会误导（用户口径 m04891）。
+	#   分屏里的**电路那半边保留 clk 滑条** —— 那里是「调试刷新率」（live_debug_hz）：
+	#   调低它，右屏元件的状态才跟得上帧刷新（用户口径：双屏电路界面当调试界面用）。
+	#   实际刷新率行仍收起：分屏右屏的读数由节拍驱动，不展示（m04891 保持）。
 	if node != null and ((_clock_hz_slider != null and node == _clock_hz_slider.get_parent())
 			or (_actual_hz_label != null and node == _actual_hz_label)):
-		if _cat_split_compact and not _scene_has_entity_layer():
+		if _cat_split_compact and not _scene_has_entity_layer() \
+				and node == _actual_hz_label:
 			return CAT_ENTITY
 		return ""
 	for m in _cat_members():
@@ -409,7 +411,24 @@ func set_top_inset(px: float) -> void:
 		return
 	var top: float = maxf(0.0, px)
 	stats_container.offset_top = top
+	# 上下 offset 都对齐到 top 会把容器高度压成 0（面板看起来消失），
+	# 已展开时立刻按最小尺寸重新撑开
 	stats_container.offset_bottom = top
+	if _expandMonitor:
+		call_deferred("_apply_expanded_size")
+
+
+## 统计面板当前占用宽度：分屏壳据此判断顶栏会不会横向压到它，
+## 压不到就让面板保持贴顶（不再无条件下移）
+func get_panel_width() -> float:
+	if stats_container == null:
+		return 0.0
+	# 展开后尺寸是「最小尺寸」撑出来的；还没结算到 size 时用合最小宽兜底，
+	# 否则壳会把「宽度 0」当成「顶栏压不到面板」
+	var w: float = stats_container.size.x
+	if w > 0.0:
+		return w
+	return stats_container.get_combined_minimum_size().x
 
 
 ## 窗口到期才结算一次，读数滞后约 0.5s，换来不抖动的稳定值
@@ -975,7 +994,9 @@ func _sync_clock_hz_ui() -> void:
 
 
 ## 频率落地：机器人场景写节拍器，其它场景写建筑层。**按场景归属分流**，
-## 不能「有节拍器就写节拍器」—— 分屏里右屏电路面板也得能调自己的 clk
+## 不能「有节拍器就写节拍器」—— 分屏里右屏电路面板也得能调自己的 clk。
+## 调试模式（live_debug_mode）由建筑层 set_clock_hz 自己转进 set_live_debug_hz，
+## 这里不另开分支：保证「一个入口，一个分流点」
 func _flush_clock_hz(hz: float) -> void:
 	if _is_entity_scene():
 		var tick = _get_robot_tick()
@@ -990,6 +1011,8 @@ func _flush_clock_hz(hz: float) -> void:
 
 
 ## 当前生效的 clk 频率（Hz）：机器人节拍器优先，否则建筑层系统。读不到时给 30（逻辑场景默认）。
+## 分屏调试（live_debug_mode）读右屏自己的调试频率（live_debug_hz，≤1kHz）——
+## 不能读 _clock_hz：那是整屏电路界面的频率，分屏里没在跑。
 func _read_clock_hz() -> float:
 	# 机器人场景读节拍器，其它场景读建筑层：与 _flush_clock_hz 同一套分流口径
 	if _is_entity_scene():
@@ -1000,6 +1023,10 @@ func _read_clock_hz() -> float:
 				return CLOCK_HZ_MIN
 			return clampf(1.0 / p, CLOCK_HZ_MIN, CLOCK_HZ_MAX)
 	var sys := _get_build_system()
+	if sys != null and bool(sys.get("live_debug_mode")):
+		if sys.has_method("get_live_debug_hz"):
+			return clampf(float(sys.call("get_live_debug_hz")), CLOCK_HZ_MIN, 1000.0)
+		return clampf(float(sys.get("live_debug_hz")), CLOCK_HZ_MIN, 1000.0)
 	if sys != null and sys.has_method("get_clock_hz"):
 		var hz: float = clampf(sys.get_clock_hz(), CLOCK_HZ_MIN, CLOCK_HZ_MAX)
 		if hz > 0.0:
@@ -1018,7 +1045,11 @@ func _update_clock_hz_label(hz: float) -> void:
 	if _clock_hz_slider != null:
 		var tip := "每秒跑多少个完整时钟周期（clk 低+高算一个）。只改推进速度，不改电路行为"
 		var sys := _get_build_system()
-		if _get_robot_tick() == null and sys != null and sys.has_method("get_cycles_per_step"):
+		#分屏调试：这里调的是右屏自己的推进频率，与「一次跑几拍」的整屏口径无关
+		if sys != null and bool(sys.get("live_debug_mode")):
+			tip = "调试刷新率：分屏右屏按这个频率自己推进（JIT 子线程 / 每帧一拍）。\n" \
+					+ "调低它，元件状态才跟得上帧刷新"
+		elif _get_robot_tick() == null and sys != null and sys.has_method("get_cycles_per_step"):
 			var n: int = int(sys.get_cycles_per_step())
 			if n > 1:
 				tip += "\n当前一次推进 %d 个完整周期" % n
@@ -1257,6 +1288,12 @@ func _format_build_info(build: SWBuildItemDefine) -> String:
 	lines.append("朝向: %s" % _dir_to_text(build.rotation))
 	lines.append("类型: %s" % _comp_type_to_text(build.buildDefine.circuit_component_type))
 	lines.append("信号: %s" % _build_signal_text(build))
+	#1bit 寄存器：两个逻辑输入脚从图标上看不出区别，这里逐个列出方向与实时电平
+	if _ct == SWDefine.CircuitComponentType.ONE_BIT_REGISTER:
+		var port_text: String = SWExprDescribe.describe_register_ports(build)
+		if not port_text.is_empty():
+			for port_line: String in port_text.split("\n"):
+				lines.append("端口: %s" % port_line)
 	#输出接口在分屏里会被「实体镜像」接管（live_level >= 0 时 outputLevel() 直接返回镜像值），
 	#而上面「端子」那行读的是本电路 net 的本地电平。两份仿真一旦不同步，同一个框里就会
 	#出现「端子: net X (高)」+「信号: 输入低电平」这种自相矛盾 —— 这里把两份值摊开写明来源

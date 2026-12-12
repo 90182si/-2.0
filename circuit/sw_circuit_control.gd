@@ -52,6 +52,9 @@ var dbg_clk_phases: int = 0
 # 默认关：由电路界面（SWLogicScene._ready）打开。机器人场景与测试台默认走主线程路径——
 # 子线程有自己的节拍，「等 N 帧后断言第 N 拍」的用例口径会与它冲突。
 var jit_runner_enabled: bool = false
+#联调观测期间强制挂起 JIT：右屏改为逐相位主线程求值，子线程再跑就会两条状态分叉。
+#比临时的 jit_runner_enabled=false 更硬：即使电路重建/场景重设开关，这里也拦住。
+var jit_suspended: bool = false
 const JIT_RUNNER := preload("res://circuit/sim/sw_jit_runner.gd")
 var _jit_runners: Dictionary = {}    # circuit -> SWJitRunner
 var _jit_denied: Dictionary = {}     # circuit -> true（本代次不启用；失败结论缓存，不每拍重试）
@@ -1975,6 +1978,10 @@ func set_jit_rate(hz: float) -> void:
 
 # 取得（必要时创建）某电路的子线程运行器。返回 null = 该电路走主线程路径。
 func _jit_runner_for(circuit, cb: Dictionary):
+	if jit_suspended:
+		if not _jit_runners.is_empty():
+			_drop_all_jit_runners()
+		return null
 	if not jit_runner_enabled:
 		if not _jit_runners.is_empty():
 			_drop_all_jit_runners()
@@ -2078,6 +2085,13 @@ func _exit_tree() -> void:
 	_jit_runners.clear()
 	_jit_denied.clear()
 	dbg_jit_runners = 0
+
+# 外部（分屏手动步进 / 退出调试）要求停下全部子线程并让状态对齐：
+# 与 _drop_all_jit_runners 同一套动作，只是把名字给调用方用。
+func stop_jit_runners() -> void:
+	if _jit_runners.is_empty():
+		return
+	_drop_all_jit_runners()
 
 func _drop_all_jit_runners() -> void:
 	# 先把每条运行器的快照状态搬回 expr 再停：主线程若从「接管前」的旧状态继续，

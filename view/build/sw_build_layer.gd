@@ -74,7 +74,9 @@ func _forward_publish(key: StringName, a = null, b = null, c = null) -> void:
 		module.call("_publish_signal", key, a, b, c)
 
 func _exit_tree() -> void:
-	_remove_module_hooks()
+	#场景树内部搬迁（分屏接管/返回全屏）：钩子不能拆，重入树不会再走 _ready
+	if not SW_SESSION.relocating_scene:
+		_remove_module_hooks()
 	super._exit_tree()
 
 # 把绘制层的视口范围（区块对齐 + 卸载余量圈）交给电路侧

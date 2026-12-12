@@ -259,9 +259,21 @@ const IFACE_CACHE_MAX: int = 128
 # 接口清单的来源对象：数据链批量台用共享模板（slot.tpl），
 # 其余用 bundle 自身（机器人批量台的 bundle 就是 grp.template）
 func _iface_src():
+	# 被分屏接管（bundle 换成了活电路）时，接口名要问活电路：slot.tpl 是旧导出的模板，
+	# 玩家在分屏里增删接口口后清单就对不上了
+	if bundle != null and bundle != io_slot:
+		return bundle
 	if io_slot != null and io_slot.tpl != null:
 		return io_slot.tpl
 	return bundle
+
+
+# 丢掉某份 bundle 的接口清单缓存。分屏退场时必须对「活电路适配器」调一次：
+# 缓存会持有它（以及它后面的整份右屏电路世界），不丢的话每次进分屏编辑都留一份旧世界
+static func forget_iface_cache(src) -> void:
+	if src == null:
+		return
+	_iface_cache.erase(src.get_instance_id())
 
 
 # 取/建本台电路模板的接口清单：
@@ -325,11 +337,18 @@ func _rebuild_dir_io() -> void:
 	dir_links_pos = Vector2i(-2147483647, -2147483647)
 	if bundle == null:
 		return
-	# 同模板的其余台已经算过：直接挂共享表（只读，见 _iface_info 注释）
+	# 同模板的其余台已经算过：挂共享表，但必须拷贝成本台自己的可变数组 ——
+	# dir_outs/dir_ins 不是只读的（本函数开头就会逐项清空，_build_dir_links 旁边也当
+	# 可变数据用），直接挂引用的话下一次 set_bundle 开头的「逐项清空」会把静态缓存
+	# 里的共享表一起清掉：同一模板的所有台方向口集体消失，表现就是
+	# 「分屏接管一台后，它驱动的那整片 LED 全停」（缓存 has_dir 还是 true，更难查）
 	var info = _iface_info()
 	if info != null:
-		dir_outs = info["outs"]
-		dir_ins = info["ins"]
+		var o: Array = info["outs"]
+		var i: Array = info["ins"]
+		for d in 4:
+			dir_outs[d] = (o[d] as Array).duplicate()
+			dir_ins[d] = (i[d] as Array).duplicate()
 		has_dir_io = bool(info["has_dir"])
 		return
 	if bundle.has_method("output_names"):

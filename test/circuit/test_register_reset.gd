@@ -109,6 +109,60 @@ func test_tres_has_down_reset_pin() -> void:
 			found = true
 	assert_true(found, "1bit寄存器.tres 应含南向(DOWN)输入脚 reset")
 
+# 鼠标旁端口提示：四个逻辑脚的角色 / 输入输出 / 世界方向必须写全
+func test_port_describe_lists_logical_pins() -> void:
+	var def: SWBuildDefine = preload("res://res/1bit寄存器.tres")
+	var reg: SWBuildItemDefine = SWBuildRegister1Bit.new(Vector2i.ZERO, def, 0)
+	var text: String = SWExprDescribe.describe_register_ports(reg)
+	assert_true(text.contains("上↑ clk（输入）"), text)
+	assert_true(text.contains("左← D  （输入）"), text)
+	assert_true(text.contains("右→ Q  （输出）"), text)
+	assert_true(text.contains("下↓ clr（输入）"), text)
+	# 未接线：Q 是锁存初值 0，输入脚写「悬空」
+	assert_true(text.contains("右→ Q  （输出） 0"), text)
+	assert_true(text.contains("上↑ clk（输入） 悬空"), text)
+
+# 端口方向跟着旋转一起转：四个朝向逐一对照（世界方向 = 参考方向 + rotation）
+func test_port_describe_follows_rotation() -> void:
+	var def: SWBuildDefine = preload("res://res/1bit寄存器.tres")
+	# 每个朝向的期望行（参考方向：clk=上、D=左、Q=右、clr=下）
+	var expect:Array = [
+		["上↑ clk（输入）", "左← D  （输入）", "右→ Q  （输出）", "下↓ clr（输入）"],
+		["右→ clk（输入）", "上↑ D  （输入）", "下↓ Q  （输出）", "左← clr（输入）"],
+		["下↓ clk（输入）", "右→ D  （输入）", "左← Q  （输出）", "上↑ clr（输入）"],
+		["左← clk（输入）", "下↓ D  （输入）", "上↑ Q  （输出）", "右→ clr（输入）"],
+	]
+	for rot in 4:
+		var reg: SWBuildItemDefine = SWBuildRegister1Bit.new(Vector2i.ZERO, def, rot)
+		var text: String = SWExprDescribe.describe_register_ports(reg)
+		for i in 4:
+			assert_true(text.contains(expect[rot][i]), "rot=%d 缺行：%s\n%s" % [rot, expect[rot][i], text])
+
+# 读电平也要按旋转后的世界方向找 net：rot=1 时 clk 在 RIGHT、D 在 UP
+func test_port_describe_levels_follow_rotation() -> void:
+	var def: SWBuildDefine = preload("res://res/1bit寄存器.tres")
+	var reg: SWBuildItemDefine = SWBuildRegister1Bit.new(Vector2i.ZERO, def, 1)
+	var comp := reg.getCircuitCompoent() as SWBuildComponentCircuitRegister
+	var clk_net := SWNet.new()
+	clk_net.curSignal = SWDefine.CircuitSignal.HIGH
+	var d_net := SWNet.new()
+	d_net.curSignal = SWDefine.CircuitSignal.LOW
+	comp.pinNetMap[SWDefine.SW_Dir.RIGHT] = clk_net
+	comp.pinNetMap[SWDefine.SW_Dir.UP] = d_net
+	comp.invalidateDirMasks()
+	var text: String = SWExprDescribe.describe_register_ports(reg)
+	assert_true(text.contains("右→ clk（输入） 1"), text)
+	assert_true(text.contains("上↑ D  （输入） 0"), text)
+	# 没接的 clr 仍在旋转后的左面，保持「悬空」
+	assert_true(text.contains("左← clr（输入） 悬空"), text)
+
+# 非寄存器元件不该弹端口提示
+func test_port_describe_empty_for_other_builds() -> void:
+	var def: SWBuildDefine = preload("res://res/非门.tres")
+	var gate: SWBuildItemDefine = SWDefine.SWBuildCreator(Vector2i.ZERO, def, 0)
+	assert_eq(SWExprDescribe.describe_register_ports(gate), "")
+	assert_eq(SWExprDescribe.describe_register_ports(null), "")
+
 
 func test_reset_tc_kernel() -> void:
 	var bundle = _make(true)["bundle"]

@@ -187,13 +187,15 @@ static func EqualValues(args: Array) -> int:
 
 static func GetWireColor(wireName:String) -> Array[Color]:
 	var retArr:Array[Color] = []
+	#电线A=玫红系、电线B=薄荷绿系；低电平压暗但保持可辨识（深色网格上不再糊成黑），
+	#高电平同色相提亮不荧光，四条线一眼能分开
 	match wireName:
 		"电线A":
-			retArr = [Color(0.29, 0.036, 0.07, 1.0),Color(0.876, 0.276, 0.784, 1.0)]
+			retArr = [Color(0.5, 0.17, 0.24, 1.0),Color(1.0, 0.44, 0.52, 1.0)]
 		"电线B":
-			retArr = [Color(0.032, 0.253, 0.137, 1.0),Color(0.194, 0.958, 0.574, 1.0)]
+			retArr = [Color(0.08, 0.38, 0.3, 1.0),Color(0.26, 0.88, 0.64, 1.0)]
 		_:
-			retArr = [Color(0.032, 0.253, 0.137, 1.0),Color(0.194, 0.958, 0.574, 1.0)]
+			retArr = [Color(0.08, 0.38, 0.3, 1.0),Color(0.26, 0.88, 0.64, 1.0)]
 	return retArr
 
 # 循环依赖（反馈环）元件与电线的警示色

@@ -132,6 +132,8 @@ func test_hud_creates_verilog_panel() -> void:
 	assert_not_null(hud, "电路界面里应有 HUD 层")
 	if hud == null:
 		return
+	# 代码框默认已隐藏（verilog_panel_enabled=false），这里手动打开以验证原有接线
+	hud.show_verilog_panel()
 	var panel = hud.get_verilog_panel()
 	assert_not_null(panel, "HUD 应建出 Verilog 代码框")
 	if panel == null:

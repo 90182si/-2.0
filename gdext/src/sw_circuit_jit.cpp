@@ -732,8 +732,6 @@ void SWCircuitJit::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("debug_imgptr"), &SWCircuitJit::debug_imgptr);
 	ClassDB::bind_method(D_METHOD("debug_write", "dst", "src"), &SWCircuitJit::debug_write);
-	// 调试（收尾删）：kernel32 直调桥
-	ClassDB::bind_method(D_METHOD("call", "name", "args"), &SWCircuitJit::call);
 	ClassDB::bind_method(D_METHOD("debug_set_field", "which", "val"), &SWCircuitJit::debug_set_field);
 	ClassDB::bind_method(D_METHOD("debug_imagemalloc", "src", "n"), &SWCircuitJit::debug_imagemalloc);
 	ClassDB::bind_method(D_METHOD("debug_movecode", "src", "n", "dst", "shift"), &SWCircuitJit::debug_movecode);
@@ -2021,92 +2019,6 @@ PackedInt32Array SWCircuitJit::debug_diff_run2(int32_t p_cycles, const PackedByt
 	out.push_back(first < 0 ? -1 : first);
 	out.push_back(first < 0 ? 0 : last - first + 1);
 	return out;
-}
-
-// 调试（收尾删）：两块页各拷一份镜像
-// 调试（收尾删）：kernel32 直调桥
-Variant SWCircuitJit::call(const String &p_name, const Array &p_args) const {
-	typedef LPVOID(WINAPI * VirtualAlloc_t)(LPVOID, SIZE_T, DWORD, DWORD);
-	typedef BOOL(WINAPI * VirtualProtect_t)(LPVOID, SIZE_T, DWORD, PDWORD);
-	typedef HANDLE(WINAPI * CreateFileA_t)(LPCSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
-	static HMODULE h = LoadLibraryA("kernel32.dll");
-	if (p_name == "ImageRead") {
-		PackedByteArray b;
-		b.resize((int64_t)p_args[1].operator int64_t());
-		memcpy(b.ptrw(), (const void *)(uintptr_t)p_args[0].operator int64_t(), (size_t)b.size());
-		return b;
-	}
-	if (p_name == "ExecTest") {
-		uint8_t *m = (uint8_t *)(uintptr_t)p_args[0].operator int64_t();
-		static uint64_t stk[8192];
-		uint64_t base = (uint64_t)(uintptr_t)m;
-		uint64_t *sp = &stk[4096];
-		if (n_st > 0) {
-			memset((char *)m + n_ret_cell, 0, (size_t)n_st);
-			memset((char *)m + buf_off, 0, (size_t)n_st);
-		}
-		sp[-1] = base + (uint64_t)n_fn_end;
-		sp[0] = base + (uint64_t)n_ret_cell;
-		sp[1] = base + (uint64_t)n_pc;
-		uint64_t newrsp = (uint64_t)(uintptr_t)((char *)p_args[1].operator int64_t() - (char *)m);
-		uint64_t fn = base + (uint64_t)n_entry;
-		int64_t rax = 0;
-				(void)sp;
-		return Variant(rax);
-	}
-	if (p_name == "ProtectProbe") {
-		DWORD o = 0;
-		if (p_args.size() > 1) { uint64_t ov = (uint64_t)p_args[1].operator int64_t(); if (ov != 0) memcpy((void *)(uintptr_t)ov, &o, sizeof(o)); }
-		BOOL r = VirtualProtect((void *)(uintptr_t)p_args[0].operator int64_t(), 0x400, PAGE_READWRITE, &o);
-		return Variant((int64_t)(((int64_t)r << 32) | (int64_t)o));
-	}
-	if (p_name == "ReadBytes") {
-		int64_t a = p_args[0].operator int64_t(); int64_t n = p_args[1].operator int64_t();
-		PackedByteArray b; b.resize((int)n); memcpy(b.ptrw(), (void *)(uintptr_t)a, (size_t)n);
-		return b;
-	}
-	if (p_name == "VirtualQuery") {
-		MEMORY_BASIC_INFORMATION mbi;
-		ZeroMemory(&mbi, sizeof(mbi));
-		{ char bb[160]; snprintf(bb, sizeof(bb), "DBG vq arg in=%p as_i64=%lld as_dbl=%f", (void *)(uintptr_t)p_args[0].operator int64_t(), (long long)p_args[0].operator int64_t(), (double)p_args[0].operator double()); UtilityFunctions::print(bb); }
-		SIZE_T n = VirtualQuery((void *)(uintptr_t)p_args[0].operator int64_t(), &mbi, sizeof(mbi));
-		UtilityFunctions::print("DBG vq n=", (int64_t)n, " e=", (int)(n ? 0 : GetLastError()), " base=", (int64_t)(uintptr_t)mbi.BaseAddress, " sz=", (int64_t)mbi.RegionSize, " st=", (int)mbi.State, " pr=", (int)mbi.AllocationProtect, " cur=", (int)mbi.Protect, " type=", (int)mbi.Type);
-		return (int64_t)(n ? mbi.State : 0);
-	}
-	if (p_name == "GetCurrentProcessId") {
-		return (int64_t)GetCurrentProcessId();
-	}
-	if (p_name == "IsBadWritePtr") {
-		typedef BOOL(WINAPI * IsBad_t)(LPVOID, UINT_PTR);
-		auto f = (IsBad_t)GetProcAddress(h, "IsBadWritePtr");
-		return (int64_t)f((void *)(uintptr_t)p_args[0].operator int64_t(), (UINT_PTR)16);
-	}
-	if (p_name == "IsBadReadPtr") {
-		typedef BOOL(WINAPI * IsBad_t)(LPVOID, UINT_PTR);
-		auto f = (IsBad_t)GetProcAddress(h, "IsBadReadPtr");
-		return (int64_t)f((void *)(uintptr_t)p_args[0].operator int64_t(), (UINT_PTR)16);
-	}
-	if (p_name == "GetTickCount") {
-		return (int64_t)GetTickCount64();
-	}
-	if (p_name == "VirtualAlloc") {
-		auto f = (VirtualAlloc_t)GetProcAddress(h, "VirtualAlloc");
-		return (int64_t)(uintptr_t)f((void *)(uintptr_t)p_args[0].operator int64_t(), (SIZE_T)p_args[1].operator int64_t(), (DWORD)p_args[2].operator int64_t(), (DWORD)p_args[3].operator int64_t());
-	}
-	if (p_name == "VirtualProtect") {
-		auto f = (VirtualProtect_t)GetProcAddress(h, "VirtualProtect");
-		DWORD o = 0;
-		UtilityFunctions::print("DBG vp0 ", (int)p_args[1].operator int64_t(), " ", (int64_t)(p_args[0].operator int64_t()));
-		if (p_args.size() > 3) { uint64_t ov = (uint64_t)p_args[3].operator int64_t(); if (ov != 0) memcpy((void *)(uintptr_t)ov, &o, sizeof(o)); }
-		BOOL r = f((void *)(uintptr_t)p_args[0].operator int64_t(), (SIZE_T)p_args[1].operator int64_t(), (DWORD)p_args[2].operator int64_t(), &o);
-		UtilityFunctions::print("DBG vp r=", (int)r, " e=", (int)GetLastError(), " a=", (int)p_args[0].operator int64_t(), " n=", (int)p_args[1].operator int64_t(), " pr=", (int)p_args[2].operator int64_t(), " o=", (int)o);
-		return (int64_t)r;
-	}
-	if (p_name == "GetStdHandle") {
-		HANDLE hh = GetStdHandle((DWORD)p_args[0].operator int64_t());
-		return (int64_t)(uintptr_t)hh;
-	}
-	return Variant();
 }
 
 // 调试（收尾删）：写任意地址

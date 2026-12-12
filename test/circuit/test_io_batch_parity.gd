@@ -9,6 +9,13 @@ extends GutTest
 
 const SYS := preload("res://entity/sw_entity_layer_system.gd")
 const BEATS: int = 12
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
+const FILE_CASCADE: String = "_timing_cascade_mcu"
+
+const IN_DEF: SWBuildDefine = preload("res://res/输入接口.tres")
+const OUT_DEF: SWBuildDefine = preload("res://res/输出接口.tres")
+const WIRE_DEF: SWBuildDefine = preload("res://res/电线A.tres")
+const REG_DEF: SWBuildDefine = preload("res://res/1bit寄存器.tres")
 
 
 func _w(cell: Vector2i) -> Vector2i:
@@ -96,3 +103,60 @@ func test_same_file_shares_one_group() -> void:
 	assert_not_null(a.io_batch, "第一台就该入组")
 	assert_same(a.io_batch, b.io_batch, "同一文件的两台必须共用一个组")
 	assert_ne(a.io_slot.bit, b.io_slot.bit, "各自占不同的位")
+
+
+# ===== 级联电路不进位平面批量 =====
+# 「寄存器时钟来自另一个寄存器 Q」这种电路（_needs_cascade）在位平面里要靠反复求值
+# 才推到不动点，而批量组的收敛补算在这个组合上会把寄存器卡死：实测真实存档
+# mcu11242 跑到第 16 拍就和逐台分叉、第 19 拍 Q 完全不再变，时序图上表现为
+# 「刚打开游戏时额外轨全是平线（clk 基础轨照跳），进分屏被接管后才恢复」。
+# 所以这类电路一律退回逐台 bundle（实体层不建批量组）。
+func _export_cascade(name: String) -> bool:
+	var mgr := SWBuildManager.new()
+	var ctrl := SWCircuitControl.new()
+	ctrl.setBuildManager(mgr)
+	ctrl.gpu_backend_enabled = false
+	# 寄存器约定：UP=CLK、LEFT=D、RIGHT=Q。
+	# A 的 D 接 clk（首个上升沿就锁 1，波形 0 -> 1 有跳变），A.Q 同时当 B 的时钟
+	# —— 这一条就是级联（B 的时钟来自另一个寄存器的 Q）。
+	var specs: Array = [
+		[Vector2i(1, 2), IN_DEF, "clk", 2],
+		[Vector2i(1, 3), WIRE_DEF],
+		[Vector2i(1, 4), WIRE_DEF],
+		[Vector2i(2, 3), WIRE_DEF],
+		[Vector2i(2, 4), REG_DEF],
+		[Vector2i(3, 4), WIRE_DEF],
+		[Vector2i(3, 5), REG_DEF],
+		[Vector2i(4, 4), WIRE_DEF],
+		[Vector2i(5, 4), OUT_DEF, "output_east_0", 3],
+	]
+	var all: Array[SWBuildItemDefine] = []
+	for s: Array in specs:
+		var rot: int = int(s[3]) if s.size() > 3 else 0
+		var b := SWDefine.SWBuildCreator((s[0] as Vector2i) * SWDefine.GRID_SIZE, s[1], rot)
+		if s.size() > 2:
+			b.set("io_name", str(s[2]))
+		if not mgr.addBuild(b):
+			ctrl.free()
+			return false
+		all.append(b)
+	ctrl.updateBuildCircuit(all)
+	var ok: bool = CIR_MANAGER.export_all(name, mgr.getAllBuilds()) != ""
+	ctrl.free()
+	return ok
+
+
+func test_cascade_circuit_falls_back_to_per_entity() -> void:
+	assert_true(_export_cascade(FILE_CASCADE), "级联电路没造出来")
+	var tpl = CIR_MANAGER.load_bundle(FILE_CASCADE)
+	assert_not_null(tpl, "级联电路读不出来")
+	assert_true(tpl._needs_cascade, "前置条件：这条电路应当被判成纹波级联")
+
+	var sys = SYS.new()
+	sys.io_batch_enabled = true
+	var e = sys.call("spawn_mcu", _w(Vector2i(0, 0)))
+	assert_true(sys.call("bind_circuit", e, FILE_CASCADE), "绑定失败")
+	assert_null(e.io_slot, "级联电路不该进位平面批量（会把寄存器卡死）")
+	assert_null(e.io_batch, "不该挂批量组")
+	assert_not_null(e.bundle, "应当退回逐台 bundle")
+	CIR_MANAGER.delete_file(FILE_CASCADE)

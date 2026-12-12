@@ -85,7 +85,12 @@ func tick_fast() -> void:
 	_pending.clear()
 	_names_in = []
 	_names_out = []
-	_sys.step_clock_phase(clk == 1)
+	#分屏调试默认由右屏执行链按 live_debug_hz 自走（见 _live_frame_sync）。
+	#但联调观测模式下，右屏要跟着实体这一拍走：entity_phase_drive = true 时
+	#这里每个相位推一次主线程求值，实体读到的输出与右屏显示的才是同一拍的真实状态。
+	if bool(_sys.get("live_debug_mode")) and not bool(_sys.get("entity_phase_drive")):
+		return
+	_sys.step_clock_phase(clk == 1, true)
 
 
 # ===== 输出 =====

@@ -4,6 +4,8 @@ class_name SWBuildLayerSystem extends SWLayerSystem
 const SESSION := preload("res://data/session/sw_session.gd")
 #电路复制/粘贴的结构化剪贴板编解码（headless 不重扫全局类缓存，新脚本一律 preload）
 const SWCircuitClipboard := preload("res://circuit/sw_circuit_clipboard.gd")
+#电路文件管理器：把当前建筑表在内存里编译成实体能跑的 bundle（分屏即时同步用）
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 
 #左键点到接口元件（外部输入/输出）：请求 HUD 打开名称编辑面板
 signal edit_build_requested(build:SWBuildItemDefine)
@@ -872,16 +874,57 @@ func _do_cut() -> void:
 	_start_remove_and_followup(builds, notifyChunkPosArr,
 		func() -> void: _start_clipboard_job(builds, center))
 
+#tag buildLayer手持为空时按 Q：把鼠标所在格的元件复制一份到手持（原元件不删）
+func _on_pick_key() -> bool:
+	var v := _get_view()
+	if v == null:
+		return false
+	var viewport := v.get_viewport()
+	if viewport == null:
+		return false
+	var world_pos = SWCommon.GetGlobalPosByViewPos(viewport.get_mouse_position(), viewport)
+	var grid_pos:Vector2i = SWCommon.GetGridPos(Vector2i(world_pos))
+	return pick_build_at(grid_pos)
+
+#tag 拾取指定格子的元件进手持。只在空手时生效；空格/背景返回 false。
+#只复制不删除：原元件留在原地，手上拿到一份克隆，换格点一下就完成一次快速复制。
+func pick_build_at(grid_pos:Vector2i) -> bool:
+	if not can_edit_clipboard() or _hold_system == null:
+		return false
+	#手持物品为空才拾取：手上已有工具/剪贴板内容时不抢 Q
+	if not _hold_system.is_hold_empty():
+		return false
+	var build:SWBuildItemDefine = build_manager.getBuild(grid_pos)
+	if build == null or build.buildDefine == null or build.bIsToBeRemoved():
+		return false
+	var builds:Array[SWBuildItemDefine] = [build]
+	var center:Vector2i = build.buildAxisPos
+	#与复制同口径：写系统剪贴板，Ctrl+V 也能再粘一份
+	SWCircuitClipboard.write_clipboard(SWCircuitClipboard.encode(builds, center))
+	_start_clipboard_job(builds, center)
+	return true
+
 #tag buildLayer粘贴（Ctrl+V：从系统剪贴板读结构化字符串，恢复到手持层）
 func _do_paste() -> void:
 	if not can_edit_clipboard() or not _hold_system:
 		return
-	var records := SWCircuitClipboard.decode(SWCircuitClipboard.read_clipboard())
-	if records.is_empty():
+	var text := SWCircuitClipboard.read_clipboard()
+	if text.is_empty():
 		return
+	paste_blueprint_text(text)
+
+
+# 蓝图文件 / 外部字符串走与 Ctrl+V 完全相同的解码和手持预览链路。
+# 返回 false 表示当前不能粘贴或字符串不是有效电路剪贴板数据。
+func paste_blueprint_text(text: String) -> bool:
+	if not can_edit_clipboard() or _hold_system == null:
+		return false
+	var records := SWCircuitClipboard.decode(text)
+	if records.is_empty():
+		return false
 	var builds := SWCircuitClipboard.records_to_builds(records, DEF_NAME_ALIAS)
 	if builds.is_empty():
-		return
+		return false
 	#粘贴会覆盖当前手持：若有旧选中先恢复底色再清掉（与复制同口径，避免选中圈残留）
 	if _selected_builds.size() > 0:
 		var old:Array[SWBuildItemDefine] = _selected_builds.keys()
@@ -894,6 +937,32 @@ func _do_paste() -> void:
 			v.sw_draw_manager.updataChunks(notify, old, {}, 250000, true)
 	#pos 已是相对选中中心的偏移：以原点为中心重建，放置手感与复制一致
 	_start_clipboard_job(builds, Vector2i.ZERO)
+	return true
+
+
+# 可保存为蓝图的元件数量（HUD 用来启用/禁用“保存为蓝图”）：
+# 优先算框选中的元件；复制/剪切后选择被清空、内容进到手持层，
+# 这时也允许把手持内容存成蓝图，否则按钮会一直是灰的
+func get_selected_build_count() -> int:
+	if _selected_builds.size() > 0:
+		return _selected_builds.size()
+	if _hold_system != null:
+		return _hold_system.get_hold_build_count()
+	return 0
+
+
+# 把当前选中元件编码成与复制相同的结构化字符串；没有选中时改编码手持内容。
+# 不清除选择、不启动手持预览。
+func encode_selected_blueprint() -> String:
+	if _selected_builds.size() > 0:
+		var builds:Array[SWBuildItemDefine] = _selected_builds.keys()
+		var center := _getSelectedBuildCenter()
+		return SWCircuitClipboard.encode(builds, center)
+	if _hold_system == null:
+		return ""
+	#手持克隆的坐标已是相对手持中心的偏移，中心取原点；
+	#克隆不建电路组件，元件状态（接口名/开关/寄存器）要从 _clip_states 取回
+	return SWCircuitClipboard.encode(_hold_system.get_hold_builds(), Vector2i.ZERO, _clip_states)
 
 #tag buildLayer删除选中
 func _do_delete_selected() -> void:
@@ -1119,6 +1188,9 @@ func _on_event_key(event: InputEventKey) -> bool:
 		if event.keycode == KEY_DELETE:
 			_do_delete_selected()
 			return true
+		#Q：空手拾取鼠标所在格的元件（复制一份进手持，原元件保留）；手持非空时不响应
+		if event.keycode == KEY_Q and not event.is_echo():
+			return _on_pick_key()
 		#粘贴不要求有选中：从系统剪贴板恢复（ Ctrl+V ）
 		if event.ctrl_pressed and event.keycode == KEY_V:
 			_do_paste()
@@ -1240,6 +1312,11 @@ var _cycles_per_step_f:float = 1.0         # 每次推进拍数（浮点，含�
 var _cycle_acc:float = 0.0                 # 零头累加器（_take_cycles 摊平非整除频率）
 
 func set_clock_hz(hz:float) -> void:
+	#分屏调试：右屏的 clk 就是调试刷新率（子线程节拍），别拿它去改 _clock_hz ——
+	#_clock_hz 只在整屏电路界面（tick 自走）里有意义，改了会污染退出分屏后的节奏
+	if live_debug_mode:
+		set_live_debug_hz(hz)
+		return
 	_clock_hz = clampf(hz, 1.0, CLOCK_MAX_HZ)
 	_cycle_acc = 0.0
 	if _clock_hz <= CLOCK_DISPATCH_HZ:
@@ -1256,6 +1333,18 @@ func set_clock_hz(hz:float) -> void:
 
 func get_clock_hz() -> float:
 	return _clock_hz
+
+
+# ===== 分屏调试：调试刷新率（性能面板 clk 滑条接这个） =====
+func set_live_debug_hz(hz:float) -> void:
+	#1Hz..1kHz：调试界面不需要更高；子线程 gap 最小 1ms，再高也没意义
+	live_debug_hz = clampf(hz, 1.0, 1000.0)
+	if circuit_control != null:
+		circuit_control.set_jit_rate(live_debug_hz)
+
+
+func get_live_debug_hz() -> float:
+	return live_debug_hz
 
 # 每次推进的整拍数（向下取整，零头由 _take_cycles 摊平）。≤30Hz 恒为 1。
 func get_cycles_per_step() -> int:
@@ -1353,6 +1442,41 @@ var _io_last_usec:int = 0
 #分屏调试：右侧时序整个交给机器人节拍（见 step_clock_phase）。
 #开着时 tick 直接早退：既不自翻时钟元件，也不按挂钟扫方波
 var external_clock:bool = false
+#分屏调试模式：双屏下的右侧电路是**调试界面**（分屏壳装配时置 true）。
+#推进交给它自己的执行链：有时钟源的电路由 JIT 子线程按 live_debug_hz 连续跑，
+#无 JIT 的退化为「每帧一拍」；主线程每帧只做一次「提交输入→取快照→回填显示」。
+#为什么不再逐相位推：左侧节拍高 clk 时每帧要做上千次求值+显示回填，界面根本跟不上，
+#而且右屏的 JIT 子线程与左侧节拍本来就不同步（左快右慢 = 两边状态走岔）。
+var live_debug_mode:bool = false
+#调试刷新率（Hz）：分屏时性能面板的 clk 滑条读写这个值（与 _clock_hz 分开）。
+#60Hz ≈ 一拍一帧：元件状态肉眼可读，帧刷新取到的就是最新状态。
+var live_debug_hz:float = 60.0
+#单步模式：分屏壳在左侧暂停后置 true —— 右屏不再自动推进
+#（否则子线程会把手动步进推的那一拍马上顶掉），只由 debug_step_phase 按相位推
+var live_debug_paused:bool = false:
+	set(v):
+		if live_debug_paused == v:
+			return
+		live_debug_paused = v
+		#进单步：立刻停掉后台子线程 —— 内置时钟的运行器没人拦着会继续按
+		#live_debug_hz 推电路，暂停下来看到的就不是「停住的那一拍」。
+		#恢复自动推进后由 _live_frame_sync 的求值路径重新懒建
+		if v and circuit_control != null:
+			circuit_control.stop_jit_runners()
+#调试帧同步的帧去重（同 _last_tick_frame，tick 可能被多处调用）
+var _live_sync_frame:int = -1
+#观测模式（双屏联调 / 时序图）：右屏不再走 JIT 子线程，改为确定性的逐相位求值。
+#entity_phase_drive = 被接管的实体自己在每个相位推（tick_fast → 高/低各一次）；
+#否则本系统按观测频率每帧自走一个完整周期（不依赖 JIT，必有真实 clk 沿）。
+var observe_mode: bool = false
+var entity_phase_drive: bool = false
+#进入观测前的 JIT 开关：退出时原样恢复（正式编辑模式可能本来就关着 JIT）
+var _observe_prev_jit: bool = false
+#观测自走的节拍累计（微秒）：按 live_debug_hz 限速，而不是每帧硬跑
+var _observe_last_usec: int = 0
+#观测模式下一个节拍只走半个周期，这里是当前该走的相位（false=低，true=高）。
+#交替的真正目的：两个相位不能在同一帧里算完，否则画面永远只剩最后那个低相位
+var _observe_phase_high: bool = false
 #刚被 apply_clock_level 写过电平的 clk 口：step_clock_phase 就地消费成求值种子
 var _io_pending_seeds:Array[SWBuildItemDefine] = []
 #上一段待求值种子里有没有「clk 输入口」：step_clock_phase 据此决定这一相位是否整拍批量推进
@@ -1550,15 +1674,44 @@ func apply_input_levels(levels:Dictionary) -> int:
 		if int(build.level) == lv:
 			continue
 		build.setLevel(lv)
+		# 写进来的这一位当场刷显示：接口元件自己的电平不靠求值结果，
+		# 只靠 _refresh_io_displays（那是 step_clock_phase 末尾调的）。
+		# 分屏里被接管的实体自己驱动右屏相位时不会走 step_clock_phase，
+		# 不在这里刷的话「左边时序图 input_west_0 在翻、右边接口一直不动」。
+		build.refresh_display_level()
 		_io_pending_seeds.append(build)
 		changed += 1
 	return changed
+
+#分屏调试：把**实体那套仿真**算出来的输出电平镜到本场景同名输出接口（显示用）。
+#右屏活电路与实体编译 bundle 是两套仿真，同一个口可能各算各的；时序图看的是实体那份，
+#显示也必须以实体为准，否则右侧灯泡/主体和左边对不上。
+#levels 是 {口名: 0/1}；缺的口不动（结构刚改出来的新口还没进实体清单）。返回写入口数
+func apply_output_levels(levels:Dictionary) -> int:
+	var changed:int = 0
+	if levels.is_empty():
+		return changed
+	for build in io_output_arr.keys():
+		if build == null or build.bIsToBeRemoved():
+			continue
+		var name:String = str(build.get("io_name"))
+		if not levels.has(name):
+			continue
+		build.call("set_live_level", int(levels[name]))
+		changed += 1
+	return changed
+
+#撤掉输出口镜像：显示回到本电路自己的求值结果（离开分屏 / 没有观测对象时用）
+func clear_live_outputs() -> void:
+	for build in io_output_arr.keys():
+		if build != null and not build.bIsToBeRemoved() and build.has_method("clear_live_level"):
+			build.call("clear_live_level")
 
 #分屏调试：机器人每来一个相位事件，当场把这一相位算完（不等本场景自己的帧 tick）。
 #步进时高/低两相位落在同一帧里，靠帧 tick 只消费得到最后一次写入的电平，
 #上升沿那次求值被吃掉——电路看上去一步都不走。
 #右侧的时钟元件也在这里翻：一拍「高+低」两相位 = 一个完整方波周期，与 clk 口同口径。
-func step_clock_phase(high:bool) -> void:
+func step_clock_phase(high:bool, single_cycle:bool = false) -> void:
 	if not tick_enabled:
 		return
 	#放置任务 / 删除善后的电路重建是分帧进行的：中间态求值会把电路写坏（与 tick 同一口径）
@@ -1591,12 +1744,121 @@ func step_clock_phase(high:bool) -> void:
 		return
 	#与 tick 同一口径：cull=true 只刷视野内，want_builds=false 不回填 build 数组
 	var cycles:int = 1
-	if external_clock and io_clock_flipped:
+	#观测模式逐相位驱动：一个相位只算一拍，不能被 _take_cycles 按正式高 clk 批量放大
+	if external_clock and io_clock_flipped and not single_cycle:
 		cycles = _take_cycles()
 	var changedBuilds := circuit_control.buildSignalsChanged(seeds, true, false, cycles)
 	phase_steps_total += 1
 	_refresh_io_displays()
 	refresh_signal_chunks(changedBuilds)
+
+#分屏调试：右侧电路每帧一次的快照同步点（tick 的 external_clock 分支调）。
+#「算」交给右侧自己的执行链：有时钟源时 JIT 子线程按 live_debug_hz 连续跑，
+#主线程这里只 submit 输入 + poll 最新快照回填显示（与非调试 tick 同一条 buildSignalsChanged）；
+#没有时钟源（无 JIT）时这一拍就是主线程算的 1 拍。左侧机器人节拍再快也碰不到这里。
+func _live_frame_sync(now:int) -> void:
+	#单步模式（左侧暂停）：右屏停自动推进，只由 debug_step_phase 推相位
+	if live_debug_paused:
+		return
+	if not tick_enabled or _place_running or _remove_busy:
+		return
+	if circuit_control == null:
+		return
+	#同帧只同步一次（tick 可能被多处调，理由同 _last_tick_frame）
+	var frame:int = Engine.get_process_frames()
+	if frame == _live_sync_frame:
+		return
+	_live_sync_frame = frame
+	_last_clock_usec = now
+	#观测模式：JIT 已停（set_observe_mode 负责），这里用确定的主线程逐相位推进。
+	#被接管实体自己在推时（entity_phase_drive）这里不能再插手，否则一拍算两次。
+	if observe_mode:
+		if entity_phase_drive:
+			return
+		if not _observe_clock_due(now):
+			return
+		#一个观测节拍只走**半个周期**（高/低交替），不是同一帧连跑高+低。
+		#为什么必须拆开：界面每帧只画一次，一帧里先高后低，最后留在画面上的永远是低相位，
+		#所以「clk 直接接灯泡/输出口」的电路在分屏里永远看不到亮——玩家看到的就是
+		#「LED 颜色从不变化」。交替相位后一拍高、一拍低，慢放时真的能看到亮灭。
+		_observe_phase_high = not _observe_phase_high
+		step_clock_phase(_observe_phase_high, true)
+		return
+	#时钟元件的贴图动画照翻（求值不靠它：JIT submit 里 clk 位本身就是 lo/hi 双份）
+	var clocks:Array[SWBuildItemDefine] = []
+	clocks.assign(clockBuildArr.keys())
+	for build in clocks:
+		build.onPressed(true)
+	#种子 = 全部输入口：数据位（detect_res_*）是左侧镜过来的真实值，
+	#clk 口电平只影响视觉；无 JIT 时由 expr 按 clk_slot 自己交替。
+	var seeds:Array[SWBuildItemDefine] = clocks.duplicate()
+	for build in io_input_arr.keys():
+		if build != null and not build.bIsToBeRemoved():
+			seeds.append(build)
+	#相位锁攒的种子就地清掉：调试模式下没有相位事件来消费它们，
+	#留着只会在下次手动步进时一起冒出来（看起来像多算了一拍）
+	_io_pending_seeds.clear()
+	_io_pending_flipped = false
+	if seeds.is_empty():
+		return
+	var changedBuilds := circuit_control.buildSignalsChanged(seeds, true, false, 1)
+	#把调试频率同步给子线程（值没变时只写一次原子量）
+	circuit_control.set_jit_rate(live_debug_hz)
+	phase_steps_total += 1
+	_refresh_io_displays()
+	refresh_signal_chunks(changedBuilds)
+
+#观测自走的限速：按 live_debug_hz 决定这一帧该不该推**半个周期**。
+#一个完整方波 = 两次观测节拍（高一次、低一次），所以这里按半周期（1/(2·hz)）节流：
+#60Hz 时一帧一次、相位交替；1Hz 时每 0.5 秒换一次电平，肉眼看得到亮灭。
+func _observe_clock_due(now:int) -> bool:
+	var hz:float = maxf(1.0, live_debug_hz)
+	var period_us:int = maxi(1, int(500000.0 / hz))
+	if _observe_last_usec == 0:
+		_observe_last_usec = now
+		return true
+	if now - _observe_last_usec < period_us:
+		return false
+	_observe_last_usec = now
+	return true
+
+#进入/退出联调观测模式（双屏壳调用；时序图只动左屏节拍，不碰右屏）。
+#进入时停 JIT 子线程：观测要的是「每个相位确定地求值一次」，
+#子线程自由跑会和逐相位驱动抢同一份电路状态，画面与实体读到的输出就会错拍。
+func set_observe_mode(on: bool) -> void:
+	if observe_mode == on:
+		return
+	observe_mode = on
+	_observe_last_usec = 0
+	#进入观测从低相位起走：第一次节拍先翻成高，clk 直接驱动的元件先亮一次
+	_observe_phase_high = false
+	if circuit_control == null or not is_instance_valid(circuit_control):
+		return
+	if on:
+		_observe_prev_jit = circuit_control.jit_runner_enabled
+		#双重保险：字段关掉 + 挂起标记，电路重建后也不会偷偷起子线程
+		circuit_control.jit_runner_enabled = false
+		circuit_control.jit_suspended = true
+		circuit_control.stop_jit_runners()
+	else:
+		circuit_control.jit_suspended = false
+		circuit_control.jit_runner_enabled = _observe_prev_jit
+
+#分屏调试：手动步进（左侧暂停后按「单步」/ 或某侧被接管后的相位事件）。
+#子线程在跑时主线程直接推相位会与它抢同一份电路状态：先停线程（快照回填 expr），
+#再走一次主线程求值——停住的那一相位就是确定结果。
+func debug_step_phase(high:bool) -> void:
+	if circuit_control == null:
+		step_clock_phase(high, true)
+		return
+	#单步期间临时关掉子线程：step_clock_phase 内部 _jit_runner_for 会懒重建运行器，
+	#重建后立刻 poll 到子线程「刚跑完的一拍」（末相位高），把手推的这步顶掉。
+	#关掉后走主线程 expr 求值，单步结果是确定的；恢复后下一帧 _live_frame_sync 再懒建
+	var had:bool = circuit_control.jit_runner_enabled
+	circuit_control.jit_runner_enabled = false
+	circuit_control.stop_jit_runners()
+	step_clock_phase(high, true)
+	circuit_control.jit_runner_enabled = had
 
 #读出外部输出接口的电平并写进它自己的采样槽（元件主体跟着变色）。
 #必须在求值之后调：这样点亮的是本拍刚算出来的结果
@@ -1820,6 +2082,19 @@ func _reg_circuit():
 func _mark_circuit_edited() -> void:
 	SESSION.mark_circuit_edited(SESSION.current_save_name)
 
+
+#按当前建筑表在内存里编一份电路 bundle（不写文件）。分屏改结构后立即同步给选中物品用：
+#实体跑的是与 .swcir 绑定时**同一种**编译仿真，时序图不再出现「分屏前后两套结果」。
+func compile_current_bundle(save_name: String = ""):
+	if build_manager == null:
+		return null
+	var builds: Array = []
+	for build in build_manager.getAllBuilds():
+		if build != null and not build.bIsToBeRemoved():
+			builds.append(build)
+	var nm: String = save_name if not save_name.is_empty() else SESSION.current_save_name
+	return CIR_MANAGER.compile_from_builds(nm, builds)
+
 #按当前建筑表重建时钟注册表：加载存档、批量删除后调用
 func _rebuild_clock_registry() -> void:
 	clockBuildArr.clear()
@@ -1900,8 +2175,10 @@ func tick(_delta: float,_tick_index:int) -> void:
 	if not tick_enabled:
 		return
 	if external_clock:
-		#分屏调试：右侧一切时序都由机器人节拍推（clk 口与时钟元件都在
-		#step_clock_phase 里），这里不再按帧自走，否则两边不同拍
+		#分屏调试：右侧一切时序都由它自己的执行链负责（见 _live_frame_sync），
+		#这里不再按帧自走，也不再被左侧节拍逐相位驱动（两边节奏不同源）
+		if live_debug_mode:
+			_live_frame_sync(now)
 		return
 	if moving and pause_tick_while_moving:
 		return

@@ -17,6 +17,21 @@ const LAYER_MANAGER := preload("res://core/manager/sw_layer_manager.gd")
 # 节流后发出，系统转发为 select_by_rect
 signal selectBuildsByRect(rect: Rect2)
 
+# Tab 会被 GUI 的焦点切换先吃掉（点过工具栏按钮后焦点还在按钮上，Tab 走的是 ui_focus_next），
+# 根本到不了 _unhandled_input。手持单根电线A/B 时在 GUI 之前截一次；
+# 文本框（蓝图命名等）自己要用 Tab，跳过。
+func _input(event: InputEvent) -> void:
+	var ek := event as InputEventKey
+	if ek == null or not ek.pressed or ek.is_echo() or ek.keycode != KEY_TAB:
+		return
+	if layer_system == null or layer_system.enable == false:
+		return
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit:
+		return
+	if layer_system.handle_input(ek):
+		get_viewport().set_input_as_handled()
+
 # =========================================================
 # 给 SWHoldLayerSystem 的视图接口
 # =========================================================
@@ -217,8 +232,10 @@ func get_module():
 	return LAYER_MANAGER.find_module_of(self)
 
 func _exit_tree() -> void:
-	# 先拆转发再让基类 detach 系统：系统对象此时仍有效，能安全 disconnect
-	_remove_module_hooks()
+	# 先拆转发再让基类 detach 系统：系统对象此时仍有效，能安全 disconnect。
+	# 场景树内部搬迁（分屏接管/返回全屏）时例外：钩子要留着，之后没人会重装
+	if not SW_SESSION.relocating_scene:
+		_remove_module_hooks()
 	super._exit_tree()
 	
 func on_view_rect_changed(viewRect:Rect2,speedVec:Vector2) -> void:

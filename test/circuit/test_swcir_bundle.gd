@@ -379,6 +379,33 @@ func test_two_circuits_file_is_usable_and_runs_all() -> void:
 	assert_eq(pack.output_level("rotation"), 0, "clk 回落后第二条电路输出没跟着变")
 
 
+# 复合包的状态采集/回灌（分屏粘贴电路 → 重编 → 采状态时走的就是这条）
+# 曾经的 bug：collect_entity_live_state 对 SWCircuitSet 调了不存在的 reg_snapshots()，
+# 分屏里一改结构就抛 "Nonexistent function 'reg_snapshots'"。
+# 假实体只提供 collect_entity_live_state / apply_entity_live_state 真正读的两个字段
+class _FakeEntity extends RefCounted:
+	var bundle = null
+	var batch_grp = null
+	var batch_bit: int = -1
+	var live_state: Dictionary = {}
+
+func test_multi_circuit_live_state_roundtrip() -> void:
+	_build_two_circuits()
+	assert_ne(MANAGER.export_all(FILE_TWO, _mgr.getAllBuilds()), "")
+	var pack = MANAGER.load_bundle(FILE_TWO)
+	assert_true(pack is SWCircuitSet, "多电路文件应加载成 SWCircuitSet")
+	if not (pack is SWCircuitSet):
+		return
+	var esys = SWEntityLayerSystem.new()
+	var e := _FakeEntity.new()
+	e.bundle = pack
+	var st: Dictionary = esys.collect_entity_live_state(e)
+	assert_eq((st.get("src", []) as Array).size(), 2, "每条子电路一份源电平快照")
+	assert_eq((st.get("regs", []) as Array).size(), 2, "每条子电路一份寄存器快照")
+	e.live_state = st
+	assert_true(esys.apply_entity_live_state(e), "复合包必须能把这套状态回灌进去")
+
+
 # 组合电路（没接 clk）也要每拍跑：只要电路里有接口元件，机器人就得跑它
 func test_combo_circuit_without_clk_also_runs() -> void:
 	_build_clk_plus_combo(true)

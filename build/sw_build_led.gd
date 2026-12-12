@@ -27,6 +27,8 @@ func buildStateChanged(signalValue:SWDefine.CircuitSignal) -> void:
 	super.buildStateChanged(signalValue)
 	# 亮灭已 shader 化：只写信号纹理帧槽选 on/off 帧，实例缓冲零写入。
 	# drawRect 对帧建筑是死写入（烘焙走 _is_frame_build 分支不读它），去掉省两次组件查找 + 资源访问
+	# 显示色口径：低电平 = 图集灭帧原色（tint 白），高电平 = 图集亮帧，
+	# 亮帧在图集里就是 (0.102, 0.604, 0.957, 1.0) 的蓝，所以颜色不写 tint，全由帧选择决定
 	getRenderableCompoent().setFrameState(signalValue == SWDefine.CircuitSignal.HIGH)
 
 func _sub_init() -> void:

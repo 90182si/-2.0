@@ -63,6 +63,50 @@ static func _io_name_line(build:SWBuildItemDefine) -> String:
 		return "接口: （未命名）"
 	return "接口: %s（%s）" % [io_name, kind]
 
+# ==========================================================================
+# 1bit 寄存器端口信息（鼠标悬停的「建筑信息」提示框用，见 SWPerformanceMonitor）
+# 逻辑脚按参考方向定义，世界方向 = 参考方向 + 机身旋转：
+#   clk = 上、D = 左、Q = 右、clr = 下（跟着旋转一起转）
+# 电平：Q 读锁存状态 qState；输入读所连 net 的最后发布电平（只读，不触发求值）；
+# 没接线写「悬空」。非 1bit 寄存器返回空串。
+# 返回每行一个端口，不含元件名（提示框自己已经有「名称」行）。
+# ==========================================================================
+static func describe_register_ports(build:SWBuildItemDefine) -> String:
+	if build == null or build.buildDefine == null:
+		return ""
+	if build.buildDefine.circuit_component_type != SWDefine.CircuitComponentType.ONE_BIT_REGISTER:
+		return ""
+	var comp := build.getCircuitCompoent() as SWBuildComponentCircuitRegister
+	if comp == null:
+		return ""
+	#按世界方向摊平 net 表：下面读 inNets[dir] 就不再走 hash 查询
+	comp.refreshDirMasks()
+	var rows:Array = [
+		[SWBuildComponentCircuitRegister.CLK_REF, "clk", "输入"],
+		[SWBuildComponentCircuitRegister.D_REF, "D", "输入"],
+		[SWBuildComponentCircuitRegister.Q_REF, "Q", "输出"],
+		[SWBuildComponentCircuitRegister.RESET_REF, "clr", "输入"],
+	]
+	var lines := PackedStringArray()
+	for row:Array in rows:
+		var dir:int = posmod(int(row[0]) + int(build.rotation), 4)
+		var level:String = ""
+		if str(row[1]) == "Q":
+			level = _level_text(comp.qState)
+		else:
+			var net:SWNet = comp.inNets[dir]
+			level = "悬空" if net == null else _level_text(net.curSignal)
+		lines.append("%s %-3s（%s） %s" % [_arrow(dir), row[1], row[2], level])
+	return "\n".join(lines)
+
+# 电平 → 显示文本（NONE = 还没求值过 / 未对齐，用 — 占位）
+static func _level_text(sig:int) -> String:
+	if sig == SWDefine.CircuitSignal.HIGH:
+		return "1"
+	if sig == SWDefine.CircuitSignal.LOW:
+		return "0"
+	return "—"
+
 # 元件层运算函数 → 显示名（SWCommon 里的那些）
 const OP_NAMES:Dictionary = {
 	FUNC_AND: "AND",

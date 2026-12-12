@@ -583,6 +583,9 @@ func _handle_key(event:InputEventKey) -> bool:
 		and event.keycode == KEY_ESCAPE:
 		cancel_wire_drag()
 		return true
+	#TAB：手持工具是电线A/电线B 时互换；拖拽途中不换，避免一笔线前后线别不一致
+	if event.is_pressed() and not event.is_echo() and event.keycode == KEY_TAB:
+		return false if _wire_dragging else toggle_wire_tool()
 	if Input.is_action_pressed("Rotation"):
 		_rot_hold(1)
 		return false
@@ -638,6 +641,29 @@ func set_hold_tool(build_define:SWBuildDefine) -> void:
 	var drawData:SWDrawData = SWDrawData.new()
 	drawData.addOneDrawBuildDefine(Vector2i(0,0),build_define)
 	set_hold_draw_data(drawData)
+
+#TAB 互换的线别工具；只对这两种线生效
+const WIRE_TOOL_SWAP:Dictionary = {"电线A": "电线B", "电线B": "电线A"}
+#工具栏定义资源目录（与 HUD 的 selToolPath 同一口径）
+const TOOL_DEFINE_DIR:String = "res://res/"
+
+#TAB：手持内容正好是单根电线A/电线B 时原地互换（工具栏选中的线、Q 拾起的单根线都算）。
+#多根手持（复制/粘贴的一整段）不换，避免把内容裁成一根。
+func toggle_wire_tool() -> bool:
+	if _hold_builds.size() != 1:
+		return false
+	var cur:SWBuildItemDefine = _hold_builds[0]
+	if cur == null or cur.buildDefine == null:
+		return false
+	var cur_name: String = str(cur.buildDefine.buildName)
+	if not WIRE_TOOL_SWAP.has(cur_name):
+		return false
+	var next_def := load(TOOL_DEFINE_DIR + str(WIRE_TOOL_SWAP[cur_name]) + ".tres") as SWBuildDefine
+	if next_def == null:
+		return false
+	set_hold_tool(next_def)
+	return true
+
 # 真正的置手持逻辑：视图只负责画，数据全在系统里
 func set_hold_draw_data(draw_data:SWDrawData) -> void:
 	var v := _get_view()
@@ -698,6 +724,13 @@ func set_hold_builds(builds:Array[SWBuildItemDefine], center:Vector2i) -> void:
 	set_hold_draw_data(draw_data)
 func is_hold_empty() -> bool:
 	return _hold_builds.is_empty()
+# 手持内容与数量（只读快照）：蓝图保存要拿它当数据源，因此克隆坐标是相对手持中心的
+func get_hold_builds() -> Array[SWBuildItemDefine]:
+	var out: Array[SWBuildItemDefine] = []
+	out.assign(_hold_builds)
+	return out
+func get_hold_build_count() -> int:
+	return _hold_builds.size()
 func rotate_hold(times:int = 1) -> void:
 	_rot_hold(times)
 func set_tunnel_mode(value:bool) -> void:

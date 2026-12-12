@@ -78,11 +78,12 @@ func test_clock_hz_row_shown_when_scene_standalone() -> void:
 	await wait_frames(2)
 	assert_true(_has(circuit, "ClockHzRow"), "电路界面单独显示时也要能调 clk")
 
-# 分屏时电路那半边由机器人节拍驱动，没有自己的 clk ⇒ 不显示这条滑条（m04891 第 2 条）
-func test_clock_hz_row_hidden_on_split_circuit_side() -> void:
+# 分屏时电路那半边是**调试界面**：这条滑条读写它自己的调试刷新率（live_debug_hz，
+# 与左侧机器人节拍无关）。高 clk 开分屏时界面跟不上子线程，就用它把右侧压到肉眼可读
+func test_clock_hz_row_shown_on_split_circuit_side() -> void:
 	var split_circuit = _spawn(false, true)
 	await wait_frames(2)
-	assert_false(_has(split_circuit, "ClockHzRow"), "分屏的电路半边不该显示 clk 滑条")
+	assert_true(_has(split_circuit, "ClockHzRow"), "分屏的电路半边应保留 clk 滑条（调调试刷新率）")
 	# 同一分屏里机器人那半边照旧要有：它调的才是推进速度
 	var split_robot = _spawn(true, true)
 	await wait_frames(2)

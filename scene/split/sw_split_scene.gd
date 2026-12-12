@@ -7,7 +7,8 @@ class_name SWSplitScene extends Node
 #   1. 托管全局单例（渲染纹理 / 区块对象池）：两个子场景的 _init 都是幂等的，
 #      这里先建好，两边直接复用；退出时也由这里统一清池
 #   2. 手摆两个 SubViewportContainer 的位置（左右各半，中间 8px 分隔条可拖）
-#   3. 时钟相位锁：机器人每拍的电平写到右侧 clk 口，两边同拍
+#   3. 右屏 = 调试界面：有自己的调试刷新率（live_debug_hz），自动运行时按它自走，
+#      左侧节拍只镜数据位；暂停后手动步进才按相位真推
 #   4. 暂停 / 应用：右侧改了电路结构 → 左侧立刻停拍；点「应用到机器人」
 #      → 导出同名 .swcir → 左侧按最新电路重绑 → 恢复节拍
 #
@@ -22,8 +23,8 @@ const ACTIONS := preload("res://entity/sw_robot_actions.gd")
 const ROBOT_SCENE := preload("res://scene/robot/sw_robot_scene.tscn")
 const LOGIC_SCENE := preload("res://scene/logic/sw_logic_scene.tscn")
 const ROBOT_SCENE_PATH: String = "res://scene/robot/sw_robot_scene.tscn"
-#把「编辑中的活电路」包成实体层认识的 bundle：分屏期间实体不再跑自己那份 .swcir
-const LIVE_BUNDLE := preload("res://circuit/sim/sw_live_bundle.gd")
+#电路文件管理器：应用时按 .swcir 名字重绑、判断文件在不在
+const CIR_MANAGER := preload("res://circuit/sw_circuit_manager.gd")
 
 #分隔条宽度与左右比例下限/上限（拖到底也不会把某一侧挤没）
 const HANDLE_WIDTH: float = 8.0
@@ -34,6 +35,14 @@ const BAR_MARGIN: float = 8.0
 const STATUS_MIN_WIDTH: float = 220.0
 #入场/退场动画时长：左机器人界面从全屏缩到左半屏，右电路界面从窗口右边缘滑入
 const ANIM_SEC: float = 0.35
+#分屏右屏 = 调试界面：它有自己的调试刷新率（右侧性能面板的 clk 滑条读写这个值）。
+#60Hz ≈ 一拍一帧。降频的意义：高 clk 的机器人电路用上千赫兹跑，右侧显示本来
+#就跟不上子线程状态；调试时把右侧压到肉眼可读的频率，左侧节拍再快也不影响它。
+const DEBUG_LIVE_HZ: float = 60.0
+#联调观测频率档位（Hz）：与时序图共用 SESSION.timing_observe_hz。
+#打开双屏默认进入观测：实际 clk 限到该频率以下，右侧跟着左侧这一拍真实运行。
+const OBSERVE_HZ_CHOICES: Array = [60.0, 30.0, 10.0, 5.0, 1.0]
+const OBSERVE_OWNER: String = "split"
 
 @onready var _pane_root: Control = $PaneRoot
 @onready var _left_pane: SubViewportContainer = $PaneRoot/LeftPane
@@ -43,6 +52,7 @@ const ANIM_SEC: float = 0.35
 @onready var _right_view: SubViewport = $PaneRoot/RightPane/RightView
 #顶栏：默认贴右半屏的右上角，右半屏放不下时退回左半屏右上角（详见 _place_topbar）
 @onready var _bar: Control = $TopBar/Bar
+@onready var _hbox: HBoxContainer = $TopBar/Bar/HBox
 @onready var _back_btn: Button = $TopBar/Bar/HBox/BackBtn
 @onready var _status: Label = $TopBar/Bar/HBox/Status
 @onready var _apply_btn: Button = $TopBar/Bar/HBox/ApplyBtn
@@ -55,6 +65,14 @@ var left_tick: Node = null
 var right_build = null
 #左侧实体系统：拿「时序图看的那台」机器人本拍的检测码
 var left_entity_sys = null
+#联调观测：打开双屏默认进入，实际 clk 限到 SESSION.timing_observe_hz 以下
+var _observe_active: bool = false
+var _observe_option: OptionButton = null
+#上一次应用给节拍器的观测频率：外部（时序图下拉）改了共享值时在这里补一次
+var _observe_applied_hz: float = 0.0
+#进双屏前就挂着的「电路改过」标记：观测模式不继承它（否则一进来两边都停），
+#先挪到这里，退出时若期间没有新的修改再放回去，保证返回时照常导出。
+var _observe_inherited_edited: String = ""
 
 #左半屏宽度（_layout 算好缓存给顶栏用）
 var _pane_left_w: float = 0.0
@@ -83,10 +101,20 @@ var _vacated_left: bool = false
 # ===== 右屏电路接管 =====
 #右侧此刻开着的是哪台实体的电路（切电路 / 退出时据此还回原 bundle）
 var _right_entity = null
-#被接管的实体与其原 bundle：接管期间实体每一拍的输入输出都从右侧活电路取
+#被接管的实体与其原 bundle：接管期间实体跑的是「右屏建筑表当场编译」的 bundle，
+#退出时还回原 bundle（.swcir 编译的那份）
 var _adopted_entity = null
 var _adopted_prev = null
 var _adopted_prev_file: String = ""
+#接管那一刻这台物品自己的状态（开关电平 + 寄存器）：不保存返回时按它回滚
+var _adopted_prev_state: Dictionary = {}
+#接管那一刻的「电路改过」序号：返回时拿它和 SESSION.edited_serial 比，
+#相等 = 这次分屏里结构没改过（原地续跑），不等 = 要回滚
+var _adopt_edited_serial: int = 0
+#已经同步过的结构修改序号：同一个序号只重编重绑一次
+var _synced_edited_serial: int = 0
+#本次分屏里被开关改过的每台物品的旧 live_state（uid -> 状态），不保存返回时回滚
+var _rollback_states: Dictionary = {}
 #开关/按钮拨过（改的是电平不是结构）：退出/应用时要带上新电平导出，但不停拍
 var _sources_dirty: bool = false
 
@@ -148,12 +176,142 @@ func _ready() -> void:
 	#「先点物品再点修改电路」这条路：HUD 已经把选中的那台记进会话，
 	#这里立刻把右屏对着它 —— 拨开关才改得到选中的那台，不用回左屏再点一次
 	_apply_pending_edit_target()
+	#联调观测：打开双屏默认进入（跟时序图同一套限速口径），不是「悄悄停表」
+	_build_observe_option()
+	_enter_observe()
+	#进分屏前的「结构改过」标记不在这里重编：它是进分屏之前那次修改留下的，
+	#由 _observe_inherited_edited 兜着（期间没再改才作数），不能触发一次多余的重绑
+	_synced_edited_serial = SESSION.edited_serial
 	_refresh_status()
 	if _adopted_left:
 		play_intro()
 
 func _process(_delta: float) -> void:
+	#时序图那边可能改了共享观测频率：双屏开着时在这里跟上
+	if _observe_active:
+		_sync_observe_external_hz()
 	check_circuit_edited()
+	if right_build != null and bool(right_build.get("live_debug_mode")):
+		#单步模式：左侧暂停 → 右屏也停自动推进（手动步进由 _on_phase_changed 推），
+		#否则右屏子线程会继续跑、把单步推的那一拍马上顶掉
+		right_build.set("live_debug_paused",
+				left_tick != null and not bool(left_tick.call("is_running")))
+		#分屏调试：数据位（detect_res_*）每帧镜一次。高 clk 时 phase_changed 每秒上万次，
+		#挂在那上面镜输入会直接卡死；帧级与调试频率同节奏，下一帧 _live_frame_sync
+		#用的就是最新电平。被接管的那台跑的是编译 bundle，不再替右屏写输入，
+		#所以这里对「有没有接管」都要镜一遍，右屏显示才跟着左屏走。
+		right_build.call("apply_input_levels", _collect_robot_inputs())
+		#输出口反过来：右屏显示以**实体那套仿真**为准。右屏活电路和实体的编译 bundle
+		#各算各的，不镜的话「时序图高、右侧 output_east_2 低」会一直存在
+		var outs: Dictionary = _collect_entity_outputs()
+		if outs.is_empty():
+			right_build.call("clear_live_outputs")
+		else:
+			right_build.call("apply_output_levels", outs)
+
+# ===== 联调观测 =====
+# 打开双屏默认进入观测：左节拍限到 ≤60Hz（档位与时序图共用），右侧由这一拍驱动。
+# 为什么不再让右屏自己按 live_debug_hz 自由跑：无 JIT 时那条兜底路径每帧只求值一次、
+# 不翻 clk 沿，寄存器永远等不到上升沿；有 JIT 时又和左侧实体不同源，实体读到的输出
+# 与右屏显示可能差几拍。观测模式把两边钉在同一拍上。
+
+#顶栏观测频率下拉：插在「应用到机器人」前面，保持「返回 / 状态 / 观测 / 应用」的顺序
+func _build_observe_option() -> void:
+	if _hbox == null or _apply_btn == null:
+		return
+	_observe_option = OptionButton.new()
+	_observe_option.name = "ObserveHz"
+	_observe_option.custom_minimum_size = Vector2(96, 36)
+	_observe_option.add_theme_font_size_override("font_size", 16)
+	_observe_option.tooltip_text = "联调观测频率：实际 clk 限制在该频率以下；关闭双屏后恢复原速"
+	for hz in OBSERVE_HZ_CHOICES:
+		_observe_option.add_item("%dHz" % int(hz))
+	_observe_option.selected = _observe_index()
+	_observe_option.item_selected.connect(_on_observe_hz_selected)
+	_hbox.add_child(_observe_option)
+	_hbox.move_child(_observe_option, _apply_btn.get_index())
+
+func _observe_index() -> int:
+	for i in OBSERVE_HZ_CHOICES.size():
+		if is_equal_approx(float(OBSERVE_HZ_CHOICES[i]), SESSION.timing_observe_hz):
+			return i
+	return 0
+
+func _on_observe_hz_selected(idx: int) -> void:
+	if idx < 0 or idx >= OBSERVE_HZ_CHOICES.size():
+		return
+	SESSION.timing_observe_hz = float(OBSERVE_HZ_CHOICES[idx])
+	if _observe_active:
+		_apply_observe_hz()
+		_refresh_status()
+
+#把共享观测频率落到左节拍 / 右屏调试频率上（重复调用幂等）
+func _apply_observe_hz() -> void:
+	_observe_applied_hz = SESSION.timing_observe_hz
+	if left_tick != null and is_instance_valid(left_tick) and left_tick.has_method("set_observe_hz"):
+		left_tick.call("set_observe_hz", _observe_applied_hz)
+	if right_build != null and is_instance_valid(right_build):
+		if right_build.has_method("set_live_debug_hz"):
+			right_build.call("set_live_debug_hz", _observe_applied_hz)
+		#右屏的推进者恒为它自己的观测节拍（_observe_clock_due）。不能按「有没有接管实体」
+		#改回 entity_phase_drive：分屏里右屏是 live_debug_mode，_on_phase_changed 直接早退，
+		#没人逐相位推它 —— 置 true 等于把右屏冻住。
+		#（玩家看到的就是「观测 60Hz 还在跳，改成 1Hz 之后电路一动不动」：改档位会走到这里）
+		right_build.set("entity_phase_drive", false)
+
+#外部（时序图下拉）改了共享值：补应用一次并同步下拉显示
+func _sync_observe_external_hz() -> void:
+	if not is_equal_approx(_observe_applied_hz, SESSION.timing_observe_hz):
+		_apply_observe_hz()
+	if _observe_option != null:
+		var idx: int = _observe_index()
+		if _observe_option.selected != idx:
+			_observe_option.selected = idx
+
+func _enter_observe() -> void:
+	if _observe_active:
+		return
+	_observe_active = true
+	SESSION.observe_enter(OBSERVE_OWNER)
+	#打开双屏默认联调运行：进双屏前的「电路改过 → 暂停」不继承，
+	#否则玩家什么都没按，两边就一起停住了。期间再改结构仍按旧逻辑暂停。
+	_observe_inherited_edited = SESSION.take_edited_save()
+	#打开双屏默认两边都跑：不继承进双屏前的编辑暂停；
+	#想看单步可以进来后再按暂停，而不是「一开就冻住」。
+	_paused = false
+	if left_tick != null and is_instance_valid(left_tick):
+		left_tick.call("resume")
+	_apply_observe_hz()
+	if left_entity_sys != null and is_instance_valid(left_entity_sys) and left_entity_sys.has_method("set_observe_hold"):
+		left_entity_sys.call("set_observe_hold", true)
+	if right_build != null and is_instance_valid(right_build) and right_build.has_method("set_observe_mode"):
+		right_build.call("set_observe_mode", true)
+		#被接管的实体跑的是「右屏建筑表当场编译出的 bundle」，不是活电路适配器：
+		#右屏不再按实体相位推进（那样会与左屏抢同一份电路状态），改为自己按调试频率走
+		right_build.set("entity_phase_drive", false)
+
+func _exit_observe() -> void:
+	if not _observe_active:
+		return
+	_observe_active = false
+	var last: bool = SESSION.observe_exit(OBSERVE_OWNER)
+	#右屏是分屏自己的：无论时序图还在不在观测，壳一退都退出右屏观测
+	if right_build != null and is_instance_valid(right_build):
+		right_build.set("entity_phase_drive", false)
+		if right_build.has_method("set_observe_mode"):
+			right_build.call("set_observe_mode", false)
+	#左屏只在最后一个观测者退出时恢复：时序图还开着时不能把它的限速退掉
+	if last:
+		if left_tick != null and is_instance_valid(left_tick) and left_tick.has_method("set_observe_hz"):
+			left_tick.call("set_observe_hz", 0.0)
+		if left_entity_sys != null and is_instance_valid(left_entity_sys) and left_entity_sys.has_method("set_observe_hold"):
+			left_entity_sys.call("set_observe_hold", false)
+	#把进双屏时挪走的「电路改过」标记放回去：期间没再改就照常导出；
+	#期间改过则以新标记为准（更近的修改）
+	if not _observe_inherited_edited.is_empty():
+		if SESSION.edited_save.is_empty():
+			SESSION.edited_save = _observe_inherited_edited
+		_observe_inherited_edited = ""
 
 #把「进分屏前选中的那台」接过来（会话里记的是 uid）。返回真正接上的那台，没有就 null。
 #右屏此刻已经是它绑的那条电路时 show_circuit 不会重载电路（不重置寄存器），
@@ -179,17 +337,43 @@ func _apply_pending_edit_target():
 	show_circuit(f, e)
 	return e
 
-#右侧改了电路结构：左侧立刻停拍 + 顶栏提示 + 应用按钮可用。
-#幂等：已经停过就不再动，恢复运行由「应用到机器人」负责。
+#右侧改了电路结构：**不再停拍**。右屏建筑表当场在内存里编译成 bundle 换给选中物品，
+#两边继续跑；点「应用到机器人」才把新结构导出 .swcir 并同步所有绑同一条电路的物品。
+#幂等：同一个修改序号只重编重绑一次。
 #单独抽成方法是因为 headless 用例拿不到可靠的 _process 帧，直接调它就能验同一条链路
 func check_circuit_edited() -> bool:
-	if _paused or SESSION.edited_save.is_empty():
-		return false
-	_paused = true
-	if left_tick != null:
-		left_tick.call("pause")
-	_refresh_status()
-	return true
+	var dirty: bool = not SESSION.edited_save.is_empty()
+	if dirty and SESSION.edited_serial != _synced_edited_serial:
+		_synced_edited_serial = SESSION.edited_serial
+		_resync_adopted()
+		_refresh_status()
+	return dirty
+
+
+#结构改完立刻同步到选中物品：按右屏当前建筑表重编一份 bundle，换给被接管的那台，
+#并把它此刻的开关/寄存器状态接着灌回去（改的是结构，状态不该被清零）。
+#没接管任何台（选了批量机器人 / 只是浏览电路）时什么都不做，保存时才统一生效。
+func _resync_adopted() -> void:
+	if _adopted_entity == null or not is_instance_valid(_adopted_entity):
+		return
+	if right_build == null or not is_instance_valid(right_build):
+		return
+	var file_name: String = ""
+	if right_scene != null and is_instance_valid(right_scene):
+		file_name = str(right_scene.call("get_current_circuit")).get_file().get_basename()
+	if file_name.is_empty():
+		file_name = _adopted_prev_file
+	var st: Dictionary = {}
+	if left_entity_sys != null and left_entity_sys.has_method("collect_entity_live_state"):
+		st = left_entity_sys.call("collect_entity_live_state", _adopted_entity)
+	var b = right_build.call("compile_current_bundle", file_name)
+	if b == null or left_entity_sys == null or not left_entity_sys.has_method("adopt_bundle"):
+		return
+	if not bool(left_entity_sys.call("adopt_bundle", _adopted_entity, b, file_name)):
+		return
+	if not st.is_empty():
+		_adopted_entity.set("live_state", st)
+		left_entity_sys.call("apply_entity_live_state", _adopted_entity)
 
 func _input(event: InputEvent) -> void:
 	#分隔条拖动：按下收在 Handle 的 gui_input 里，移动/松手在这里处理。
@@ -290,7 +474,9 @@ func _place_topbar() -> void:
 	_sync_topbar_insets(fits_right)
 
 #顶栏落在哪一半屏，那一半屏的面板才需要纵向下移让开它；另一半屏保持 y 轴顶格。
-#表达式面板在左 HUD 右上角：顶栏在右半屏时它不再被压，恢复 12px 贴边。
+#右半屏特例（电路界面）：顶栏默认贴右上角、性能面板在左上角，宽屏下两者左右分开，
+#面板应当贴着上边缘显示（用户口径）；只有顶栏横向真的压到面板时才下移。
+#表达式面板在 HUD 右上角，与顶栏同侧必重叠：顶栏在右半屏时右 HUD 下移，反之左 HUD 下移。
 func _sync_topbar_insets(bar_on_right: bool) -> void:
 	var bar_h: float = (_bar.size.y if _bar != null else 0.0) + BAR_MARGIN
 	var left_perf := left_scene.get_node_or_null("SWPerformanceMonitor") if left_scene != null else null
@@ -298,10 +484,27 @@ func _sync_topbar_insets(bar_on_right: bool) -> void:
 		left_perf.call("set_top_inset", 0.0 if bar_on_right else bar_h)
 	var right_perf := right_scene.get_node_or_null("SWPerformanceMonitor") if right_scene != null else null
 	if right_perf != null and right_perf.has_method("set_top_inset"):
-		right_perf.call("set_top_inset", bar_h if bar_on_right else 0.0)
+		right_perf.call("set_top_inset", _perf_inset_for(right_perf, _right_pane, bar_h) if bar_on_right else 0.0)
 	var left_hud = _hud_of(left_scene)
 	if left_hud != null and left_hud.has_method("set_top_right_inset"):
 		left_hud.call("set_top_right_inset", 0.0 if bar_on_right else bar_h)
+	var right_hud = _hud_of(right_scene)
+	if right_hud != null and right_hud.has_method("set_top_right_inset"):
+		right_hud.call("set_top_right_inset", bar_h if bar_on_right else 0.0)
+
+
+## 顶栏要压到面板才下移：比较顶栏左边缘与该半屏性能面板右边缘。
+## 面板宽度从性能面板实时取；取不到时按「会压到」保守处理，保持原来的让开行为。
+func _perf_inset_for(perf: Node, pane: Control, bar_h: float) -> float:
+	if perf == null or pane == null or _bar == null:
+		return bar_h
+	if not perf.has_method("get_panel_width"):
+		return bar_h
+	var panel_w: float = float(perf.call("get_panel_width"))
+	if panel_w <= 0.0:
+		return 0.0
+	var panel_right: float = pane.position.x + panel_w
+	return bar_h if _bar.position.x < panel_right else 0.0
 
 func _set_rect(c: Control, r: Rect2) -> void:
 	if c == null:
@@ -367,11 +570,24 @@ func _attach_right_scene() -> void:
 		return
 	_set_hud_split_mode(right_scene, true)
 	right_build = _scene_call(right_scene, "get_build_system")
+	if right_build != null:
+		#右屏是调试界面：时序交给它自己的执行链（JIT 子线程按 live_debug_hz 连续跑 /
+		#无 JIT 每帧一拍，见 SWBuildLayerSystem._live_frame_sync）。
+		#左侧节拍再高也碰不到它 —— 高 clk 机器人电路用上千赫兹跑，右侧显示本来就跟不上
+		right_build.set("live_debug_mode", true)
+		#走 setter：带 clamp + set_jit_rate（子线程节拍立即生效），初始 60Hz 一拍一帧
+		right_build.call("set_live_debug_hz", DEBUG_LIVE_HZ)
+		#换右屏时观测模式要重新挂上：新实例默认没有停 JIT、也没有逐相位驱动标记
+		if _observe_active:
+			right_build.call("set_live_debug_hz", SESSION.timing_observe_hz)
+			right_build.call("set_observe_mode", true)
+			#右屏由自己的观测节拍推进（同 _apply_observe_hz 的说明），不交给实体相位
+			right_build.set("entity_phase_drive", false)
 	_wire_clock_phase()
 	_wire_source_signal()
 	#右侧是电路编辑器：性能面板留着、各自控制各自的场景，只把「实体层专有」的条目收起
-	#（清空实体 / 实际刷新率这些在电路场景里没有意义）；clk 滑条按 m04891 第 2 条在分屏里收起
-	#（电路半边由机器人节拍驱动，没有自己的 clk 可调），整屏打开时才显示。
+	#（清空实体 / 实际刷新率这些在电路场景里没有意义）；clk 滑条在分屏里保留 ——
+	#调试模式下它就是「调试刷新率」（读写 live_debug_hz），调低它让元件状态跟得上显示。
 	#仍然不能整块藏这个 CanvasLayer —— 跟随鼠标的建筑信息提示是它的子节点
 	var perf := right_scene.get_node_or_null("SWPerformanceMonitor")
 	if perf != null:
@@ -400,8 +616,9 @@ func _set_hud_split_mode(scene: Node, on: bool) -> void:
 	if hud != null and hud.has_method("set_split_mode"):
 		hud.call("set_split_mode", on)
 
-#时钟相位锁：右侧不再按挂钟自走（external_clock = true），clk 口电平与时钟元件
-#全由机器人节拍写，两边就同拍
+#时钟相位（调试模式）：右侧不开挂钟自走（external_clock = true）。
+#自动运行时它按自己的调试频率推进（_live_frame_sync）；这里接的相位事件只服务
+#「暂停后手动步进」——那时右屏子线程先停，再由主线程真推这一相位。
 func _wire_clock_phase() -> void:
 	if left_tick == null or right_build == null:
 		return
@@ -416,15 +633,22 @@ func _wire_clock_phase() -> void:
 func _on_phase_changed(high: bool) -> void:
 	if right_build == null:
 		return
-	#接管期间右屏由实体的 tick_fast 逐相位推进（sw_live_bundle 里自己调 step_clock_phase）：
+	#分屏调试：自动运行时右屏按自己的调试频率走（JIT 子线程 / 每帧一拍），
+	#左侧节拍再高也不逐相位推它 —— 那正是「高 clk 开分屏卡死 + 两边走岔」的来源。
+	#相位事件在这里只剩一个用途：左侧暂停时的**手动步进**（单步 / 逐相位键）。
+	if bool(right_build.get("live_debug_mode")):
+		if left_tick == null or bool(left_tick.call("is_running")):
+			return
+		#先镜数据位（暂停时帧级镜输入可能还没跑到），再停子线程按相位真推
+		right_build.call("apply_input_levels", _collect_robot_inputs())
+		#不跑两条状态：单步结果是确定的
+		right_build.call("debug_step_phase", high)
+		return
+	#非调试模式（保底路径）：接管期间右屏由实体的 tick_fast 逐相位推进，
 	#壳再推一次就是同一相位算两遍 —— 这正是「开界面一个结果、关掉又一个」的来源
 	if _adopted_entity != null:
 		return
-	#先把机器人本拍的输入镜到右侧同名输入接口，再推这一相位：
-	#顺序反了的话数据位要等到下一个相位才进求值种子（灯会慢半拍）
 	right_build.call("apply_input_levels", _collect_robot_inputs())
-	#当场求值：步进时高/低两相位落在同一帧里，若等右侧自己的帧 tick 去消费，
-	#它只来得及看到最后一次电平，上升沿那一拍就白跑了
 	right_build.call("step_clock_phase", high)
 
 #机器人正在观测的那台的输入口名 → 本拍电平。分屏右侧必须有同样的位，
@@ -448,6 +672,32 @@ func _collect_robot_inputs() -> Dictionary:
 		var code: int = int(left_entity_sys.call("get_detect_code", e))
 		for port in ACTIONS.DETECT_COUNT:
 			out[ACTIONS.res_name(port)] = (code >> ACTIONS.res_bit(port)) & 1
+	return out
+
+#机器人正在观测的那台的输出口名 → 当前电平（取自它自己的 bundle，也就是时序图的数据源）。
+#右屏输出口据此显示：两边是两套仿真，同一个口可能各算各的，显示必须以实体为准
+func _collect_entity_outputs() -> Dictionary:
+	var out: Dictionary = {}
+	var e = null
+	if left_entity_sys != null and left_entity_sys.has_method("get_timing_entity"):
+		e = left_entity_sys.call("get_timing_entity")
+	if (e == null or not is_instance_valid(e)) and left_entity_sys != null \
+			and left_entity_sys.has_method("get_selected"):
+		e = left_entity_sys.call("get_selected")
+	if e == null or not is_instance_valid(e):
+		return out
+	#批量台（≥ BATCH_MIN）的 bundle 是共享模板、从不 tick，直接读它永远是 0；
+	#它们的电平原位在组平面里，这里不镜（右屏保持自己的求值结果）
+	if e.get("batch_grp") != null:
+		return out
+	var b = e.get("bundle")
+	if b == null or not b.has_method("output_names") or not b.has_method("output_level"):
+		return out
+	var names: Array = b.call("output_names")
+	if names.is_empty():
+		return out
+	for nm in names:
+		out[str(nm)] = int(b.call("output_level", str(nm)))
 	return out
 
 func _wire_source_signal() -> void:
@@ -476,14 +726,14 @@ func _on_source_state_changed() -> void:
 	if _adopted_entity != ent and not _entity_follows_circuit():
 		return
 	# ① 写回**被选中的这台**：开关位置取自右屏（刚拨过，右屏是最新的），
-	#    存进它自己的 live_state。批量台不接管，状态在组平面上按位存，只影响它自己
+	#    存进它自己的 live_state。批量台不接管，状态在组平面上按位存，只影响它自己。
+	#    先记一份旧状态：不保存返回时要按它回滚
+	_record_rollback_state(ent)
 	if left_entity_sys.has_method("store_switch_levels"):
 		left_entity_sys.call("store_switch_levels", ent, right_build.call("live_source_snapshot"))
-	# ② 批量台（不接管）：把右屏的源电平落到它那一位上。
-	#    被接管的那台跳过：它跑的就是右屏活电路，电平已经是新的，再灌一次反而多一拍
-	#    （以前这里判的是 _adopted_entity 是否为空 —— 那样「选了别的台」就永远不灌，开关白拨）
-	if (_adopted_entity == null or _adopted_entity != ent) \
-			and left_entity_sys.has_method("apply_entity_live_state"):
+	# ② 把这台的源电平落到它自己的仿真上（接管中/批量台都要）。
+	#    接管的那台现在跑的是编译 bundle，不再直接读右屏活电路，所以同样要灌一次
+	if left_entity_sys.has_method("apply_entity_live_state"):
 		left_entity_sys.call("apply_entity_live_state", ent)
 	# ③ 其余绑同一条电路的物品：重播**它们各自**的状态。
 	#    以前这里是把右屏电平推给全体（于是改一台＝改全体），现在每台只认得自己的
@@ -495,10 +745,21 @@ func _on_source_state_changed() -> void:
 		return
 	left_entity_sys.call("apply_live_sources", file)
 
+#记一份「拨开关之前」的物品状态（同一台只记第一次）。
+#不保存返回时按它回滚：结构改动本来就不落到左屏，开关电平却会当场写进 live_state。
+func _record_rollback_state(e) -> void:
+	if e == null or not is_instance_valid(e):
+		return
+	var uid: int = int(e.get("uid"))
+	if _rollback_states.has(uid):
+		return
+	var cur = e.get("live_state")
+	if cur is Dictionary:
+		_rollback_states[uid] = (cur as Dictionary).duplicate(true)
+	else:
+		_rollback_states[uid] = {}
+
 #右屏这条电路现在该对着哪台物品：左屏此刻选中的那台优先，其次是被接管/刚点的那台。
-#以前这里只认「被接管的那台」，可左屏能被接管的只有少数几台（批量台/没绑电路的不接管）；
-#而「先点物品再点修改电路」这条路进门时谁都还没接管 —— 于是选中的物品没被记住，
-#进分屏拨开关改的是那条电路的默认值，得回左屏再点一次才落到物品身上
 func _current_left_entity():
 	if left_entity_sys != null and left_entity_sys.has_method("get_selected"):
 		var sel = left_entity_sys.call("get_selected")
@@ -557,6 +818,10 @@ func show_circuit(file_name: String, entity = null) -> bool:
 			#没点具体某台（例如按文件名打开）：不接管谁，状态标记也清掉
 			_release_adoption()
 		return false
+	#换电路前先把上一台交还：释放时要读「右屏活电路当前值」，
+	#必须在右屏切走之前读，否则会把新电路的状态写进上一台
+	if entity != _adopted_entity:
+		_release_adoption()
 	var ok: bool = _swap_right(file_name, "")
 	if ok:
 		_right_entity = entity
@@ -633,35 +898,46 @@ func _release_right() -> void:
 	right_scene = null
 	_right_entity = null
 
-#把这台实体的 bundle 换成右侧活电路的适配器：此后它每一拍的输入输出都从电路界面取，
-#机器人界面的时序图也跟着读同一份（不再有两套仿真互相镜像）
+#把这台实体的 bundle 换成「右屏建筑表当场编译」的那份：与绑 .swcir 时**同一种仿真**，
+#时序图逐拍一致；右屏只负责编辑与显示，不再作为这台实体每一拍的仿真源。
 func _adopt_circuit(entity, file_name: String) -> void:
 	_release_adoption()
 	if entity == null or not is_instance_valid(entity) or right_build == null:
 		return
-	#批量台（机器人）走的是另一套 bit 批处理接口，这里不接管
+	#批量机器人走的是另一套 bit 批处理接口，这里不接管
 	if entity.get("batch_grp") != null:
 		return
 	var prev = entity.get("bundle")
 	if prev == null or not prev.has_method("output_names"):
 		return
-	#进界面：先把**这台自己的**状态（开关电平 + 寄存器）采下来，再灌进右屏电路。
-	#采集必须在 seed_circuit_regs 之前：那时实体还没被换成活电路
+	#进界面：先采下**这台自己的**状态（开关电平 + 寄存器）。
+	#采集必须在换 bundle 之前：那时实体还带着它自己跑到此刻的值
 	var st: Dictionary = {}
 	if left_entity_sys != null and left_entity_sys.has_method("collect_entity_live_state"):
 		st = left_entity_sys.call("collect_entity_live_state", entity)
-	#活电路没有那条电路源电平的独立通道（右屏开关就是源电平本身），
-	#寄存器则必须先播种，否则右侧从读档值起算、一进去就跳变
+	#右屏是给人看的编辑界面：寄存器播种 + 把开关位置覆盖上去，画面才与这台一致
 	right_build.call("seed_circuit_regs", prev)
-	#开关/按钮：右屏的建筑表按存档恢复，这里把「这台物品当初的开关位置」覆盖上去
 	if not st.is_empty():
 		_apply_entity_switches(right_build, st)
+	#当场编译：结构改了由 check_circuit_edited → _resync_adopted 重编重绑
+	var compiled = right_build.call("compile_current_bundle", file_name)
+	if compiled == null:
+		return
 	_adopted_entity = entity
 	_adopted_prev = prev
 	_adopted_prev_file = str(entity.get("circuit_file"))
-	entity.call("set_bundle", LIVE_BUNDLE.new(right_build), file_name)
+	_adopted_prev_state = st.duplicate(true)
+	_adopt_edited_serial = SESSION.edited_serial
+	if left_entity_sys != null and left_entity_sys.has_method("adopt_bundle"):
+		left_entity_sys.call("adopt_bundle", entity, compiled, file_name)
+	#编译 bundle 不靠右屏逐相位驱动（那是活电路适配器的做法），右屏按自己的调试频率走
+	right_build.set("entity_phase_drive", false)
 	if left_entity_sys != null and left_entity_sys.has_method("set_live_entity"):
 		left_entity_sys.call("set_live_entity", entity)
+	#把这台自己跑到此刻的状态灌进新 bundle：接管前后寄存器/开关值连续
+	if not st.is_empty():
+		entity.set("live_state", st)
+		left_entity_sys.call("apply_entity_live_state", entity)
 
 # 把某台物品的开关/按钮电平写进右屏电路（进界面时用）。
 # 源序号 → 建筑源的对应关系与 live_source_snapshot 同序（导出 input_slots 序），
@@ -679,43 +955,75 @@ func _apply_entity_switches(builder, st: Dictionary) -> void:
 		return
 	builder.call("apply_switch_levels", lv)
 
-#出界面：把活电路跑到此刻的寄存器状态交还给实体那份，然后换回原 bundle。
-#不搬这一步，关掉电路界面后实体会从读档状态重新开始（用户看到的「关掉又是另一个结果」）
-func _release_adoption() -> void:
+#出界面：换回原 bundle。
+#discard=false（应用/换台）：把右屏活电路跑到此刻的寄存器/开关状态交还给实体；
+#discard=true（不保存返回）：这次分屏里没改过东西就**原地续跑**（同一份仿真接着跑，
+#返回值了行为不可能变）；改过才丢弃改动、按接管那一刻的状态还原。
+func _release_adoption(discard: bool = false) -> void:
+	#先撤掉右屏输出口镜像：交还实体后显示要回到右屏自己的求值结果，
+	#不然会一直停在最后一帧镜进去的电平上
+	if right_build != null and is_instance_valid(right_build) and right_build.has_method("clear_live_outputs"):
+		right_build.call("clear_live_outputs")
 	if _adopted_entity == null:
 		return
 	var e = _adopted_entity
+	#没改过任何东西：别换回接管前那份 bundle，也别回灌接管那一刻的状态。
+	#换回旧实例等于把电路倒回进分屏的瞬间，长周期信号会出现「分屏里在跳、返回后不跳」
+	#（用户看到的 output_east_2 消失就是这个）。原地续跑时行为与时序天然一致。
+	if discard and is_instance_valid(e) \
+			and SESSION.edited_serial == _adopt_edited_serial and not _sources_dirty:
+		#把此刻真值记到物品身上，之后读档/重载电路从这份接着跑
+		if left_entity_sys != null and left_entity_sys.has_method("capture_entity_live_state"):
+			left_entity_sys.call("capture_entity_live_state", e)
+		_adopted_entity = null
+		_adopted_prev = null
+		_adopted_prev_file = ""
+		_adopted_prev_state = {}
+		if right_build != null and is_instance_valid(right_build):
+			right_build.set("entity_phase_drive", false)
+		if left_entity_sys != null and left_entity_sys.has_method("set_live_entity"):
+			left_entity_sys.call("set_live_entity", null)
+		return
 	var prev = _adopted_prev
 	var st: Dictionary = {}
-	var have_st: bool = right_build != null
-	if have_st:
-		#先在**换回旧 bundle 之前**把活电路的状态采下来：开关位置取建筑表当前值，
-		#寄存器取活电路跑到此刻的锁存。这两份就是这台物品以后的初始状态
-		var srcs: PackedInt32Array = PackedInt32Array()
-		if right_build.has_method("live_source_snapshot"):
-			var groups: Array = right_build.call("live_source_snapshot")
-			if not groups.is_empty():
-				srcs = groups[0]
-		if srcs.is_empty():
-			have_st = false
-		else:
-			for i in srcs.size():
-				srcs[i] = 1 if srcs[i] > 0 else (0 if srcs[i] == 0 else -1)
-			var regs = PackedInt32Array()
-			if right_build.has_method("live_reg_snapshot"):
-				var live = right_build.call("live_reg_snapshot")
-				if live is PackedInt32Array:
-					regs = live
-			st = {"src": [srcs], "regs": [regs]}
-	if prev != null and right_build != null and right_build.has_method("live_reg_snapshot"):
-		var live2 = right_build.call("live_reg_snapshot")
-		if live2 is PackedInt32Array:
-			var s2: PackedInt32Array = live2
-			if not s2.is_empty() and prev.has_method("apply_reg_state"):
-				prev.call("apply_reg_state", s2)
-	if is_instance_valid(e) and prev != null:
-		e.call("set_bundle", prev, _adopted_prev_file)
+	if discard:
+		st = _adopted_prev_state.duplicate(true)
+	else:
+		var have_st: bool = right_build != null
 		if have_st:
+			#先在**换回旧 bundle 之前**把活电路的状态采下来：开关位置取建筑表当前值，
+			#寄存器取活电路跑到此刻的锁存。这两份就是这台物品以后的初始状态
+			var srcs: PackedInt32Array = PackedInt32Array()
+			if right_build.has_method("live_source_snapshot"):
+				var groups: Array = right_build.call("live_source_snapshot")
+				if not groups.is_empty():
+					srcs = groups[0]
+			if srcs.is_empty():
+				have_st = false
+			else:
+				for i in srcs.size():
+					srcs[i] = 1 if srcs[i] > 0 else (0 if srcs[i] == 0 else -1)
+				var regs = PackedInt32Array()
+				if right_build.has_method("live_reg_snapshot"):
+					var live = right_build.call("live_reg_snapshot")
+					if live is PackedInt32Array:
+						regs = live
+				st = {"src": [srcs], "regs": [regs]}
+		#只有「应用/换台」才把右屏活电路此刻的寄存器写回原 bundle；
+		#discard（改过又不保存）必须严格按接管那一刻还原，不能被右屏当前值覆盖
+		if not discard and prev != null and right_build != null and right_build.has_method("live_reg_snapshot"):
+			var live2 = right_build.call("live_reg_snapshot")
+			if live2 is PackedInt32Array:
+				var s2: PackedInt32Array = live2
+				if not s2.is_empty() and prev.has_method("apply_reg_state"):
+					prev.call("apply_reg_state", s2)
+	if is_instance_valid(e) and prev != null:
+		# 换回旧 bundle 前先把当前适配器留住：它的接口清单缓存条目要在退场后丢掉
+		#（缓存持有旧对象 → 不丢就是每次进分屏留一份世界）
+		var cur_b = e.get("bundle")
+		e.call("set_bundle", prev, _adopted_prev_file)
+		SWRobotEntity.forget_iface_cache(cur_b)
+		if not st.is_empty():
 			e.set("live_state", st)
 			#立刻灌回这台自己的仿真：退出界面后开关位置/寄存器都对得上，
 			#不再「关掉又是另一个结果」。批量台走单 bit 写，别的台不受影响
@@ -724,20 +1032,28 @@ func _release_adoption() -> void:
 	_adopted_entity = null
 	_adopted_prev = null
 	_adopted_prev_file = ""
+	_adopted_prev_state = {}
+	#交还实体后右屏回到自走/单步：不再按实体相位驱动
+	if right_build != null and is_instance_valid(right_build):
+		right_build.set("entity_phase_drive", false)
 	if left_entity_sys != null and left_entity_sys.has_method("set_live_entity"):
 		left_entity_sys.call("set_live_entity", null)
 #endregion
 
 #region 暂停 / 应用 / 返回
 func _refresh_status() -> void:
+	var dirty: bool = not SESSION.edited_save.is_empty()
 	if _apply_btn != null:
-		_apply_btn.disabled = not _paused
+		#有未保存的改动（结构或开关电平）就可点：应用 = 保存并同步所有绑这条电路的物品
+		_apply_btn.disabled = not dirty and not _sources_dirty
 	if _status == null:
 		return
-	if _paused:
-		_status.text = "电路已修改，机器人已暂停"
+	if dirty:
+		_status.text = "电路已修改（运行中），点「应用到机器人」保存并同步"
 	elif _sources_dirty:
-		_status.text = "开关已切换，运行中"
+		_status.text = "开关已切换（运行中），点「应用到机器人」保存"
+	elif _observe_active:
+		_status.text = "联调观测 · clk≤%dHz · 机器人跟随电路运行" % int(SESSION.timing_observe_hz)
 	elif _adopted_entity != null:
 		_status.text = "机器人跟随电路界面运行"
 	else:
@@ -758,25 +1074,45 @@ func _on_apply_pressed() -> void:
 func _apply_after_save(_saved_name: String = "") -> void:
 	if left_scene == null or right_scene == null:
 		return
-	#1) 把当前结构导出成同名 .swcir（空串 = 没有可导出的接口电路）
+	#1) 把当前结构导出成同名 .swcir。
+	#注意：走「先存盘」这条路时 save_circuit_now 已经把 .swcir 导出并清掉标记了，
+	#这里再导一次会拿到空串 —— 不能因此就当成「没有可导出的电路」提前返回，
+	#否则左侧实体根本不会按新结构重绑（旧实现有活电路兜着才看不出来）
 	var path: String = _export_current_circuit()
-	if path.is_empty():
-		if _status != null:
-			_status.text = "没有可导出的接口电路"
-		return
+	var file_name: String = ""
+	if not path.is_empty():
+		file_name = path.get_file().get_basename()
+	else:
+		if not _saved_name.is_empty() and CIR_MANAGER.file_exists(_saved_name):
+			file_name = _saved_name
+		else:
+			file_name = str(right_scene.call("get_current_circuit")).get_file().get_basename()
+		if file_name.is_empty() or not CIR_MANAGER.file_exists(file_name):
+			if _status != null:
+				_status.text = "没有可导出的接口电路"
+			return
 	#2) 按最新电路重绑左侧实体（.swcir 与存档同名，实体绑的就是这个名字）
 	var bound: int = 0
 	var sys = _scene_call(left_scene, "get_entity_system")
 	if sys != null and sys.has_method("reload_circuit"):
-		var file_name: String = path.get_file().get_basename()
 		bound = int(sys.call("reload_circuit", file_name))
-	#重绑会把实体换回「按 .swcir 编译的那份」，接管中的那台必须再接管回来，
-	#否则界面上看的是活电路、机器人其实已经在跑另一份副本
+	#重绑会把实体换回「按 .swcir 编译的那份」，接管中的那台必须再接管回来。
+	#关键：先把旧的接管记录清掉，让 _adopt_circuit 把**刚重绑的新 bundle**记成新的 prev；
+	#否则退出分屏时会被还原成编辑前那份（表现就是「保存了等于没保存」）
 	if _right_entity != null and is_instance_valid(_right_entity) and _adopted_entity != null:
 		var keep = _right_entity
-		var file_now: String = str(right_scene.call("get_current_circuit"))
+		var file_now: String = str(right_scene.call("get_current_circuit")).get_file().get_basename()
+		_adopted_entity = null
+		_adopted_prev = null
+		_adopted_prev_file = ""
+		_adopted_prev_state = {}
+		if left_entity_sys != null and left_entity_sys.has_method("set_live_entity"):
+			left_entity_sys.call("set_live_entity", null)
 		_adopt_circuit(keep, file_now)
-	#3) 恢复节拍
+	#保存后这次分屏里的改动已经落到文件：回滚记录与同步序号一并作废
+	_rollback_states.clear()
+	_synced_edited_serial = SESSION.edited_serial
+	#3) 恢复节拍（现在改结构本身就不停拍，这里兜底手动暂停过的情况）
 	_paused = false
 	if left_tick != null:
 		left_tick.call("resume")
@@ -793,25 +1129,46 @@ func _on_back_pressed() -> void:
 	_leaving = true
 	_play_outro_then(_vacate_left_scene)
 
+#不保存返回：把这次分屏里的改动全部丢弃。
+#   - 什么都没改：原地续跑（不换 bundle、不回灌状态），返回后行为与时序完全连续
+#   - 结构：接管的那台换回接管前的 bundle（右屏改的结构只活在内存里，本来就没写文件）
+#   - 开关：按进分屏时的旧 live_state 还原到每台物品
+#   - 标记：清掉 edited_save，右屏退出时不会自行导出 .swcir
+func _discard_unsaved_edits() -> void:
+	SESSION.edited_save = ""
+	_observe_inherited_edited = ""
+	#先交还接管（要看「这次有没有拨过开关」决定是原地续跑还是回滚），再清标记
+	_release_adoption(true)
+	_sources_dirty = false
+	#开关电平的旧值还原（包含被接管的那台；上面已经还原一次，以旧快照为准）
+	if left_entity_sys != null and left_entity_sys.has_method("get_entity_by_uid"):
+		for uid in _rollback_states.keys():
+			var e = left_entity_sys.call("get_entity_by_uid", int(uid))
+			if e == null or not is_instance_valid(e):
+				continue
+			var old = _rollback_states[uid]
+			if old is Dictionary:
+				e.set("live_state", (old as Dictionary).duplicate(true))
+				if left_entity_sys.has_method("apply_entity_live_state"):
+					left_entity_sys.call("apply_entity_live_state", e)
+	_rollback_states.clear()
+	_synced_edited_serial = SESSION.edited_serial
+
 #正常返回：把机器人场景原路交还宿主（不重建、不读存档），然后释放壳与右侧电路。
 #动画播完之后才调它
 func _vacate_left_scene() -> void:
+	#先退出联调观测：恢复性能面板里的正式 clk，并把右屏从逐相位驱动摘掉
+	_exit_observe()
 	if left_scene == null or not is_instance_valid(left_scene):
 		_release_adoption()
 		_vacated_left = true
 		SESSION.split_mode = false
 		queue_free()
 		return
-	#0) 先解除接管：把活电路跑到的寄存器状态交还给实体那份。
-	#必须在 reload_circuit 之前做：reload 会整批换掉实体的 bundle，那时再回写就没对象了
-	_release_adoption()
-	#1) 右边改了电路又直接返回：先按当前结构导出同名 .swcir，再让左侧按最新电路重绑。
-	#原来是靠「重载机器人场景 → 读状态 → 重绑」补救的，现在不重载了就必须当场做，
-	#否则机器人会拿着旧电路接着跑
-	var path: String = _export_current_circuit()
-	if not path.is_empty() and left_entity_sys != null and left_entity_sys.has_method("reload_circuit"):
-		left_entity_sys.call("reload_circuit", path.get_file().get_basename())
-	#2) 因为改电路被暂停过的话恢复运行
+	#0) 不保存返回 = 回滚：丢弃右屏这次的结构/开关改动，恢复接管前的电路与状态。
+	#    **不导出 .swcir**（保存才导出）：先清 edited_save，右屏 _exit_tree 就不会再导一遍
+	_discard_unsaved_edits()
+	#1) 因为改电路被暂停过（旧逻辑/手动暂停）的话恢复运行
 	if _paused and left_tick != null:
 		left_tick.call("resume")
 	_paused = false
@@ -838,15 +1195,14 @@ func _exit_tree() -> void:
 	#正常返回路径：机器人场景已经交还宿主，收尾都在 _vacate_left_scene 做完了
 	if _vacated_left:
 		return
-	#接管中的那台先还回自己的 bundle（非正常退出时也要还，否则它指向一个正在释放的右屏）
-	_release_adoption()
-	#退出顺序不要依赖引擎（父子的 _exit_tree 先后不一定）：这里先显式把两个子场景的
-	#收尾跑完：存机器人状态 + 导出改过的电路。两只都是幂等的（导出会 get 走标记），
-	#子场景自己的 _exit_tree 再跑一遍也是空转
+	#非正常退出也要退出观测：否则左侧节拍会一直停在 60Hz、IO runner 也交不回去
+	_exit_observe()
+	#非正常退出也不保存：接管中的那台换回原 bundle，未保存的改动一并丢弃
+	_discard_unsaved_edits()
+	#退出顺序不要依赖引擎（父子的 _exit_tree 先后不一定）：这里先显式把机器人子场景的
+	#收尾跑完：存机器人状态。右屏**不导出**（不保存的改动按回滚处理）
 	if left_scene != null and is_instance_valid(left_scene):
 		left_scene.call("_save_scene_state")
-	if right_scene != null and is_instance_valid(right_scene):
-		right_scene.call("_export_edited_circuit")
 	#子场景还没退的话，它们这时已经不需要共享单例了：先复位标记，
 	#它们自己的 _exit_tree 再清池就是一次空转
 	SESSION.split_mode = false

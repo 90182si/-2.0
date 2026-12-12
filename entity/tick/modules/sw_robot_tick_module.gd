@@ -27,7 +27,7 @@ class_name SWRobotTickModule
 extends SWModule
 
 # ---------------------------------------------------------------- 常量（对外契约）
-## 默认半个拍周期（秒）。0.02 = 一拍 40ms。
+## 默认拍周期（秒）。0.02 = 一拍 20ms（半个拍 10ms）。
 const DEFAULT_PERIOD_SEC: float = 0.02
 ## 一帧最多推进多少拍（保护）：卡顿或超高 clk 时不让一帧跑成秒级把编辑器拖死。
 ## 3000Hz@60fps 只需 50 拍，这里留 5 倍余量；超出部分的时间直接丢掉（宁可降速也不雪崩）。
@@ -48,6 +48,9 @@ const HZ_WINDOW_SEC: float = 0.25
 # ---------------------------------------------------------------- 可配置状态
 ## 一拍多少秒。
 var period_sec: float = DEFAULT_PERIOD_SEC
+## 观测模式时钟上限（Hz）。0 = 关闭；>0 时实际 clk 不高于该频率。
+## 只抬高「实际推进的半拍」，不改 period_sec —— 性能面板里的用户设定不能被面板开关覆盖。
+var observe_hz: float = 0.0
 ## 单次物理步的时间预算（微秒），超过就自动降频。
 var frame_budget_usec: int = 16667
 ## 降频上限：实际频率最低降到设定的 1/slow_max_scale。
@@ -248,9 +251,9 @@ func _advance_impl(delta: float, cost_usec_override: int) -> void:
 		return
 	var t0: int = Time.get_ticks_usec()
 	_acc += delta
-	# 有效半拍 = 设定半拍 × 降频系数。slow_scale > 1 时一帧跑的拍数按比例减少，
-	# 相当于把 clk 拉慢（寄存器、动作全部跟着慢，不是丢拍，语义仍然完整）
-	var half: float = period_sec * 0.5 * slow_scale
+	# 有效半拍 = 基础半拍 × 降频系数。基础半拍在观测模式下不低于 1/(2·observe_hz)：
+	# 时序图要求「一拍看得见、两相各一条样本」，高频下每帧几百拍既画不出也没有观测意义。
+	var half: float = _base_period() * 0.5 * slow_scale
 	# 这一帧该走多少个半拍。超过上限就截断并把时间丢掉：攒着补只会让卡顿后连跳
 	var n_half: int = int(_acc / half)
 	# 浮点尾差：「正好整拍」的时间常被除成 79.999…（如 0.4 / 0.005），截断就白丢半拍。
@@ -277,7 +280,7 @@ func _advance_impl(delta: float, cost_usec_override: int) -> void:
 			_acc = 0.0
 			# 实际比设定慢了多少倍：同步给 slow_scale，否则动画时长（beat_period_sec）
 			# 和面板读数都会停在「没降频」上
-			var want: float = delta / (period_sec * 0.5)
+			var want: float = delta / (_base_period() * 0.5)
 			slow_scale = maxf(slow_scale, clampf(want / float(n_half), 1.0, slow_max_scale))
 	# 拍间隔每帧都写（低频 n_half=0 也要写，否则动画时长停在旧频率上）
 	_write_beat_period()
@@ -303,21 +306,24 @@ func _advance_impl(delta: float, cost_usec_override: int) -> void:
 	var ff_beats: int = 0
 	# 本帧快进里「虚拟跳」的拍数（其余为实跑）。实算口径只扣它。
 	var ff_virtual: int = 0
+	# 观测模式下禁止任何快进：快进会把多拍合成一次推进，时序图就会缺样本，
+	# 「每拍两相各一条」这条观测口径必须优先于性能
+	var can_ff: bool = observe_hz <= 0.0
 	# P1 自治段快进：纯 IO 自治场景整组跳 K 拍，跳过逐半拍 GDScript 循环。
-	if not idle and n_half >= 2 and entity_system.has_method("try_fast_forward_io"):
+	if can_ff and not idle and n_half >= 2 and entity_system.has_method("try_fast_forward_io"):
 		ff_beats = n_half / 2
 		ff_done = entity_system.try_fast_forward_io(ff_beats)
 		if ff_done:
 			ff_virtual = ff_beats
 	# P2 扩展·仿射矩阵幂（长移位/纹波链）：周期指数爆炸、周期检测不可行时直跳任意 K。
 	# 放在周期快进之前：100LED 这类链周期检测必然超 cap 白跑，仿射提取一次后即整段虚拟跳。
-	if not idle and not ff_done and n_half >= 2 and entity_system.has_method("try_affine_fast_forward"):
+	if can_ff and not idle and not ff_done and n_half >= 2 and entity_system.has_method("try_affine_fast_forward"):
 		ff_beats = n_half / 2
 		ff_done = entity_system.try_affine_fast_forward(ff_beats)
 		if ff_done:
 			ff_virtual = int(entity_system.get("affine_ff_last_virtual"))
 	# P2 扩展：自治快进不适用（有方向链耦合）时，试耦合链周期快进。
-	if not idle and not ff_done and n_half >= 2 and entity_system.has_method("try_chain_fast_forward"):
+	if can_ff and not idle and not ff_done and n_half >= 2 and entity_system.has_method("try_chain_fast_forward"):
 		ff_beats = n_half / 2
 		ff_done = entity_system.try_chain_fast_forward(ff_beats)
 		if ff_done:
@@ -439,7 +445,7 @@ func tick_low() -> int:
 func get_phase_frac() -> float:
 	if not _running or period_sec <= 0.0:
 		return 1.0
-	return clampf(_acc / (period_sec * 0.5 * slow_scale), 0.0, 1.0)
+	return clampf(_acc / (_base_period() * 0.5 * slow_scale), 0.0, 1.0)
 # endregion
 
 
@@ -517,6 +523,36 @@ func set_period(sec: float) -> void:
 	slow_scale = 1.0
 
 
+## 观测模式：把实际 clk 限制在 hz 以下（0 = 关闭）。由时序面板打开/关闭时调用。
+## 只改「实际推进速度」，period_sec 保持玩家在性能面板里的设定，关面板后原速立即回来。
+func set_observe_hz(hz: float) -> void:
+	var v: float = clampf(hz, 0.0, 60.0)
+	if is_equal_approx(v, observe_hz):
+		return
+	observe_hz = v
+	# 换速度就重新适应：不清累计时间会先补一串半拍，也不该带着高频档的降频系数进来
+	_acc = 0.0
+	slow_scale = 1.0
+	_write_beat_period()
+
+
+func get_observe_hz() -> float:
+	return observe_hz
+
+
+## 实际使用的基础周期（秒）：观测模式开启时不低于 1/observe_hz。
+func _base_period() -> float:
+	if observe_hz > 0.0:
+		return maxf(period_sec, 1.0 / observe_hz)
+	return period_sec
+
+
+## 当前实际 clk 频率（Hz，含观测上限，不含 slow_scale）：面板/测试读数用。
+func get_effective_clk_hz() -> float:
+	var p: float = _base_period()
+	return 1.0 / p if p > 0.0 else 0.0
+
+
 func get_beat_count() -> int:
 	return beat_count
 
@@ -549,9 +585,9 @@ func get_data_link_hz() -> float:
 	return 0.0
 
 
-## 有效拍间隔（秒）= 设定节拍 × 降频系数。动画时长要跟着它走。
+## 有效拍间隔（秒）= 实际基础节拍 × 降频系数。动画时长要跟着它走。
 func get_effective_period() -> float:
-	return period_sec * slow_scale
+	return _base_period() * slow_scale
 # endregion
 
 
@@ -585,14 +621,17 @@ func _adapt_speed(dt_us: int, n_half: int = 0) -> void:
 ## 把拍间隔告诉实体系统：滑行/转向动画会被压到「一拍之内」。
 ## 不这么做的话拍间隔比动画时长短时每拍都会重起动画，视觉永远追不上数据。
 func _write_beat_period() -> void:
+	if entity_system == null:
+		return
+	var base: float = _base_period()
 	if "beat_period_sec" in entity_system:
-		# 写「有效拍间隔」而不是设定值：降频后实际拍距变长，动画时长要跟着变
-		entity_system.beat_period_sec = period_sec * slow_scale
-	# 数据链后台 runner 的半拍：用**设定拍长**（不吃 slow_scale）。
+		# 写「有效拍间隔」而不是设定值：降频/观测后实际拍距变长，动画时长要跟着变
+		entity_system.beat_period_sec = base * slow_scale
+	# 数据链后台 runner 的半拍：用**实际基础拍长**（不吃 slow_scale）。
 	# 数据链已经不归主线程管了，主线程卡顿降频是机器人动作电路的事，
 	# 不该把 LED/MCU 的时钟一起拖慢 —— 这正是「子线程一直跑」的意义。
 	if "io_runner_half_us" in entity_system:
-		entity_system.io_runner_half_us = maxi(1, int(period_sec * 500000.0))
+		entity_system.io_runner_half_us = maxi(1, int(base * 500000.0))
 
 
 ## 广播相位：既走事件总线（跨模块解耦），也让 Node 外观转发 Godot 信号（兼容旧连接）。
@@ -665,9 +704,13 @@ func _log_perf(tick_us: int) -> void:
 	var n: float = float(_perf_frames)
 	# us_per_beat = 全部台加起来跑一拍的耗时（除以 ents 就是单台单拍）
 	# 格式串必须先拼完再取模：`"a" + "b" % arr` 只会格式化 b，前半段的 %d 会原样输出
-	print(("[beat-perf] frames=%d beats/frame=%.1f tick_ms_avg=%.2f tick_ms_peak=%.2f "
+	# fps/proc_ms：实测帧率与脚本处理总耗时。frame_ms=1000/fps，frame_ms-proc_ms
+	# ≈ 引擎侧（渲染提交/GPU 等待）；proc_ms 接近 frame_ms 才是 CPU 脚本瓶颈。
+	var fps_now: float = Performance.get_monitor(Performance.TIME_FPS)
+	var proc_ms_now: float = Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	print(("[beat-perf] frames=%d fps=%.0f proc_ms=%.2f beats/frame=%.1f tick_ms_avg=%.2f tick_ms_peak=%.2f "
 			+ "high_ms=%.2f low_ms=%.2f flush_ms=%.2f dirty/frame=%.1f ents=%d us_per_beat=%.2f") % [
-			_perf_frames, float(beats) / n,
+			_perf_frames, fps_now, proc_ms_now, float(beats) / n,
 			float(_perf_tick_us) / n / 1000.0, float(_perf_tick_peak_us) / 1000.0,
 			float(hi) / n / 1000.0, float(lo) / n / 1000.0, float(fl) / n / 1000.0,
 			float(dirty) / n, ents, float(hi + lo) / maxf(1.0, float(beats))])

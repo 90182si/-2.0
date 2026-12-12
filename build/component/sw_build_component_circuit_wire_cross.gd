@@ -48,23 +48,41 @@ func getNet(swBuildManager:SWBuildManager) -> Array:
 func connectWireGroup(swBuildManager:SWBuildManager) -> void:
 	var wireBuildwire = buildRef as SWBuildWireCross
 	if v_net == null:
-		var wireGroupBuilds = getWireGroupBuilds(swBuildManager,buildRef,0)
-		var wireNet:SWNet = SWNet.new()
-		for wBuildItem:Dictionary in wireGroupBuilds:
-			var wBuild = wBuildItem["build"]
-			var dir = wBuildItem["dir"]
-			wBuild.getCircuitCompoent().setNet(wireNet,dir)
-			wireNet.wireGroup.addWireBuild(wBuild)
-		wireNet.buildChunkIndex()
+		var group_v: Array = getWireGroupBuilds(swBuildManager, buildRef, 0)
+		_assign_group(group_v, _pick_net(group_v, h_net))
 	if h_net == null:
-		var wireGroupBuilds = getWireGroupBuilds(swBuildManager,buildRef,1)
-		var wireNet:SWNet = SWNet.new()
-		for wBuildItem:Dictionary in wireGroupBuilds:
-			var wBuild = wBuildItem["build"]
-			var dir = wBuildItem["dir"]
-			wBuild.getCircuitCompoent().setNet(wireNet,dir)
-			wireNet.wireGroup.addWireBuild(wBuild)
-		wireNet.buildChunkIndex()
+		var group_h: Array = getWireGroupBuilds(swBuildManager, buildRef, 1)
+		_assign_group(group_h, _pick_net(group_h, v_net))
+
+#给一条轴上的线组选 net。正常情况（十字不相交）两轴各建一个；但如果同一条线绕过了桥
+#又从另一轴接回桥（等于把桥短接），就必须沿用另一轴已有的 net ——
+#否则第二次分配会把这批电线从第一次归好的 net 上「偷」走一半，桥两侧各自求值：
+#一侧有驱动、另一侧悬空，玩家看到的就是「电线明明连着，灯泡却不亮」
+#
+#判据只看成员**当前实际**归属的 net（pinNetMap），不能看 wireGroup.wireBuilds：
+#后者从不移除旧成员，拿它判交集会在多条桥相邻时误并两条本来独立的线
+func _pick_net(group:Array, other_net:SWNet) -> SWNet:
+	if other_net == null:
+		return SWNet.new()
+	for item:Dictionary in group:
+		var b:SWBuildItemDefine = item["build"]
+		if b == buildRef:
+			continue
+		var comp:SWBuildComponentCircuit = b.getCircuitCompoent()
+		if comp == null:
+			continue
+		var backDir:SWDefine.SW_Dir = SWDefine.getAntiDir(item["dir"])
+		if comp.pinNetMap.get(backDir, null) == other_net:
+			return other_net
+	return SWNet.new()
+
+func _assign_group(group:Array, wireNet:SWNet) -> void:
+	for wBuildItem:Dictionary in group:
+		var wBuild:SWBuildItemDefine = wBuildItem["build"]
+		var dir:SWDefine.SW_Dir = wBuildItem["dir"]
+		wBuild.getCircuitCompoent().setNet(wireNet,dir)
+		wireNet.wireGroup.addWireBuild(wBuild)
+	wireNet.buildChunkIndex()
 
 func getValue(_dir:SWDefine.SW_Dir) -> SWDefine.CircuitSignal:
 	return SWDefine.CircuitSignal.NONE

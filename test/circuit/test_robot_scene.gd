@@ -215,6 +215,37 @@ func test_scene_boots_with_entity_layer() -> void:
 			"实体层的 DrawManager 没挂上实体系统的分区块表（机器人画不出来）")
 
 
+#「绑定电路以后立即运行」：绑定只换数据源，不该让机器人继续停着。
+#玩家之前可能用暂停看过波形，绑完（以及应用完）理应直接接着跑
+func test_bind_circuit_resumes_clock() -> void:
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有 SWRobotTick")
+	tick.call("pause")
+	assert_false(bool(tick.get("enabled")), "前置：节拍器应当是暂停的")
+	assert_true(_make_partial_circuit(), "clk->move 电路没造出来")
+	var e = _spawn_at(Vector2i(44, 44))
+	assert_not_null(e, "机器人没放上")
+	#走真实绑定链：HUD 面板选中文件 → 场景根收到 circuit_bind_requested
+	scene.call("_on_circuit_bind_requested", e, FILE_PARTIAL, sys)
+	assert_true(bool(tick.get("enabled")), "绑定电路后节拍器应当立即运行")
+	assert_eq(str(e.circuit_file), FILE_PARTIAL, "绑定后这台应指向该电路")
+
+
+#批量绑定同样要恢复节拍（框选一批 → 面板选一个文件）
+func test_bind_circuit_multi_resumes_clock() -> void:
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	tick.call("pause")
+	assert_true(_make_partial_circuit(), "clk->move 电路没造出来")
+	var a = _spawn_at(Vector2i(45, 45))
+	var b = _spawn_at(Vector2i(46, 45))
+	assert_not_null(a, "A 没放上")
+	assert_not_null(b, "B 没放上")
+	scene.call("_on_circuit_bind_multi_requested", [a, b], FILE_PARTIAL, sys)
+	assert_true(bool(tick.get("enabled")), "批量绑定后节拍器应当立即运行")
+	assert_eq(str(a.circuit_file), FILE_PARTIAL, "A 没绑上")
+	assert_eq(str(b.circuit_file), FILE_PARTIAL, "B 没绑上")
+
+
 func test_beat_tick_wired_to_entity_system() -> void:
 	var tick: Node = scene.get_node_or_null("SWRobotTick")
 	assert_not_null(tick, "场景里没有 SWRobotTick")
@@ -1811,6 +1842,62 @@ func test_io_timing_panel_collects_beats() -> void:
 	assert_eq(scope.get_sample_count(), 0, "关掉面板后旧波形没清")
 
 
+# ===== 观测模式：打开时序图临时限速，关闭恢复正式 clk =====
+# 用户口径：打开时序图时实际 clk 最高 60Hz，变量按真实拍刷新；关闭后回到高频（一帧多拍）。
+# 这里同时锁住「性能面板里的 period_sec 不能被观测模式改写」——否则关掉面板后用户设置就丢了。
+func test_timing_panel_enters_observe_mode() -> void:
+	assert_true(_export_circuit(FILE_MCU, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "data_out", 2],
+	]), "clk->data_out 电路没造出来")
+	var e = sys.spawn_mcu(Vector2i(42, 40) * GRID)
+	assert_not_null(e, "主控没放上")
+	assert_true(sys.bind_circuit(e, FILE_MCU), "主控绑定失败")
+	sys.select_at(Vector2i(42, 40) * GRID)
+
+	var tick: Node = scene.get_node_or_null("SWRobotTick")
+	assert_not_null(tick, "场景里没有节拍器")
+	tick.call("pause")
+	#正式 clk 调到 3000Hz：观测模式只限「实际推进」，这个设定不能被改写
+	tick.call("set_period", 1.0 / 3000.0)
+	assert_false(bool(lm.hudLayer.call("is_timing_observing")), "没开面板不该在观测")
+
+	var btn: Button = lm.hudLayer.call("get_timing_toggle_button")
+	assert_not_null(btn, "底部工具栏上没有「时序图」按钮")
+	btn.pressed.emit()
+	assert_true(bool(lm.hudLayer.call("is_timing_observing")), "打开时序图没进观测模式")
+	assert_almost_eq(float(tick.call("get_observe_hz")), 60.0, 0.001, "观测频率默认不是 60Hz")
+	assert_almost_eq(float(tick.get("period_sec")), 1.0 / 3000.0, 1e-7,
+			"观测模式改写了性能面板的正式 clk 设定")
+	assert_almost_eq(float(tick.call("get_effective_period")), 1.0 / 60.0, 0.001,
+			"实际节拍没被限制到 60Hz")
+	assert_true(bool(sys.get("observe_hold")), "数据链没交回主线程（runner 没停表）")
+
+	#切档：10Hz 立刻生效
+	var opt: OptionButton = lm.hudLayer.call("get_timing_observe_option")
+	assert_not_null(opt, "时序面板没有观测频率下拉")
+	var idx: int = -1
+	for i in opt.item_count:
+		if str(opt.get_item_text(i)) == "10Hz":
+			idx = i
+			break
+	assert_gte(idx, 0, "观测频率下拉里没有 10Hz 档")
+	opt.item_selected.emit(idx)
+	assert_almost_eq(float(tick.call("get_effective_period")), 1.0 / 10.0, 0.001,
+			"观测档位切到 10Hz 没生效")
+
+	lm.hudLayer.call("toggle_timing_panel")
+	assert_false(bool(lm.hudLayer.call("is_timing_observing")), "关闭面板没退出观测")
+	assert_false(bool(sys.get("observe_hold")), "关闭后数据链没交还 runner")
+	assert_almost_eq(float(tick.call("get_effective_period")), 1.0 / 3000.0, 1e-7,
+			"关闭后没恢复性能面板里的正式 clk")
+	#收尾：观测频率是 static（跨场景记忆），恢复 60Hz 并复位正式节拍，避免影响后续用例
+	opt.item_selected.emit(0)
+	tick.call("set_period", 0.02)
+
+
 # ===== 新建电路：绑定面板上的入口 + 跨场景要带的东西 =====
 func test_bind_panel_has_new_circuit_button() -> void:
 	var e = _spawn_at(Vector2i(16, 16))
@@ -2085,6 +2172,39 @@ func test_dir_signal_carries_toggling_register() -> void:
 		led_seen[int(v)] = true
 	assert_eq(led_seen.size(), 2,
 			"LED 的 input_west_0 没跟着翻（传输没带上变化）: " + str(led_levels))
+
+
+# ===== 二次换绑不能把共享模板的方向口清掉（分屏接管踩过的坑）=====
+# _iface_info() 的接口清单按电路模板挂在静态缓存里（同一条电路的几千台共用一份）。
+# _rebuild_dir_io 曾经把 dir_outs 直接挂成缓存数组的**引用**，于是任何一台再换一次绑
+# （分屏接管走的就是这条：set_bundle 换成右侧活电路）时，函数开头那句「逐项清空」会把
+# 缓存原地清掉 —— 同一模板的所有台方向口集体消失，表现为
+# 「点修改电路后，机器人界面里那整片由它驱动的 LED 全停」。
+func test_rebind_keeps_dir_ports_of_shared_template() -> void:
+	assert_true(_export_circuit(FILE_MCU_TICK, [
+		[Vector2i(0, 7), IN_DEF, "clk"],
+		[Vector2i(0, 6), WIRE_DEF],
+		[Vector2i(1, 6), WIRE_DEF],
+		[Vector2i(1, 5), OUT_DEF, "output_east_0", 2],
+	]), "发送方电路没造出来")
+	# 两台绑同一条电路：同一个批量组、同一个模板（接口清单共享一份缓存）
+	var a = sys.spawn_mcu(Vector2i(54, 50) * GRID)
+	var b = sys.spawn_mcu(Vector2i(54, 52) * GRID)
+	assert_not_null(a, "第一台没放上")
+	assert_not_null(b, "第二台没放上")
+	assert_true(sys.bind_circuit(a, FILE_MCU_TICK), "第一台绑不上")
+	assert_true(sys.bind_circuit(b, FILE_MCU_TICK), "第二台绑不上")
+	assert_same(a.get("io_slot").tpl, b.get("io_slot").tpl,
+			"前提：两台应当共用同一份模板 bundle")
+	assert_eq((a.dir_outs[1] as Array), ["output_east_0"], "前置：第一台要认出东向输出")
+	assert_eq((b.dir_outs[1] as Array), ["output_east_0"], "前置：第二台要认出东向输出")
+
+	# 再换一次绑（与分屏接管同一条路径：set_bundle → _rebuild_dir_io）
+	a.set_bundle(a.get("bundle"), FILE_MCU_TICK)
+	assert_eq((a.dir_outs[1] as Array), ["output_east_0"],
+			"二次换绑后自己的方向口不能丢")
+	assert_eq((b.dir_outs[1] as Array), ["output_east_0"],
+			"二次换绑把共享缓存清掉了：同模板的其它台方向口全丢（LED 会停摆）")
 
 
 # ===== 方向信号的波形要对齐：接收方本拍高相位样本要能读到刚写进来的值 =====

@@ -92,7 +92,11 @@ func _forward_publish(key: StringName, a = null, b = null, c = null) -> void:
 		module.call("_publish_signal", key, a, b, c)
 
 func _exit_tree() -> void:
-	_remove_module_hooks()
+	#场景树内部搬迁（分屏接管/返回全屏）：节点与系统都继续用，
+	#这里拆了转发钩子就再没人装回来（重入树不会再走 _ready），
+	#症状是「返回后点物品不弹绑定面板」——选中信号到不了总线
+	if not SW_SESSION.relocating_scene:
+		_remove_module_hooks()
 	super._exit_tree()
 
 #由 SWEntityLayerSystem.attach_view 注入：渲染层要拿同一张分区块表查区块内容
